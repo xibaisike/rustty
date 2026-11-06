@@ -1,0 +1,272 @@
+{
+  "env": [],
+  "args": [
+    "--themes-dir",
+    "./build-in/catalog",
+    "-I",
+    "./packages/app/dist/index.html",
+    "-D",
+    "./packages/app/dist",
+    "--writable"
+  ],
+  "engines": {
+    "dsh-headless": {
+      "cmd": "dsh",
+      "args": [
+        "headless",
+        "--patch",
+        "/home/xibai/ttyx/dsh-llm-patch.yml",
+        "--json"
+      ],
+      "env": {
+        "DEEPSEEK_API_KEY": "${secret:DEEPSEEK_API_KEY}"
+      },
+      "prompt_via": "stdin",
+      "resume_flag": ["--session-id", "{sessionId}"]
+    }
+  },
+  "lsp": {
+    "typescript": {
+      "name": "TypeScript",
+      "cmd": "typescript-language-server",
+      "args": ["--stdio"],
+      "languages": {
+        "ts": "typescript",
+        "tsx": "typescriptreact",
+        "js": "javascript",
+        "jsx": "javascriptreact"
+      },
+      "root_markers": ["tsconfig.json", "jsconfig.json", "package.json"],
+      "initialization_options": { "maxTsServerMemory": 3072 },
+      "install": {
+        "command": "npm install -g typescript-language-server typescript",
+        "docs_url": "https://github.com/typescript-language-server/typescript-language-server"
+      }
+    },
+    "rust-analyzer": {
+      "name": "Rust",
+      "cmd": "rust-analyzer",
+      "args": [],
+      "languages": { "rs": "rust" },
+      "root_markers": ["Cargo.toml"],
+      "initialization_options": {
+        "cachePriming": { "enable": false },
+        "lru": { "capacity": 32 },
+        "checkOnSave": false,
+        "procMacro": { "enable": false },
+        "cargo": { "buildScripts": { "enable": false } },
+        "diagnostics": {
+          "disabled": ["unresolved-proc-macro", "unresolved-macro-call"]
+        }
+      },
+      "env": { "CARGO_BUILD_JOBS": "2" },
+      "max_memory_mb": 3072,
+      "install": {
+        "command": "rustup component add rust-analyzer",
+        "docs_url": "https://rust-analyzer.github.io/book/installation.html"
+      }
+    },
+    "pyright": {
+      "name": "Python",
+      "cmd": "pyright-langserver",
+      "args": ["--stdio"],
+      "languages": { "py": "python" },
+      "root_markers": [
+        "pyproject.toml",
+        "setup.py",
+        "requirements.txt",
+        "Pipfile"
+      ],
+      "install": {
+        "command": "npm install -g pyright",
+        "docs_url": "https://microsoft.github.io/pyright/#/installation"
+      }
+    },
+    "ruff": {
+      "name": "Ruff",
+      "cmd": "ruff",
+      "args": ["server"],
+      "languages": { "py": "python" },
+      "root_markers": [
+        "pyproject.toml",
+        "ruff.toml",
+        ".ruff.toml",
+        "setup.py",
+        "requirements.txt"
+      ],
+      "install": {
+        "command": "pip install ruff",
+        "docs_url": "https://docs.astral.sh/ruff/editors/"
+      }
+    },
+    "gopls": {
+      "name": "Go",
+      "cmd": "gopls",
+      "args": [],
+      "languages": { "go": "go" },
+      "root_markers": ["go.mod", "go.work"],
+      "install": {
+        "command": "go install golang.org/x/tools/gopls@latest",
+        "docs_url": "https://pkg.go.dev/golang.org/x/tools/gopls#section-readme"
+      }
+    },
+    "clangd": {
+      "name": "C/C++",
+      "cmd": "clangd",
+      "args": [],
+      "languages": {
+        "c": "c",
+        "h": "c",
+        "cpp": "cpp",
+        "hpp": "cpp",
+        "cc": "cpp"
+      },
+      "root_markers": [
+        "compile_commands.json",
+        "CMakeLists.txt",
+        "Makefile",
+        ".clangd"
+      ],
+      "install": {
+        "command": "brew install llvm",
+        "docs_url": "https://clangd.llvm.org/installation"
+      }
+    },
+    "zls": {
+      "name": "Zig",
+      "cmd": "zls",
+      "args": [],
+      "languages": { "zig": "zig" },
+      "root_markers": ["build.zig"],
+      "install": {
+        "command": "brew install zls",
+        "docs_url": "https://zigtools.org/zls/install/"
+      }
+    },
+    "lua-ls": {
+      "name": "Lua",
+      "cmd": "lua-language-server",
+      "args": [],
+      "languages": { "lua": "lua" },
+      "root_markers": [".luarc.json", ".luarc.jsonc"],
+      "install": {
+        "command": "brew install lua-language-server",
+        "docs_url": "https://luals.github.io/#install"
+      }
+    },
+    "ruby-lsp": {
+      "name": "Ruby",
+      "cmd": "ruby-lsp",
+      "args": [],
+      "languages": { "rb": "ruby" },
+      "root_markers": ["Gemfile"],
+      "install": {
+        "command": "gem install ruby-lsp",
+        "docs_url": "https://shopify.github.io/ruby-lsp/"
+      }
+    },
+    "intelephense": {
+      "name": "PHP",
+      "cmd": "intelephense",
+      "args": ["--stdio"],
+      "languages": { "php": "php" },
+      "root_markers": ["composer.json"],
+      "install": {
+        "command": "npm install -g intelephense",
+        "docs_url": "https://intelephense.com"
+      }
+    },
+    "yaml-ls": {
+      "name": "YAML",
+      "cmd": "yaml-language-server",
+      "args": ["--stdio"],
+      "languages": { "yaml": "yaml", "yml": "yaml" },
+      "root_markers": [".git"],
+      "install": {
+        "command": "npm install -g yaml-language-server",
+        "docs_url": "https://github.com/redhat-developer/yaml-language-server"
+      }
+    },
+    "bash-ls": {
+      "name": "Shell",
+      "cmd": "bash-language-server",
+      "args": ["start"],
+      "languages": {
+        "sh": "shellscript",
+        "bash": "shellscript",
+        "zsh": "shellscript"
+      },
+      "root_markers": [".git"],
+      "install": {
+        "command": "npm install -g bash-language-server",
+        "docs_url": "https://github.com/bash-lsp/bash-language-server"
+      }
+    },
+    "json-ls": {
+      "name": "JSON",
+      "cmd": "vscode-json-language-server",
+      "args": ["--stdio"],
+      "languages": { "json": "json" },
+      "root_markers": [".git"],
+      "install": {
+        "command": "npm install -g vscode-langservers-extracted",
+        "docs_url": "https://github.com/hrsh7th/vscode-langservers-extracted"
+      }
+    },
+    "css-ls": {
+      "name": "CSS",
+      "cmd": "vscode-css-language-server",
+      "args": ["--stdio"],
+      "languages": { "css": "css", "scss": "scss", "less": "less" },
+      "root_markers": ["package.json", ".git"],
+      "install": {
+        "command": "npm install -g vscode-langservers-extracted",
+        "docs_url": "https://github.com/hrsh7th/vscode-langservers-extracted"
+      }
+    },
+    "html-ls": {
+      "name": "HTML",
+      "cmd": "vscode-html-language-server",
+      "args": ["--stdio"],
+      "languages": { "html": "html" },
+      "root_markers": ["package.json", ".git"],
+      "install": {
+        "command": "npm install -g vscode-langservers-extracted",
+        "docs_url": "https://github.com/hrsh7th/vscode-langservers-extracted"
+      }
+    },
+    "svelte-ls": {
+      "name": "Svelte",
+      "cmd": "svelteserver",
+      "args": ["--stdio"],
+      "languages": { "svelte": "svelte" },
+      "root_markers": ["svelte.config.js", "package.json"],
+      "install": {
+        "command": "npm install -g svelte-language-server",
+        "docs_url": "https://github.com/sveltejs/language-tools"
+      }
+    },
+    "vue-ls": {
+      "name": "Vue",
+      "cmd": "vue-language-server",
+      "args": ["--stdio"],
+      "languages": { "vue": "vue" },
+      "root_markers": ["vite.config.ts", "vite.config.js", "package.json"],
+      "install": {
+        "command": "npm install -g @vue/language-server",
+        "docs_url": "https://github.com/vuejs/language-tools"
+      }
+    },
+    "sourcekit": {
+      "name": "Swift",
+      "cmd": "sourcekit-lsp",
+      "args": [],
+      "languages": { "swift": "swift" },
+      "root_markers": ["Package.swift"],
+      "install": {
+        "command": "xcode-select --install",
+        "docs_url": "https://github.com/swiftlang/sourcekit-lsp"
+      }
+    }
+  }
+}

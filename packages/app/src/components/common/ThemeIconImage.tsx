@@ -1,0 +1,75 @@
+import type { ReactNode } from "react";
+
+import {
+  iconAssetUrl,
+  resolveFileGlyph,
+  resolveFolderGlyph,
+} from "../../themeResolution";
+import type { IconThemeRecord } from "../../utils/themeApi";
+
+/**
+ * Renders one catalog glyph asset (change register-builtin-theme-catalog,
+ * design D8): a plain `<img>` of the icon-theme asset route — fixed-color
+ * artwork, decoded async, never recolored by CSS. File and folder glyphs are
+ * the one place the app paints non-sprite artwork.
+ */
+export function ThemeIconImage({
+  themeId,
+  glyphId,
+  className,
+}: {
+  themeId: string;
+  glyphId: string;
+  className?: string;
+}) {
+  return (
+    <img
+      src={iconAssetUrl(themeId, glyphId)}
+      width={16}
+      height={16}
+      alt=""
+      decoding="async"
+      className={className}
+    />
+  );
+}
+
+/**
+ * The file glyph for `name` under the active icon theme: the theme's resolved
+ * asset, or `undefined` when there is no usable glyph (no catalog, or the
+ * theme declares no default) — callers then let the kit paint its generic
+ * sprite glyph, the only place the sprite still paints file glyphs.
+ */
+export function fileGlyphNode(
+  iconTheme: IconThemeRecord | null,
+  name: string,
+): ReactNode {
+  const glyphId = iconTheme ? resolveFileGlyph(iconTheme, name) : null;
+  if (!iconTheme || !glyphId || !iconTheme.glyphs[glyphId]) return undefined;
+  return (
+    <ThemeIconImage
+      themeId={iconTheme.id}
+      glyphId={glyphId}
+      className="size-3.5"
+    />
+  );
+}
+
+/** The folder glyph for `name`, reflecting its expansion state. */
+export function folderGlyphNode(
+  iconTheme: IconThemeRecord | null,
+  name: string,
+  expanded: boolean,
+): ReactNode {
+  const glyphId = iconTheme
+    ? resolveFolderGlyph(iconTheme, name, expanded)
+    : null;
+  if (!iconTheme || !glyphId || !iconTheme.glyphs[glyphId]) return undefined;
+  return (
+    <ThemeIconImage
+      themeId={iconTheme.id}
+      glyphId={glyphId}
+      className="size-3.5"
+    />
+  );
+}

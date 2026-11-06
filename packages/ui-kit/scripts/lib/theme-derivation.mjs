@@ -1,0 +1,437 @@
+// Theme derivation: color math, semantic derivation, readable text colors,
+// and the token-emission mapping shared by the kit's token sheet generator
+// (scripts/generate-tokens.mjs) and the repo's built-in theme catalog
+// generator (scripts/generate-theme-catalog.mjs).
+//
+// derived from: openchamber/packages/ui/src/lib/theme/ @ 2b94db847
+// {color.ts, definition.ts, readableColors.ts, cssGenerator.ts} (color math,
+// semantic derivation, readable text colors, and the variable-emission
+// mapping), reduced to the token subset the kit ships
+// (base + surface + interactive + status + primary + sidebar).
+
+// ---------------------------------------------------------------------------
+// color.ts ports (hex/rgb parsing, alpha composition, WCAG contrast helpers)
+// ---------------------------------------------------------------------------
+
+function parseColor(value) {
+  const hex = /^#([\da-f]{3}|[\da-f]{4}|[\da-f]{6}|[\da-f]{8})$/i.exec(
+    value.trim(),
+  )?.[1];
+  if (hex) {
+    const full = hex.length < 5 ? [...hex].map((c) => c + c).join("") : hex;
+    return {
+      r: parseInt(full.slice(0, 2), 16),
+      g: parseInt(full.slice(2, 4), 16),
+      b: parseInt(full.slice(4, 6), 16),
+      a: full.length === 8 ? parseInt(full.slice(6), 16) / 255 : 1,
+    };
+  }
+  const rgb =
+    /^rgba?\(\s*([\d.]+)[,\s]+([\d.]+)[,\s]+([\d.]+)(?:\s*[,/]\s*([\d.]+))?\s*\)$/i.exec(
+      value.trim(),
+    );
+  if (!rgb) return null;
+  const r = Number(rgb[1]);
+  const g = Number(rgb[2]);
+  const b = Number(rgb[3]);
+  const a = rgb[4] === undefined ? 1 : Number(rgb[4]);
+  return [r, g, b].every((c) => c >= 0 && c <= 255) && a >= 0 && a <= 1
+    ? { r, g, b, a }
+    : null;
+}
+
+function over(front, back) {
+  return {
+    r: front.r * front.a + back.r * (1 - front.a),
+    g: front.g * front.a + back.g * (1 - front.a),
+    b: front.b * front.a + back.b * (1 - front.a),
+    a: 1,
+  };
+}
+
+function luminance(c) {
+  const linear = (v) =>
+    v / 255 <= 0.04045 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4;
+  return linear(c.r) * 0.2126 + linear(c.g) * 0.7152 + linear(c.b) * 0.0722;
+}
+
+function ratio(a, b) {
+  const x = luminance(a);
+  const y = luminance(b);
+  return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
+}
+
+const hexColor = (c) =>
+  "#" +
+  [c.r, c.g, c.b]
+    .map((v) => Math.round(v).toString(16).padStart(2, "0"))
+    .join("");
+
+/**
+ * Generate a 9-step color scale by linear interpolation between two endpoints.
+ */
+function generateScale(from, to, steps = 9) {
+  const start = parseColor(from);
+  const end = parseColor(to);
+  if (!start || !end) return Array(steps).fill(from);
+  const result = [];
+  for (let i = 0; i < steps; i++) {
+    const t = i / (steps - 1);
+    result.push(
+      hexColor({
+        r: Math.round(start.r + (end.r - start.r) * t),
+        g: Math.round(start.g + (end.g - start.g) * t),
+        b: Math.round(start.b + (end.b - start.b) * t),
+        a: 1,
+      }),
+    );
+  }
+  return result;
+}
+
+/**
+ * Generate a 9-step primary/base scale anchored on the base color at step 5.
+ * Steps 1-4 are tints toward the background; steps 6-9 are shades toward
+ * black (light mode) or white (dark mode).
+ */
+function generateBaseScale(base, background, dark) {
+  const anchor = dark ? "#ffffff" : "#000000";
+  const tints = [
+    mixColor(base, background, 0.08),
+    mixColor(base, background, 0.18),
+    mixColor(base, background, 0.35),
+    mixColor(base, background, 0.55),
+  ];
+  const shades = [
+    mixColor(base, anchor, 0.15),
+    mixColor(base, anchor, 0.3),
+    mixColor(base, anchor, 0.5),
+    mixColor(base, anchor, 0.7),
+  ];
+  return [...tints, base, ...shades];
+}
+
+/**
+ * Generate a 9-step surface scale from background (step 1) to foreground (step 9).
+ */
+function generateSurfaceScale(background, foreground) {
+  return generateScale(background, foreground, 9);
+}
+
+function contrastRatio(foreground, background, canvas = "#ffffff") {
+  const fg = parseColor(foreground);
+  const bg = parseColor(background);
+  const under = parseColor(canvas);
+  if (!fg || !bg || !under) return null;
+  const surface = over(bg, under);
+  return ratio(over(fg, surface), surface);
+}
+
+function readableText(foreground, background, canvas = "#ffffff") {
+  const fg = parseColor(foreground);
+  const bg = parseColor(background);
+  const under = parseColor(canvas);
+  if (!fg || !bg || !under) return foreground;
+  const surface = over(bg, under);
+  if (ratio(over(fg, surface), surface) >= 4.5) return foreground;
+  const black = { r: 0, g: 0, b: 0, a: 1 };
+  const white = { r: 255, g: 255, b: 255, a: 1 };
+  const target = ratio(black, surface) >= ratio(white, surface) ? black : white;
+  let low = 0;
+  let high = 1;
+  let result = target;
+  for (let step = 0; step < 16; step++) {
+    const amount = (low + high) / 2;
+    const candidate = {
+      r: Math.round(fg.r + (target.r - fg.r) * amount),
+      g: Math.round(fg.g + (target.g - fg.g) * amount),
+      b: Math.round(fg.b + (target.b - fg.b) * amount),
+      a: 1,
+    };
+    if (ratio(candidate, surface) >= 4.6) {
+      result = candidate;
+      high = amount;
+    } else {
+      low = amount;
+    }
+  }
+  return hexColor(result);
+}
+
+function onColor(background, canvas) {
+  const black = contrastRatio("#000000", background, canvas);
+  const white = contrastRatio("#ffffff", background, canvas);
+  return black !== null && white !== null && black >= white
+    ? "#000000"
+    : "#ffffff";
+}
+
+function withOpacity(value, alpha) {
+  const color = parseColor(value);
+  return color
+    ? `${hexColor(color)}${Math.round(alpha * 255)
+        .toString(16)
+        .padStart(2, "0")}`
+    : `color-mix(in srgb, ${value} ${alpha * 100}%, transparent)`;
+}
+
+function mixColor(foreground, background, amount, canvas = "#ffffff") {
+  const fg = parseColor(foreground);
+  const bg = parseColor(background);
+  const under = parseColor(canvas);
+  return fg && bg && under
+    ? hexColor(over({ ...fg, a: fg.a * amount }, over(bg, under)))
+    : `color-mix(in srgb, ${foreground} ${amount * 100}%, ${background})`;
+}
+
+// ---------------------------------------------------------------------------
+// definition.ts resolveTheme port (kit subset: primary/surface/interactive/
+// status; syntax, pr, chat, markdown, and tools tokens are app concerns).
+// ---------------------------------------------------------------------------
+
+function resolveTheme(source) {
+  const { metadata, colors: c } = source;
+  const dark = metadata.variant === "dark";
+  const neutral = dark ? "#ffffff" : "#000000";
+  const p = c.primary.base;
+  const s = {
+    ...c.surface,
+    elevatedForeground: c.surface.elevatedForeground ?? c.surface.foreground,
+    overlay: c.surface.overlay ?? withOpacity("#000000", 0.6),
+    subtle: c.surface.subtle ?? c.surface.muted,
+  };
+  const selection = c.interactive.selection ?? withOpacity(s.foreground, 0.16);
+  const statusFamily = (name) => ({
+    base: c.status[name],
+    foreground:
+      c.status[`${name}Foreground`] ?? onColor(c.status[name], s.background),
+    background:
+      c.status[`${name}Background`] ?? withOpacity(c.status[name], 0.125),
+    border: c.status[`${name}Border`] ?? withOpacity(c.status[name], 0.314),
+  });
+  const error = statusFamily("error");
+  const warning = statusFamily("warning");
+  const success = statusFamily("success");
+  const info = statusFamily("info");
+  return {
+    variant: metadata.variant,
+    colors: {
+      primary: {
+        ...c.primary,
+        foreground: c.primary.foreground ?? onColor(p, s.background),
+        hover: c.primary.hover ?? mixColor(p, neutral, 0.9),
+        active: c.primary.active ?? mixColor(p, neutral, 0.8),
+      },
+      surface: s,
+      interactive: {
+        borderHover: mixColor(c.interactive.border, s.foreground, 0.7),
+        borderFocus: p,
+        focus: p,
+        focusRing: withOpacity(p, 0.5),
+        cursor: c.syntax?.base?.foreground ?? s.foreground,
+        hover: withOpacity(s.foreground, 0.07),
+        active: withOpacity(s.foreground, 0.12),
+        ...c.interactive,
+        selection,
+        selectionForeground:
+          c.interactive.selectionForeground ??
+          readableText(s.foreground, selection, s.background),
+      },
+      status: {
+        error: error.base,
+        errorForeground: error.foreground,
+        errorBackground: error.background,
+        errorBorder: error.border,
+        warning: warning.base,
+        warningForeground: warning.foreground,
+        warningBackground: warning.background,
+        warningBorder: warning.border,
+        success: success.base,
+        successForeground: success.foreground,
+        successBackground: success.background,
+        successBorder: success.border,
+        info: info.base,
+        infoForeground: info.foreground,
+        infoBackground: info.background,
+        infoBorder: info.border,
+      },
+    },
+  };
+}
+
+// ---------------------------------------------------------------------------
+// readableColors.ts port: tinted text kept readable across background steps.
+// ---------------------------------------------------------------------------
+
+function getReadableThemeColors(theme) {
+  const { surface, primary, status, interactive } = theme.colors;
+  const dark = theme.variant === "dark";
+  const tintedText = (seed, maximumTint) => {
+    let text = seed;
+    for (const background of [
+      surface.background,
+      surface.elevated,
+      surface.muted,
+    ]) {
+      text = readableText(
+        text,
+        mixColor(seed, background, maximumTint, surface.background),
+        surface.background,
+      );
+    }
+    return text;
+  };
+  return {
+    tinted: {
+      primary: tintedText(primary.base, dark ? 0.3 : 0.22),
+      error: tintedText(status.error, dark ? 0.2 : 0.16),
+      info: tintedText(status.info, 0.15),
+      success: tintedText(status.success, 0.15),
+      warning: tintedText(status.warning, 0.15),
+    },
+    status: {
+      error: readableText(
+        status.error,
+        status.errorBackground,
+        surface.background,
+      ),
+      warning: readableText(
+        status.warning,
+        status.warningBackground,
+        surface.background,
+      ),
+      success: readableText(
+        status.success,
+        status.successBackground,
+        surface.background,
+      ),
+      info: readableText(
+        status.info,
+        status.infoBackground,
+        surface.background,
+      ),
+    },
+    selectionForeground: readableText(
+      interactive.selectionForeground,
+      interactive.selection,
+      surface.background,
+    ),
+  };
+}
+
+// ---------------------------------------------------------------------------
+// cssGenerator.ts emission port (same mapping, without the !important
+// app-override mechanism — the kit owns its token blocks).
+// ---------------------------------------------------------------------------
+
+// Ordered ["--token-name", value] pairs for one resolved theme. The kit sheet
+// renders these verbatim; the theme catalog generator strips the "--" prefix
+// and records the same pairs as the variant's token map.
+function tokenEntries(theme) {
+  const { primary, surface, interactive, status } = theme.colors;
+  const readable = getReadableThemeColors(theme);
+  const v = [];
+  // Base (Tailwind-style) tokens, mapped from the semantic layers.
+  v.push(["--background", surface.background]);
+  v.push(["--foreground", surface.foreground]);
+  v.push(["--muted", surface.muted]);
+  v.push(["--muted-foreground", surface.mutedForeground]);
+  v.push(["--card", surface.elevated]);
+  v.push(["--card-foreground", surface.elevatedForeground]);
+  v.push(["--popover", surface.elevated]);
+  v.push(["--popover-foreground", surface.elevatedForeground]);
+  v.push(["--border", interactive.border]);
+  v.push(["--input", interactive.border]);
+  v.push(["--primary", primary.base]);
+  v.push(["--primary-foreground", primary.foreground]);
+  v.push(["--secondary", surface.muted]);
+  v.push(["--secondary-foreground", surface.foreground]);
+  v.push(["--accent", surface.subtle]);
+  v.push(["--accent-foreground", surface.foreground]);
+  v.push(["--destructive", status.error]);
+  v.push(["--destructive-foreground", status.errorForeground]);
+  v.push(["--ring", interactive.focusRing]);
+  // Sidebar group (used by consumer app shells).
+  v.push(["--sidebar", surface.muted]);
+  v.push(["--sidebar-foreground", surface.mutedForeground]);
+  v.push(["--sidebar-primary", primary.base]);
+  v.push(["--sidebar-primary-foreground", primary.foreground]);
+  v.push(["--sidebar-accent", surface.subtle]);
+  v.push(["--sidebar-accent-foreground", surface.foreground]);
+  v.push(["--sidebar-border", interactive.border]);
+  v.push(["--sidebar-ring", interactive.focusRing]);
+  // Primary family.
+  v.push(["--primary-base", primary.base]);
+  v.push(["--primary-hover", primary.hover]);
+  v.push(["--primary-active", primary.active]);
+  v.push(["--primary-muted", primary.muted]);
+  // Base scale (9 steps, step 5 ≈ base color).
+  const dark = theme.variant === "dark";
+  const baseScale = generateBaseScale(primary.base, surface.background, dark);
+  for (let i = 0; i < 9; i++) {
+    v.push([`--base-${i + 1}`, baseScale[i]]);
+  }
+  // Surface layers.
+  v.push(["--surface-background", surface.background]);
+  v.push(["--surface-foreground", surface.foreground]);
+  v.push(["--surface-muted", surface.muted]);
+  v.push(["--surface-muted-foreground", surface.mutedForeground]);
+  v.push(["--surface-elevated", surface.elevated]);
+  v.push(["--surface-elevated-foreground", surface.elevatedForeground]);
+  v.push(["--surface-overlay", surface.overlay]);
+  v.push(["--surface-subtle", surface.subtle]);
+  // Surface scale (9 steps, background → foreground).
+  const surfaceScale = generateSurfaceScale(
+    surface.background,
+    surface.foreground,
+  );
+  for (let i = 0; i < 9; i++) {
+    v.push([`--surface-${i + 1}`, surfaceScale[i]]);
+  }
+  // Interactive states.
+  v.push(["--interactive-border", interactive.border]);
+  v.push(["--interactive-border-hover", interactive.borderHover]);
+  v.push(["--interactive-border-focus", interactive.borderFocus]);
+  v.push(["--interactive-selection", interactive.selection]);
+  v.push(["--interactive-selection-foreground", readable.selectionForeground]);
+  v.push(["--interactive-focus", interactive.focus]);
+  v.push(["--interactive-focus-ring", interactive.focusRing]);
+  v.push(["--interactive-cursor", interactive.cursor]);
+  v.push(["--interactive-hover", interactive.hover]);
+  v.push(["--interactive-active", interactive.active]);
+  // Status families.
+  for (const name of ["error", "warning", "success", "info"]) {
+    v.push([`--status-${name}`, status[name]]);
+    v.push([`--status-${name}-foreground`, status[`${name}Foreground`]]);
+    v.push([`--status-${name}-background`, status[`${name}Background`]]);
+    v.push([`--status-${name}-border`, status[`${name}Border`]]);
+  }
+  // Readable tinted text (button tint classes consume --primary-text etc.).
+  v.push(["--primary-text", readable.tinted.primary]);
+  v.push(["--error-text", readable.tinted.error]);
+  v.push(["--info-text", readable.tinted.info]);
+  v.push(["--success-text", readable.tinted.success]);
+  v.push(["--warning-text", readable.tinted.warning]);
+  for (const name of ["error", "warning", "success", "info"]) {
+    v.push([`--status-${name}-text`, readable.status[name]]);
+  }
+  return v;
+}
+
+function emit(theme) {
+  return tokenEntries(theme)
+    .map(([name, value]) => `    ${name}: ${value};`)
+    .join("\n");
+}
+
+export {
+  emit,
+  generateBaseScale,
+  generateScale,
+  generateSurfaceScale,
+  getReadableThemeColors,
+  mixColor,
+  resolveTheme,
+  tokenEntries,
+  withOpacity,
+};

@@ -1,0 +1,18 @@
+// Keep-alive panes (SurfacePanes): one absolute-filled wrapper per instance,
+// portalled into a host body. Hidden rather than unmounted while its host
+// shows something else, so state survives the switch (the reference's
+// `ContextSurfacePanes` pattern). The zone instance-tab strip rules moved to
+// the kit's dock sheet with `DockTabs` (change
+// extract-dock-layout-into-ui-kit).
+.ttyd-pane {
+  position: absolute;
+  inset: 0;
+  min-height: 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.ttyd-pane--hidden {
+  display: none;
+}

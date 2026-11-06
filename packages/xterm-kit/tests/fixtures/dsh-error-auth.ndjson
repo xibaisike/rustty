@@ -1,0 +1,6 @@
+{"type":"session","sessionId":"session-6d189855-a116-44f7-bc54-fcb4eb9b6188","cwd":"/home/xibai/ttyx/packages/xterm-kit"}
+{"type":"status","phase":"turn_start","turn":1}
+{"type":"status","phase":"step_start","turn":1,"step":1}
+{"type":"status","phase":"step_end","turn":1,"step":1}
+{"type":"status","phase":"turn_end","turn":1,"reason":{"kind":"error","error":{"message":"Authentication Fails, Your api key: ****KcTQ is invalid (request_id: 5b63b207-c438-4624-b807-ca2a571f01b9)","code":"AUTH","status":401}}}
+{"type":"final","text":""}

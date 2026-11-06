@@ -1,0 +1,221 @@
+import { Meta } from "@storybook/addon-docs/blocks";
+
+<Meta title="Getting Started/Recipes" />
+
+# Recipes
+
+Copy-paste starting points for the product shapes the kit is built for. Each
+recipe links to the stories that show every state.
+
+## A form
+
+Controlled fields, labelled controls, and a primary action. `FormField` stacks
+the label, the control, the hint and the message, and connects them: the label
+names the control, the hint and message are its `aria-describedby`, and an error
+marks it invalid. The field height follows its context: `default` (h-8) in
+dialogs and forms, `compact` (h-7) in toolbars beside `size="sm"` controls.
+
+```tsx
+import { Button, Checkbox, Form, FormActions, FormField, Input } from "@ttyx/ui-kit";
+import { useState } from "react";
+
+export function RenameRow() {
+  const [name, setName] = useState("ttyx-1");
+  const [trim, setTrim] = useState(true);
+  const error = name.includes(" ") ? "Use dashes instead of spaces." : undefined;
+
+  return (
+    <Form className="w-72" onSubmit={(event) => event.preventDefault()}>
+      <FormField
+        label="Session name"
+        description="Shown in the sidebar and the tab."
+        error={error}
+        required
+      >
+        <Input value={name} onChange={(event) => setName(event.target.value)} />
+      </FormField>
+      <label className="flex items-center gap-2 typography-ui-label">
+        <Checkbox checked={trim} onChange={setTrim} ariaLabel="Trim whitespace" />
+        Trim whitespace
+      </label>
+      <FormActions>
+        <Button type="submit" disabled={Boolean(error)}>
+          Save
+        </Button>
+      </FormActions>
+    </Form>
+  );
+}
+```
+
+See **Primitives/Form**, **Primitives/Input**, **Primitives/Checkbox**,
+**Primitives/Button**.
+
+## Validating one field
+
+Validation lives on the field, not in a second component tree: pass the message
+and the control is marked invalid, described by the message, and announced
+(`role="alert"`). `Textarea` and `SelectTrigger` take the same
+`validationMessage`, and a `Select` inside a `FormField` inherits the field's
+error instead.
+
+```tsx
+const error = email.includes("@") ? undefined : "Not an address.";
+
+<FormField label="Email" error={error} required>
+  <Input type="email" value={email} onChange={(event) => setEmail(event.target.value)} />
+</FormField>
+
+<Input aria-label="Filter" validationMessage={patternError} />
+```
+
+## A confirmation, not `window.confirm`
+
+`useConfirmDialog` returns a promise and renders the question in the product's
+own dialog. It resolves `false` on cancel, dismissal, or unmount, so a caller
+never waits forever.
+
+```tsx
+import { Button, useConfirmDialog } from "@ttyx/ui-kit";
+
+export function DeleteSession({ onDelete }: { onDelete: () => void }) {
+  const { confirm, dialog } = useConfirmDialog();
+
+  return (
+    <>
+      <Button
+        variant="destructive"
+        onClick={async () => {
+          const ok = await confirm({
+            title: "Delete session?",
+            message: "The scrollback will be removed. This cannot be undone.",
+            action: "Delete",
+            destructive: true,
+          });
+          if (ok) onDelete();
+        }}
+      >
+        Delete
+      </Button>
+      {dialog}
+    </>
+  );
+}
+```
+
+See **Primitives/ConfirmDialog** and **Primitives/Dialog**.
+
+## A dialog with a form
+
+Focus lands on the first text field, Escape dismisses, and the page behind the
+dialog does not scroll.
+
+```tsx
+<Dialog>
+  <DialogTrigger asChild>
+    <Button>Rename session</Button>
+  </DialogTrigger>
+  <DialogContent className="max-w-md">
+    <DialogHeader>
+      <DialogTitle>Rename session</DialogTitle>
+      <DialogDescription>The label appears in the sidebar and in the tab.</DialogDescription>
+    </DialogHeader>
+    <Input aria-label="Session name" defaultValue="ttyx-1" />
+    <DialogFooter>
+      <DialogTrigger asChild>
+        <Button variant="outline">Cancel</Button>
+      </DialogTrigger>
+      <Button>Save</Button>
+    </DialogFooter>
+  </DialogContent>
+</Dialog>
+```
+
+See **Primitives/Dialog**.
+
+## A command palette
+
+`Command` wraps cmdk: filtering and keyboard navigation come from cmdk, while
+tokens, surfaces and the raked item styling come from the kit.
+
+```tsx
+<Command>
+  <CommandInput placeholder="Type a command…" />
+  <CommandList>
+    <CommandEmpty>No results.</CommandEmpty>
+    <CommandGroup heading="Session">
+      <CommandItem onSelect={rename}>
+        Rename session
+        <CommandShortcut>⌘ + R</CommandShortcut>
+      </CommandItem>
+    </CommandGroup>
+  </CommandList>
+</Command>
+```
+
+See **Primitives/Command**.
+
+## A menu on a trigger or a row
+
+`DropdownMenu` is the anchored menu; `ContextMenu` shares its styling for
+right-click. Both are Base UI primitives underneath, so roving focus and typeahead
+are already handled.
+
+```tsx
+<DropdownMenu>
+  <DropdownMenuTrigger asChild>
+    <Button variant="outline">Actions</Button>
+  </DropdownMenuTrigger>
+  <DropdownMenuContent align="start">
+    <DropdownMenuItem onSelect={rename}>Rename</DropdownMenuItem>
+    <DropdownMenuSeparator />
+    <DropdownMenuItem destructive onSelect={remove}>Delete</DropdownMenuItem>
+  </DropdownMenuContent>
+</DropdownMenu>
+```
+
+See **Primitives/DropdownMenu** and **Primitives/ContextMenu**.
+
+## A file surface
+
+Surfaces are controlled and data-free: nodes, expansion, selection and pending
+paths come in; intent goes out. The pane is injected as children.
+
+```tsx
+<FileView
+  nodes={nodes}
+  expandedPaths={expanded}
+  selectedPath={selected}
+  pendingPaths={pending}
+  state={{ status: "ready" }}
+  path={selected ?? ""}
+  onToggle={(node, open) => setExpanded(open)}
+  onSelect={(node) => setSelected(node.path)}
+  onRequestChildren={(node) => load(node.path)}
+>
+  <MyEditor path={selected} />
+</FileView>
+```
+
+See **Surfaces/FileView** and **Surfaces/FileTree**.
+
+## The editor
+
+The Monaco runtime is a separate subpath and lazy-loads on first mount. Nothing
+from the editor enters the barrel import.
+
+```tsx
+import { CodeEditor } from "@ttyx/ui-kit/monaco";
+
+<CodeEditor
+  value={text}
+  language="rust"
+  path="src/main.rs"
+  dirty={dirty}
+  onChange={setText}
+  onSave={save}
+  actions={[{ id: "copy", icon: "file-2", label: "Copy path", onSelect: copy }]}
+/>;
+```
+
+See **Surfaces/CodeEditor** and **Surfaces/DiffEditor**.

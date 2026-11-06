@@ -1,0 +1,48 @@
+#!/usr/bin/env sh
+set -eu
+
+script_dir=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+repo_root=$(CDPATH= cd -- "$script_dir/.." && pwd)
+
+PATH="$TTYD:$repo_root/target/debug:$repo_root/target/release:$repo_root/src-tauri/target/debug:$repo_root/src-tauri/target/release:$PATH"
+export PATH
+
+run_command() {
+    command_name=$1
+    shift
+
+    if ! command -v "$command_name" >/dev/null 2>&1; then
+        printf >&2 'ttyx: command not found: %s\n' "$command_name"
+        printf >&2 'ttyx: build it first or add it to PATH.\n'
+        exit 127
+    fi
+
+    exec "$command_name" "$@"
+}
+
+serve_config_script() {
+    config_file=$PWD/config.json
+
+    if [ ! -f "$config_file" ]; then
+        return 0
+    fi
+
+    if ! command -v python3 >/dev/null 2>&1; then
+        printf >&2 'ttyx: python3 is required to read %s\n' "$config_file"
+        exit 127
+    fi
+
+    python3 "$script_dir/ttyx-config.py" "$config_file"
+}
+
+if [ "${1-}" = "serve" ]; then
+    shift
+    config_script=$(serve_config_script) || {
+        printf >&2 'ttyx: invalid serve config: %s\n' "$PWD/config.json"
+        exit 2
+    }
+    eval "$config_script"
+    run_command ttyd "$@"
+fi
+
+run_command ttyd-desktop "$@"

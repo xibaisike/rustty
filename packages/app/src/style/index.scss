@@ -1,0 +1,100 @@
+/* Token bridge (change adopt-ui-kit-in-app, design D4): every app `--color-*`
+   aliases its @ttyx/ui-kit semantic token. Light values come from the kit's
+   :root defaults; the kit's `.dark` class — driven by src/KitThemeDriver.tsx
+   from the theme.ts store — flips the whole set. The only concrete colors the
+   app retains are the terminal palettes in src/theme.ts (xterm needs RGB
+   values, not CSS variables). */
+:root {
+  --color-canvas: var(--background);
+  --color-panel: var(--card);
+  --color-surface: var(--secondary);
+  --color-surface-hover: var(--interactive-hover);
+  --color-input: var(--input);
+  --color-status: var(--secondary);
+  --color-border: var(--border);
+  --color-border-strong: var(--interactive-border);
+  --color-text: var(--foreground);
+  --color-text-muted: var(--muted-foreground);
+  --color-text-subtle: var(--muted-foreground);
+  --color-accent: var(--primary);
+  --color-accent-hover: var(--primary-hover);
+  --color-on-accent: var(--primary-foreground);
+  --color-danger: var(--destructive);
+  --color-warning: var(--status-warning);
+  --color-selection: var(--interactive-selection);
+  /* Safari 14 has no color-mix(); a mixed value in a custom property is
+     invalid at computed-value time there, and a second declaration would
+     override the fallback even where it is unusable — hence the support query
+     below. */
+  --color-backdrop: var(--surface-overlay);
+  --color-card-peek: var(--card);
+  --lit-card-margin: 8px;
+}
+
+@supports (color: color-mix(in srgb, red, blue)) {
+  :root {
+    --color-backdrop: color-mix(
+      in srgb,
+      var(--surface-overlay) 60%,
+      transparent
+    );
+    --color-card-peek: color-mix(in srgb, var(--card) 96%, transparent);
+  }
+}
+
+html,
+body,
+#root,
+.ttyd-app {
+  height: 100%;
+  min-height: 100%;
+  background-color: var(--ttyd-term-bg);
+  position: relative;
+}
+
+body {
+  margin: 0;
+  overflow: hidden;
+}
+
+/* Tauri shell: the native title bar is an overlay, so the app reserves its
+   band (traffic lights sit there) and serves it as the window drag handle. */
+.ttyd-app--tauri {
+  box-sizing: border-box;
+  padding-top: 14px;
+}
+
+/* The overlay title bar's traffic lights float over the content at the
+   window's start; the cluster's controls step past them. Padding (not an
+   offset) also enlarges the measured `--ttyd-cluster-width`, so the tabs
+   row's reserve clears the lights along with the cluster. */
+.ttyd-app--tauri .ttyd-control-cluster {
+  padding-left: 56px;
+}
+
+.ttyd-app--tauri .ttyd-shell {
+  margin-top: -12px;
+}
+
+.ttyd-titlebar-drag {
+  position: fixed;
+  inset: 0 0 auto 0;
+  height: 14px;
+  z-index: 1000;
+}
+
+#terminal-container {
+  width: auto;
+  height: 100%;
+  margin: 0 auto;
+  padding: 0;
+
+  .terminal {
+    padding: 5px;
+    height: calc(100% - 10px);
+  }
+}
+
+.session-terminal #terminal-container {
+  height: 100%;
+}

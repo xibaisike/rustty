@@ -1,0 +1,45 @@
+[package]
+name = "tty-rust"
+version = "0.1.0"
+edition = "2021"
+
+[lib]
+name = "tty_rust"
+path = "src/lib.rs"
+
+[[bin]]
+name = "ttyd"
+path = "src/main.rs"
+
+[dependencies]
+tokio = { version = "1", features = ["full"] }
+axum = { version = "0.7", features = ["ws", "macros"] }
+tower = { version = "0.4", features = ["util"] }
+tower-http = { version = "0.5", features = ["fs", "compression-gzip", "cors"] }
+portable-pty = "0.8"
+vt100 = "0.16"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+clap = { version = "4", features = ["derive"] }
+base64 = "0.22"
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+tracing-appender = "0.2"
+anyhow = "1"
+bytes = "1"
+mime_guess = "2"
+hostname = "0.3"
+regex = "1"
+sha2 = "0.10"
+hex = "0.4"
+tokio-util = { version = "0.7", features = ["io"] }
+futures-util = "0.3"
+notify = "6.1"
+gix = { version = "=0.87.1", default-features = false, features = ["basic", "status", "sha1"] }
+gix-diff = "=0.67.1"
+
+[dev-dependencies]
+# WS client for the /ws/agent integration tests. Same version axum 0.7's
+# "ws" feature already pulls in, so the crate resolves from the existing
+# lockfile/cache.
+tokio-tungstenite = "0.24"

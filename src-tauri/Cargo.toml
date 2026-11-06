@@ -1,0 +1,21 @@
+[package]
+name = "ttyd-desktop"
+version = "0.1.0"
+edition = "2021"
+
+[build-dependencies]
+tauri-build = { version = "2.0.0", features = [] }
+
+[dependencies]
+tauri = { version = "2.0.0", features = [] }
+tty-rust = { path = "../" }
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "sync", "time"] }
+serde = { version = "1", features = ["derive"] }
+url = "2"
+
+# objc2's debug-only protocol conformance check panics on macOS < 11.3, where
+# WebKit's WKNavigationDelegate does not declare wry's WKDownload callbacks.
+# Release builds already compile this check out; keep debug builds runnable on
+# older macOS by compiling objc2 without debug assertions.
+[profile.dev.package.objc2]
+debug-assertions = false

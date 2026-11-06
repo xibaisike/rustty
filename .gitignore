@@ -1,0 +1,20 @@
+.DS_Store
+.agents
+.omc
+target*
+test-results
+.pi
+.claude
+.vscode
+.cursor
+.github
+.opencode
+
+# frontend
+node_modules
+dist
+.DS_Store
+*.local
+.yarnt
+storybook-static
+playwright-report

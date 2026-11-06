@@ -1,0 +1,82 @@
+/* derived from: openchamber/packages/ui/src/index.css @ 2b94db847
+ * Motion, direction-aware utilities, and interaction chrome. */
+/* The interface's own start edge and the way toward its end. Text whose
+   direction differs from the interface (a dir="auto" title, a path truncated
+   from its start with direction: rtl) aligns with oc-ui-start-align, so it
+   lines up with the rows around it in either layout. */
+:root {
+  --oc-ui-start: left;
+  --oc-to-inline-end: to right;
+}
+
+:root[dir="rtl"] {
+  --oc-ui-start: right;
+  --oc-to-inline-end: to left;
+}
+
+@utility oc-ui-start-align {
+  text-align: var(--oc-ui-start);
+}
+
+/* Hover-revealed row actions cross-fade over a row's end instead of
+   re-laying the row out: the text they cover fades away under them. The
+   masked element sits --oc-actions-inset from its nearest @container's start
+   edge; the actions reach --oc-actions-reserve in from that container's end
+   edge. */
+@utility oc-actions-mask {
+  --oc-actions-edge: calc(100cqw - var(--oc-actions-inset, 0px) - var(--oc-actions-reserve, 0px));
+  mask-image: linear-gradient(var(--oc-to-inline-end), rgb(0 0 0) calc(var(--oc-actions-edge) - 14px), transparent calc(var(--oc-actions-edge) - 2px));
+
+  /* A title whose own direction differs from the interface (dir="auto") starts
+     on the side the actions cover, so fading there would hide its first
+     letters. It moves out of the way instead. */
+  &:where(:root[dir="rtl"] *):dir(ltr),
+  &:where(:root:not([dir="rtl"]) *):dir(rtl) {
+    mask-image: none;
+    padding-inline-start: var(--oc-actions-reserve, 0px);
+  }
+}
+
+/* A state-tinted reference. It is side context, so it rests a little blended
+   into the muted text, its state still plain to read, and takes its full
+   colour on hover or focus, its own or that of an enclosing
+   .oc-ref-tint-scope row. */
+@utility oc-ref-tint {
+  color: color-mix(in oklab, var(--oc-ref-tint) 75%, var(--muted-foreground));
+
+  &:hover,
+  &:focus-visible,
+  :where(.oc-ref-tint-scope:hover, .oc-ref-tint-scope:focus-within) & {
+    color: var(--oc-ref-tint);
+  }
+}
+
+/* Icons whose meaning has a horizontal direction mirror in RTL layouts
+   (the Icon component marks them with data-directional). */
+svg.remixicon[data-directional]:dir(rtl) > use {
+  transform: scaleX(-1);
+  transform-origin: center;
+  transform-box: fill-box;
+}
+
+/* Buttons should never look selectable. */
+button,
+[role="button"] {
+  user-select: none !important;
+  -webkit-user-select: none !important;
+}
+
+/* The consuming app marks the root while a theme swap is in flight so no
+   transition or animation plays during the swap. */
+:root.oc-theme-switching *,
+:root.oc-theme-switching *::before,
+:root.oc-theme-switching *::after {
+  transition: none !important;
+  animation: none !important;
+}
+
+/* Monaco's pointer-style action hovers are text-only. Let events reach the
+   underlying control when an edge-positioned tooltip overlaps its trigger. */
+.workbench-hover.with-pointer {
+  pointer-events: none;
+}

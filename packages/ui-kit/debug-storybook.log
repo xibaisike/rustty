@@ -1,0 +1,40 @@
+[11:40:42.742] [INFO] storybook v10.6.5
+[11:40:43.311] [DEBUG] Getting package.json info for /home/xibai/ttyx/packages/ui-kit/package.json...
+[11:40:43.353] [WARN] Storybook is listening on all network interfaces because --host is set to 0.0.0.0.
+Anyone on your network can open this Storybook. They can read your stories and source files, and they can write files in your project through the WebSocket channel and the MCP server.
+
+Remove --host 0.0.0.0 to listen on localhost only. Also set core.allowedHosts to a list of hostnames in .storybook/main.ts to keep host validation enabled.
+Learn more: https://storybook.js.org/docs/api/main-config/main-config-core#allowedhosts
+[11:40:43.525] [DEBUG] Could not determine @babel/preset-env version in use. In case of runtime errors with @babel/preset-env, you may need to set the babelRemoveBugfixes feature flag in your `main.ts` file.
+[11:40:43.702] [DEBUG] Serving static files from [36mpackages/ui-kit/dist/monaco[39m at [36m/monaco[39m
+[11:40:43.702] [INFO] Starting...
+[11:40:43.733] [DEBUG] readDependencyManifest: could not resolve "tw-animate-css"
+[11:40:44.250] [DEBUG] Starting preview..
+[11:40:44.311] [WARN] 🚨 Unable to index ./stories/Surfaces/FileTree/context.stories.tsx:
+  NoMetaError: CSF: missing default export /home/xibai/ttyx/packages/ui-kit/stories/Surfaces/FileTree/context.stories.tsx (line 1, col 0)
+
+More info: https://storybook.js.org/docs/writing-stories?ref=error#default-export
+    at CsfFile.parse (file:///home/xibai/ttyx/packages/ui-kit/node_modules/storybook/dist/_node-chunks/chunk-FRYV2VFJ.js:545:13)
+    at Object.createIndex (file:///home/xibai/ttyx/packages/ui-kit/node_modules/storybook/dist/core-server/presets/common-preset.js:2232:154)
+    at async _StoryIndexGenerator.extractStories (file:///home/xibai/ttyx/packages/ui-kit/node_modules/storybook/dist/core-server/index.js:16873:23)
+    at async file:///home/xibai/ttyx/packages/ui-kit/node_modules/storybook/dist/core-server/index.js:16794:39
+    at async Promise.all (index 37)
+    at async Promise.all (index 0)
+    at async _StoryIndexGenerator.updateExtracted (file:///home/xibai/ttyx/packages/ui-kit/node_modules/storybook/dist/core-server/index.js:16782:5)
+    at async _StoryIndexGenerator.ensureExtracted (file:///home/xibai/ttyx/packages/ui-kit/node_modules/storybook/dist/core-server/index.js:16817:5)
+    at async _StoryIndexGenerator.initialize (file:///home/xibai/ttyx/packages/ui-kit/node_modules/storybook/dist/core-server/index.js:16778:5)
+    at async file:///home/xibai/ttyx/packages/ui-kit/node_modules/storybook/dist/core-server/presets/common-preset.js:2347:10
+[11:40:44.314] [ERROR] Failed to build the preview
+[11:40:44.318] [ERROR] Error: Unable to index ./stories/Surfaces/FileTree/context.stories.tsx
+    at _StoryIndexGenerator.getIndexAndStats (file://./node_modules/storybook/dist/core-server/index.js:17054:15)
+    at async _StoryIndexGenerator.getIndex (file://./node_modules/storybook/dist/core-server/index.js:17043:13)
+    at async BasicMinimalPluginContext.config (file://./node_modules/@storybook/builder-vite/dist/_node-chunks/chunk-BJKSML5X.js:188:19)
+    at async runConfigHook (file://./node_modules/vite/dist/node/chunks/config.js:36194:15)
+    at async resolveConfig (file://./node_modules/vite/dist/node/chunks/config.js:35696:13)
+    at async _createServer (file://./node_modules/vite/dist/node/chunks/config.js:25612:67)
+    at async Module.start (file://./node_modules/@storybook/builder-vite/dist/index.js:1801:17)
+    at async storybookDevServer (file://./node_modules/storybook/dist/core-server/index.js:8583:59)
+    at async buildOrThrow (file://./node_modules/storybook/dist/core-server/index.js:7269:12)
+    at async buildDevStandalone (file://./node_modules/storybook/dist/core-server/index.js:9545:41)
+[11:40:44.319] [WARN] Broken build, fix the error above.
+You may need to refresh the browser.

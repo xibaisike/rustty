@@ -1,0 +1,18 @@
+{"type":"session","sessionId":"session-befa5847-6805-4458-97fd-1ca7bc337250","cwd":"/tmp/dsh-fixture-ws"}
+{"type":"status","phase":"turn_start","turn":1}
+{"type":"status","phase":"step_start","turn":1,"step":1}
+{"type":"thinking","text":"The user asked a simple question: list the files, then reply with \"ok\". No applicable skill.\n"}
+{"type":"tool_call","callId":"toolu_e908160e1c4e46c2b09f77f2","tool":"bash","input":{"command":"ls -la","description":"List files in current directory"}}
+{"type":"tool_result","callId":"toolu_e908160e1c4e46c2b09f77f2","status":"error","result":"Error: sandbox mode \"workspace-write\" is requested but no sandbox backend is usable on this host; refusing to run the command unconfined. Install bubblewrap or run a Landlock-enforcing kernel (Linux), ensure sandbox-exec is usable (macOS), or ensure the ACL restricted-token runner can start (Windows) — otherwise switch the consumer to danger-full-access."}
+{"type":"status","phase":"step_end","turn":1,"step":1,"usage":{"inputTokens":1422,"outputTokens":67,"cacheReadTokens":5120,"cacheWriteTokens":0,"totalTokens":6609}}
+{"type":"status","phase":"step_start","turn":1,"step":2}
+{"type":"thinking","text":"The sandbox backend isn't available. Instead, let me try the glob tool, which doesn't go through the bash sandbox."}
+{"type":"tool_call","callId":"toolu_069f7c5fd557438daeb40d55","tool":"glob","input":{"pattern":"*"}}
+{"type":"tool_result","callId":"toolu_069f7c5fd557438daeb40d55","status":"completed","result":"alpha.txt\nbeta.txt\ngamma.txt"}
+{"type":"status","phase":"step_end","turn":1,"step":2,"usage":{"inputTokens":171,"outputTokens":53,"cacheReadTokens":6528,"cacheWriteTokens":0,"totalTokens":6752}}
+{"type":"status","phase":"step_start","turn":1,"step":3}
+{"type":"thinking","text":"Glob worked (doesn't require bash sandbox). Files: alpha.txt, beta.txt, gamma.txt. Next, reply with \"ok\"."}
+{"type":"text","text":"Files in `/tmp/dsh-fixture-ws`: `alpha.txt`, `beta.txt`, `gamma.txt`\n\n(Note: `ls` via bash failed because no sandbox backend is usable on this host, so I used the glob tool instead.)\n\nok"}
+{"type":"status","phase":"step_end","turn":1,"step":3,"usage":{"inputTokens":248,"outputTokens":82,"cacheReadTokens":6528,"cacheWriteTokens":0,"totalTokens":6858}}
+{"type":"status","phase":"turn_end","turn":1,"reason":{"kind":"completed"}}
+{"type":"final","text":"Files in `/tmp/dsh-fixture-ws`: `alpha.txt`, `beta.txt`, `gamma.txt`\n\n(Note: `ls` via bash failed because no sandbox backend is usable on this host, so I used the glob tool instead.)\n\nok"}

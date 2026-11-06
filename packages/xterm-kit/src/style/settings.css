@@ -1,0 +1,173 @@
+/* settings.css — Settings dialog field / group / chip styling (UIUX.md §5.9).
+ *
+ * The dialog is portaled to <body>, so its content carries the `.xk-notebook`
+ * token scope itself (SettingsDialog wraps the form in that class); every
+ * value below is a --xk-* alias declared there. No literal colors, radii or
+ * durations live in this file.
+ *
+ * Labels reuse the notebook's micro-uppercase vocabulary (the same treatment
+ * as .xk-config-field > span), so configuration reads as chrome, not content.
+ * Inputs/textarea keep the ui-kit components' own chrome; only the native
+ * select (which has no ui-kit primitive here) and the two-option theme control
+ * need local styling.
+ */
+
+/* The tab bar groups the fields (§5.9: AGENT / CONTEXT / Appearance) — the
+ * ui-kit Tabs component carries its own grammar, so there is nothing to
+ * override. Only the active tab's panel renders; a panel is one group. */
+.xk-settings-group {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+/* The form wrapper carries `.xk-notebook` only to establish the token scope;
+ * neutralize the notebook's narrow-host page padding so it never insets the
+ * dialog's own p-5 surface. */
+.xk-settings-form.xk-notebook {
+  padding: 0;
+}
+
+.xk-settings-field {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.xk-settings-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--xk-text-micro);
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--xk-text-muted);
+}
+
+.xk-settings-help {
+  font-size: var(--xk-text-micro);
+  line-height: 1.5;
+  color: var(--xk-text-muted);
+}
+
+.xk-settings-count {
+  font-size: var(--xk-text-micro);
+  font-variant-numeric: tabular-nums;
+  color: var(--xk-text-muted);
+}
+
+/* Effective-vs-default marker. Two quiet states, no accent: "set" is an
+ * explicit persisted value, "default" is inheritance (dashed = provisional,
+ * §3.4). Neither is an action, so neither may take blue. */
+.xk-settings-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  border: 1px solid var(--xk-border);
+  border-radius: var(--radius-full, 9999px);
+  font-size: var(--xk-text-micro);
+  font-weight: 500;
+  letter-spacing: 0.02em;
+  line-height: 1.35;
+  text-transform: none;
+}
+
+.xk-settings-chip[data-state="default"] {
+  border-style: dashed;
+  color: var(--xk-text-muted);
+}
+
+.xk-settings-chip[data-state="set"] {
+  border-color: var(--xk-border-strong);
+  background: var(--xk-tile-subtle);
+  color: var(--xk-text);
+}
+
+/* Native select styled to sit beside ui-kit Inputs (the ui-kit has no
+ * select primitive this dialog can use; a native <select> keeps the engine
+ * registry keyboard/screen-reader behaviour for free). */
+.xk-settings-select-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  width: 100%;
+}
+
+.xk-settings-select-wrap .remixicon {
+  position: absolute;
+  inset-inline-end: 10px;
+  width: 12px;
+  height: 12px;
+  color: var(--xk-text-muted);
+  pointer-events: none;
+}
+
+.xk-settings-select {
+  appearance: none;
+  width: 100%;
+  height: 32px;
+  padding: 0 28px 0 10px;
+  border: 1px solid var(--xk-border);
+  border-radius: var(--xk-radius-md);
+  background: var(--xk-card);
+  color: var(--xk-text);
+  font-family: var(--xk-font-mono);
+  font-size: var(--xk-text-micro);
+  cursor: pointer;
+  transition: border-color var(--xk-transition);
+}
+
+.xk-settings-select:hover {
+  border-color: var(--xk-border-strong);
+}
+
+/* Two-option appearance control: selected state is a neutral wash, never the
+ * accent (the accent is reserved for primary action / focus / running). */
+.xk-settings-theme [aria-pressed="true"] {
+  background: var(--xk-selection);
+  border-color: var(--xk-border-strong);
+  color: var(--xk-text);
+}
+
+/* The one confirmation the dialog owns: discard unsaved edits. */
+.xk-settings-discard {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--xk-border-strong);
+  border-radius: var(--xk-radius-md);
+  background: var(--xk-tile);
+}
+
+.xk-settings-discard-text {
+  margin: 0;
+  font-size: var(--xk-text-meta);
+  color: var(--xk-text);
+}
+
+/* Keyboard focus takes the notebook's accent edge (UIUX.md §3.1 permits
+ * blue for focus; §7.4 requires visible focus on every control). */
+.xk-settings-form :is(input, textarea, select, button):focus-visible {
+  outline: 2px solid var(--xk-accent);
+  outline-offset: 1px;
+}
+
+/* Motion: opacity only, and only when the user has not asked for reduced
+ * motion (§6). */
+@media (prefers-reduced-motion: no-preference) {
+  .xk-settings-discard {
+    animation: xk-settings-fade 150ms ease-out both;
+  }
+}
+
+@keyframes xk-settings-fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}

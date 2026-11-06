@@ -1,0 +1,21 @@
+- id: llm-deepseek
+  name: "@deepseek-ai/dsh-llm-deepseek-api-key"
+  config:
+    baseURL: https://cn-beijing.pai-token.aliyuncs.com/anthropic
+    models:
+      - id: qwen3.8-max
+        name: qwen3.8-max
+        contextWindow: 1000000
+        inputModalities:
+          - text
+      - id: deepseek-v4.1-flash 
+        name: deepseek-v4.1-flash
+        contextWindow: 1000000
+        inputModalities:
+          - text
+- id: agent-default-model
+  name: "@deepseek-ai/dsh-agent-default-model"
+  config:
+    provider: deepseek-official
+    model: deepseek-v4.1-flash   
+      

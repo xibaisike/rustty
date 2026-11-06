@@ -1,0 +1,99 @@
+import type { ITerminalOptions } from "@xterm/xterm";
+import type { ReactNode } from "react";
+import { AppearanceTokensDriver } from "./AppearanceTokensDriver";
+import { SessionLayout } from "./components/session";
+import { ThemedTerminal } from "./components/terminal";
+import type { ClientOptions, FlowControl } from "./components/terminal/xterm";
+import { Env } from "./contants/env";
+import { KitThemeDriver } from "./KitThemeDriver";
+import { apiUrl, wsUrl } from "./server/endpoint";
+import { TerminalThemeDriver } from "./TerminalThemeDriver";
+import { getTerminalTheme } from "./theme";
+
+import "./utils/devMode";
+
+const clientOptions: ClientOptions = {
+  rendererType: "webgl",
+  disableLeaveAlert: false,
+  disableResizeOverlay: false,
+  enableZmodem: false,
+  enableTrzsz: false,
+  enableSixel: false,
+  closeOnDisconnect: false,
+  isWindows: false,
+  unicodeVersion: "11",
+  trzszDragInitTimeout: 300,
+  localEcho: true,
+  localEchoTimeoutMs: 200,
+};
+const termOptions: ITerminalOptions = {
+  fontSize: 13,
+  fontFamily:
+    'Menlo,Consolas,"Liberation Mono",Courier,"PingFang SC","Hiragino Sans GB","Microsoft YaHei","Noto Sans Mono CJK SC",monospace',
+  lineHeight: 1.2,
+  rescaleOverlappingGlyphs: true,
+  macOptionIsMeta: true,
+  macOptionClickForcesSelection: true,
+  theme: getTerminalTheme(),
+  allowProposedApi: true,
+  allowTransparency: true,
+  scrollOnUserInput: false,
+};
+const flowControl: FlowControl = {
+  limit: 100000,
+  highWater: 10,
+  lowWater: 4,
+};
+
+export default function App() {
+  // Derived per render so the endpoint resolved in `main.tsx` is the one in
+  // use; the desktop shell's base changes only across a reload.
+  const wsBase = wsUrl("/ws");
+  const tokenUrl = apiUrl("/token");
+
+  if (Env.mode === Env.APP_MODE.Session || Env.mode === Env.APP_MODE.Desktop) {
+    return (
+      <AppShell>
+        <SessionLayout
+          wsBase={wsBase}
+          tokenUrl={tokenUrl}
+          clientOptions={clientOptions}
+          termOptions={termOptions}
+          flowControl={flowControl}
+        />
+      </AppShell>
+    );
+  }
+
+  return (
+    <AppShell>
+      <ThemedTerminal
+        id="terminal-container"
+        wsUrl={`${wsBase}${window.location.search}`}
+        tokenUrl={tokenUrl}
+        clientOptions={clientOptions}
+        termOptions={termOptions}
+        flowControl={flowControl}
+      />
+    </AppShell>
+  );
+}
+
+/**
+ * The desktop shell overlays the native macOS title bar (traffic lights float
+ * over the content), so it reserves that band and turns it into a drag region.
+ * A browser opening the same URL never carries `shell=tauri`.
+ */
+function AppShell({ children }: { children: ReactNode }) {
+  return (
+    <div className={Env.isTauriShell ? "ttyd-app ttyd-app--tauri" : "ttyd-app"}>
+      {Env.isTauriShell ? (
+        <div className="ttyd-titlebar-drag" data-tauri-drag-region />
+      ) : null}
+      <KitThemeDriver />
+      <AppearanceTokensDriver />
+      <TerminalThemeDriver />
+      {children}
+    </div>
+  );
+}

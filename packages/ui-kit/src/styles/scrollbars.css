@@ -1,0 +1,131 @@
+/* derived from: openchamber/packages/ui/src/index.css @ 2b94db847 (scrollbar
+ * rules only: the native preset and the OverlayScrollbar component classes)
+ * Scrollbar preset for the chrome. Two layers in one sheet:
+ *   1. a native fallback every scroller inherits — thin, token-colored,
+ *      transparent track, so a stray overflow surface still reads as kit
+ *      chrome in both themes (the ink flips via the .dark token pair);
+ *   2. the kit's `OverlayScrollbar`: the native bar is hidden on the target,
+ *      and a floating thumb paints inside the wrapper instead.
+ * OpenChamber's chat-only rules ([data-scrollbar="chat"], .chat-scroll) and
+ * its class-based hide helpers are app chrome and stay unported; the kit's
+ * surfaces hide bars through Tailwind utilities instead. */
+@layer base {
+  /* Firefox and modern Chromium: one quiet, token-driven native bar. */
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--oc-scrollbar-thumb) var(--oc-scrollbar-track);
+  }
+
+  /* WebKit: the native gutter is the core plus 2px of transparent border per
+     side, clipped so the visible thumb matches the overlay thumb. */
+  *::-webkit-scrollbar {
+    width: var(--oc-scrollbar-native-size);
+    height: var(--oc-scrollbar-native-size);
+    background: transparent;
+    -webkit-appearance: none;
+  }
+
+  *::-webkit-scrollbar-track {
+    background: var(--oc-scrollbar-track);
+  }
+
+  *::-webkit-scrollbar-thumb {
+    background: var(--oc-scrollbar-thumb);
+    border: 2px solid transparent;
+    border-radius: var(--radius-full);
+    background-clip: padding-box;
+  }
+
+  *::-webkit-scrollbar-thumb:hover {
+    background: var(--oc-scrollbar-thumb-hover);
+    background-clip: padding-box;
+  }
+
+  *::-webkit-scrollbar-corner {
+    background: transparent;
+  }
+}
+
+@layer components {
+  /* Hide the native bar on overlay targets (all engines). !important keeps
+     consumer utilities from re-revealing a bar the geometry math cannot see. */
+  .overlay-scrollbar-target {
+    scrollbar-width: none !important;
+    -ms-overflow-style: none !important;
+    scrollbar-gutter: auto !important;
+  }
+
+  .overlay-scrollbar-target--no-gutter {
+    scrollbar-gutter: unset !important;
+  }
+
+  .overlay-scrollbar-target::-webkit-scrollbar {
+    width: 0 !important;
+    height: 0 !important;
+    display: none !important;
+  }
+
+  /* Reserve the thumb's width, its right inset and a small content gap.
+     Follow overflow, not hover visibility, so showing the thumb never shifts
+     text. Direct-child matching prevents nested scrollers from reserving
+     space twice. */
+  .overlay-scrollbar-wrapper:has(> .overlay-scrollbar > .overlay-scrollbar__thumb--vertical:not([hidden])) {
+    padding-right: var(--oc-scrollbar-size);
+  }
+
+  /* Scrollers that cross the overflow threshold constantly (collapsible
+     sections, catalogs loading) reserve the thumb's space up front instead of
+     shifting content the moment a scrollbar appears. */
+  .overlay-scrollbar-wrapper--stable-gutter {
+    padding-right: var(--oc-scrollbar-size);
+  }
+
+  .overlay-scrollbar {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 200ms ease;
+    /* Above sticky zone headers — the thumb must never dive under a stuck
+       header while scrolling, and below the kit's overlay tier (--z-overlay). */
+    z-index: 30;
+  }
+
+  .overlay-scrollbar[data-visible="true"] {
+    opacity: 1;
+  }
+
+  .overlay-scrollbar__thumb {
+    pointer-events: none;
+    position: absolute;
+    width: var(--oc-scrollbar-size);
+    background: var(--oc-scrollbar-thumb);
+    border-radius: var(--radius-full);
+    opacity: 0.8;
+    transition: background-color var(--transition-fast), opacity var(--transition-fast);
+    will-change: transform;
+  }
+
+  .overlay-scrollbar[data-visible="true"] .overlay-scrollbar__thumb {
+    pointer-events: auto;
+  }
+
+  .overlay-scrollbar__thumb:hover,
+  .overlay-scrollbar__thumb:active {
+    background: var(--oc-scrollbar-thumb-hover);
+    opacity: 1;
+  }
+
+  .overlay-scrollbar__thumb--horizontal {
+    height: var(--oc-scrollbar-size);
+    margin: 0;
+  }
+
+  .overlay-scrollbar__thumb--vertical {
+    margin: 0;
+  }
+
+  .border-b-none {
+    border-bottom: none !important;
+  }
+}

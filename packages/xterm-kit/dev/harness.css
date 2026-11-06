@@ -1,0 +1,14 @@
+/* Dev harness styling (task 7.2).
+ * The notebook is fully styled by src/style/kit.css (imported in main.tsx):
+ * Tailwind 4 + ui-kit tokens + the kit's views, with kit.css's own @source
+ * entries covering src/** so utility classes are emitted here. What remains
+ * in THIS file is page chrome the kit sheet cannot cover: the harness save
+ * bar and status line. */
+* { box-sizing: border-box; }
+body { margin: 0; font-family: system-ui, sans-serif; background: #fafafa; color: #1a1a1a; }
+
+/* Harness chrome (save bar / status line) — app-level, not kit views. */
+.xk-harness-status { max-width: 1200px; margin: 0 auto; padding: 6px 16px; font-size: 12px; color: #666; }
+.xk-harness-bar { max-width: 1200px; margin: 0 auto; padding: 6px 16px; font-size: 12px; color: #444; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; border-bottom: 1px solid #e3e3e3; }
+.xk-harness-bar button { font: inherit; padding: 2px 10px; border: 1px solid #bbb; border-radius: 4px; background: #f6f6f6; cursor: pointer; }
+.xk-harness-bar [data-testid="dirty-state"] { color: #8a6100; }

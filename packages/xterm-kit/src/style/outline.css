@@ -1,0 +1,278 @@
+/* outline.css — the outline rail and attention badge (UIUX.md §2.3 badge,
+ * §5.4 badge, §5.6 rail, §5.1 status pills in the rail, §6 motion, §7 a11y).
+ *
+ * Owned by views/OutlinePanel.tsx and views/AttentionBadge.tsx. Tokens only:
+ * every color/radius/duration/shadow is a `var(--xk-*)` alias declared on
+ * .xk-notebook in views.css — no literal color, no new hue. The rail's layout
+ * (232px, sticky, the <nav> card) stays in the view; this sheet only refines
+ * its children, hierarchy and state.
+ *
+ * The rail is a map, not a file tree: cell (semibold) → run (ordinal + outcome
+ * chip) → that run's header tree (agent semibold, subagent muted, tool mono
+ * with a status pill). Motion is opacity-only and gated behind
+ * prefers-reduced-motion: no-preference (§6, §7.7).
+ */
+
+/* ------------------------------------------------------------ outline rail */
+
+.xk-outline {
+  overflow-x: hidden; /* deep levels truncate; the rail never scrolls sideways */
+  scrollbar-width: thin;
+  scrollbar-color: var(--xk-border-strong) transparent;
+}
+
+.xk-outline .xk-outline-list {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+/* Indentation is data-driven (level carried by the view as a custom property):
+ * 12px per level, clamped after level 5 so a deep header tree still ellipsises
+ * instead of squeezing the label. */
+.xk-outline .xk-outline-entry[data-outline-level] {
+  min-width: 0;
+  padding-left: calc(2px + min(var(--xk-outline-depth, 0), 4) * 12px);
+}
+
+/* A little air between cells; runs/tools sit tight inside their cell. */
+.xk-outline .xk-outline-entry[data-outline-kind="cell"] {
+  margin-top: 6px;
+}
+
+.xk-outline .xk-outline-entry[data-outline-kind="cell"]:first-child {
+  margin-top: 0;
+}
+
+.xk-outline .xk-outline-entry > button {
+  justify-content: flex-start;
+  gap: 6px;
+  min-width: 0;
+  min-height: 24px; /* §7.6 target size */
+  padding: 4px 8px;
+  border-radius: var(--xk-radius-sm);
+}
+
+.xk-outline .xk-outline-label {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Weight carries hierarchy: cell (the document unit) > agent (the section) >
+ * run > subagent/tool. */
+.xk-outline .xk-outline-entry[data-outline-kind="cell"] > button {
+  font-weight: 650;
+}
+
+.xk-outline .xk-outline-entry[data-outline-kind="run"] > button {
+  font-weight: 500;
+}
+
+.xk-outline .xk-outline-entry[data-outline-kind="agent"] > button {
+  font-weight: 600;
+}
+
+.xk-outline .xk-outline-entry[data-outline-kind="subagent"] > button {
+  color: var(--xk-text-muted);
+}
+
+.xk-outline .xk-outline-entry[data-outline-kind="tool"] > button {
+  font-family: var(--xk-font-mono);
+  font-size: var(--xk-text-micro);
+  color: var(--xk-text-muted);
+}
+
+/* `run <n>` is data: mono with tabular figures (§4 rule 1). */
+.xk-outline .xk-outline-ordinal {
+  font-family: var(--xk-font-mono);
+  font-size: var(--xk-text-micro);
+  font-variant-numeric: tabular-nums;
+  color: var(--xk-text);
+}
+
+/* ------------------------------------------------- run outcome chip (§5.1) */
+
+.xk-outline .xk-outline-outcome {
+  display: inline-flex;
+  align-items: center;
+  flex: 0 0 auto;
+  gap: 4px;
+  padding: 1px 6px;
+  border: 1px solid var(--xk-border);
+  border-radius: 999px;
+  background: var(--xk-tile-subtle);
+  color: var(--xk-text-muted);
+  font-size: var(--xk-text-micro);
+  font-weight: 600;
+  line-height: 1.4;
+  white-space: nowrap;
+}
+
+.xk-outline .xk-outline-outcome[data-outcome="running"] {
+  background: var(--xk-accent-bg);
+  color: var(--xk-accent-text);
+  border-color: var(--xk-accent-border);
+}
+
+/* The running pill carries its pulsing dot (§5.1) — the word stays the label. */
+.xk-outline .xk-outline-outcome[data-outcome="running"]::before {
+  content: "";
+  width: 4px;
+  height: 4px;
+  border-radius: 999px;
+  background: currentColor;
+}
+
+.xk-outline .xk-outline-outcome[data-outcome="reconnecting"] {
+  background: var(--xk-accent-bg);
+  color: var(--xk-accent-text);
+  border-color: var(--xk-accent-border);
+  font-weight: 500;
+}
+
+.xk-outline .xk-outline-outcome[data-outcome="done"] {
+  background: var(--xk-ok-bg);
+  color: var(--xk-ok-text);
+  border-color: var(--xk-ok-border);
+}
+
+.xk-outline .xk-outline-outcome[data-outcome="failed"] {
+  background: var(--xk-err-bg);
+  color: var(--xk-err-text);
+  border-color: var(--xk-err-border);
+}
+
+/* Interrupted is provisional: failure color with a dashed edge (§3.2/§3.4). */
+.xk-outline .xk-outline-outcome[data-outcome="interrupted"] {
+  background: var(--xk-err-bg);
+  color: var(--xk-err-text);
+  border-color: var(--xk-err-border);
+  border-style: dashed;
+}
+
+.xk-outline .xk-outline-outcome[data-outcome="cancelled"] {
+  background: transparent;
+  color: var(--xk-text-muted);
+  border-color: var(--xk-border);
+}
+
+/* A tab whose sidecar vanished still renders its meta, dashed (§5.7). */
+.xk-outline
+  .xk-outline-entry[data-outline-unavailable="true"]
+  .xk-outline-outcome {
+  background: transparent;
+  color: var(--xk-text-muted);
+  border-color: var(--xk-border-strong);
+  border-style: dashed;
+}
+
+/* ---------------------------------------- relative time (hover + title, §5.6) */
+
+.xk-outline .xk-outline-time {
+  flex: 0 0 auto;
+  color: var(--xk-text-muted);
+  font-size: var(--xk-text-micro);
+  font-variant-numeric: tabular-nums;
+  opacity: 0;
+}
+
+.xk-outline .xk-outline-entry > button:hover .xk-outline-time,
+.xk-outline .xk-outline-entry > button:focus-visible .xk-outline-time {
+  opacity: 1;
+}
+
+/* ------------------------------------------------ waiting on the user (§5.3) */
+
+.xk-outline .xk-outline-waiting-dot {
+  flex: 0 0 auto;
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  background: var(--xk-warn); /* amber, never red (§3.2) */
+}
+
+/* Active run tab (§5.6: "the active run's entries appear as they stream"). */
+.xk-outline .xk-outline-entry[data-active="true"] > button {
+  background: var(--xk-accent-bg);
+}
+
+.xk-outline .xk-outline-entry[data-active="true"] > button:hover {
+  background: var(--xk-accent-bg);
+}
+
+.xk-outline .xk-outline-entry[data-active="true"] .xk-outline-ordinal {
+  color: var(--xk-accent-text);
+}
+
+/* Visible focus ring from tokens (§7.4) — never removed without an equal. */
+.xk-outline .xk-outline-entry > button:focus-visible {
+  outline: 2px solid var(--xk-accent);
+  outline-offset: 1px;
+}
+
+/* ------------------------------------------------------- attention badge */
+
+/* Overrides views.css's generic entrance/hover: this badge appears on OPACITY
+ * only — no translate, no bounce, no hover lift (§6). The raised shadow stays. */
+.xk-notebook .xk-attention-badge {
+  min-width: 24px;
+  min-height: 24px;
+  transform: none;
+  animation: none;
+}
+
+.xk-notebook .xk-attention-badge:hover {
+  transform: none;
+}
+
+.xk-notebook .xk-attention-badge[data-leaving="true"] {
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* --------------------------------------------------------------- motion */
+
+@media (prefers-reduced-motion: no-preference) {
+  .xk-outline .xk-outline-time {
+    transition: opacity var(--xk-transition);
+  }
+
+  .xk-outline .xk-outline-waiting-dot {
+    animation: xk-outline-waiting-pulse 1.6s ease-in-out infinite;
+  }
+
+  .xk-outline .xk-outline-outcome[data-outcome="running"]::before {
+    animation: xk-outline-waiting-pulse 1.6s ease-in-out infinite;
+  }
+
+  .xk-notebook .xk-attention-badge {
+    transition: opacity var(--xk-transition);
+  }
+
+  .xk-notebook .xk-attention-badge:not([data-leaving="true"]) {
+    animation: xk-attention-badge-fade 150ms ease both;
+  }
+}
+
+/* Opacity-only keyframes: no position or transform involved. */
+@keyframes xk-outline-waiting-pulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.35;
+  }
+}
+
+@keyframes xk-attention-badge-fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}

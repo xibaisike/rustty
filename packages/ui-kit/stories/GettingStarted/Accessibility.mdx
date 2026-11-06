@@ -1,0 +1,115 @@
+import { Meta } from "@storybook/addon-docs/blocks";
+
+<Meta title="Getting Started/Accessibility" />
+
+# Accessibility
+
+The kit ships accessible primitives rather than accessible-looking divs. The
+work left to a consumer is small but real: name your controls, keep the focus
+order honest, and do not remove the affordances the primitives provide.
+
+## Keyboard and focus
+
+| Pattern | Behaviour |
+| --- | --- |
+| Dialog | Focus enters the first text field; Escape dismisses; focus returns to the trigger. |
+| Menus | Arrow keys move, typeahead selects, Escape closes, focus returns. |
+| Tabs | Left/Right (or Up/Down) move between tabs; the selected tab follows focus. |
+| Checkbox / Radio / Switch | Space toggles; disabled controls leave the tab ring. |
+| Tooltip | Focus-visible reveals it as well as hover; long-press reveals it on touch. |
+
+Always give icon-only controls a name:
+
+```tsx
+<Button size="icon" aria-label="Close panel">
+  <Icon name="close" />
+</Button>
+```
+
+## Labelling fields
+
+`FormField` does the wiring once: the label names the control, the hint and the
+message are its `aria-describedby`, and an error marks it invalid. The control
+inside needs no accessibility props of its own:
+
+```tsx
+<FormField label="Session name" description="Shown in the sidebar." error={nameError}>
+  <Input />
+</FormField>
+```
+
+The rest of this section is for fields that live outside a `FormField`.
+`Input`, `Textarea`, `Select` and `NumberInput` pass native attributes through.
+Prefer a visible `<label>`; use `aria-label` when the design has no room, and
+connect hints with `aria-describedby`:
+
+```tsx
+<label className="flex flex-col gap-1">
+  <span className="typography-ui-label">Session name</span>
+  <Input aria-describedby="name-hint" />
+</label>
+<span id="name-hint" className="typography-meta text-muted-foreground">
+  Shown in the sidebar.
+</span>
+```
+
+Validation is `aria-invalid`, not a red class alone — `invalid` is the boolean
+shorthand, and `validationMessage` renders the text and sets both the flag and
+the description:
+
+```tsx
+<Input invalid aria-describedby="name-error" />
+<Input validationMessage="That name is taken." />
+```
+
+`FormMessage` renders the same message on its own, when the text belongs
+somewhere the field cannot reach. Errors are announced: the message carries
+`role="alert"`, so a message appearing after a submit is read without moving
+focus.
+
+## Motion
+
+Transitions are short and token-driven, and the kit's own animations honour
+`prefers-reduced-motion`. If you add motion in a consumer, gate it the same way:
+
+```css
+@media (prefers-reduced-motion: reduce) {
+  .my-animated-row {
+    transition: none;
+  }
+}
+```
+
+## Right-to-left
+
+Set both the document direction and the provider direction:
+
+```tsx
+document.documentElement.dir = "rtl";
+
+<UiKitProvider direction="rtl">
+  <App />
+</UiKitProvider>;
+```
+
+The kit uses logical start/end utilities and mirrors directional icons (for
+example the Switch thumb and chevrons). See **Primitives/Switch**.
+
+## Strings and the provider
+
+Chrome strings come from `UiKitProvider`, so a localised app does not fork
+components. Overrides are partial; anything unnamed keeps its English default:
+
+```tsx
+<UiKitProvider
+  strings={{
+    close: "Schließen",
+    cancel: "Abbrechen",
+    errorBoundary: { title: "Etwas ist schiefgelaufen" },
+  }}
+>
+  <App />
+</UiKitProvider>
+```
+
+See **Primitives/UiKitProvider** and **Primitives/ErrorBoundary**.

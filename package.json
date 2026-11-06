@@ -1,0 +1,27 @@
+{
+  "name": "ttyx",
+  "private": true,
+  "version": "1.0.0",
+  "description": "ttyx monorepo root: shared Biome toolchain for the web packages",
+  "scripts": {
+    "catalog:generate": "node scripts/generate-theme-catalog.mjs",
+    "catalog:check": "node scripts/generate-theme-catalog.mjs --check",
+    "icon:generate": "node scripts/generate-app-icon.mjs",
+    "test": "vitest run",
+    "check": "biome check .",
+    "check:summary": "biome check . --max-diagnostics=none --reporter=summary",
+    "check:changed": "biome check --changed --since=dev .",
+    "check:staged": "biome check --staged .",
+    "fix": "biome check --write .",
+    "format": "biome format --write .",
+    "lint": "biome lint .",
+    "ci": "biome ci ."
+  },
+  "devDependencies": {
+    "@biomejs/biome": "2.6.3",
+    "vitest": "^4.1.9"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}

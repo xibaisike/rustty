@@ -1,0 +1,47 @@
+import { useEffect } from "react";
+import { useActiveSession } from "../../dock/controller/ActiveSessionController";
+import { WatchHub } from "../filesystem/WatchHub";
+import { isGitWatchEvent } from "./GitPanel";
+import type { GitQuerySnapshot } from "../../models/GitQueryModel";
+import { sharedGitQueryStore } from "./sharedGitQueryStore";
+import { useGitQuery } from "./GitQueryStore";
+
+/**
+ * Point the shared Git query store at the active session's repository, watch
+ * the repository so the snapshot stays fresh, and return the snapshot — the
+ * one wiring every git-count surface shares (the Info panel's Session
+ * section and the context rail's badge). All consumers observe one snapshot,
+ * from one set of backend queries, so their counts cannot drift; repeated
+ * `setContext` calls for the same session/cwd are no-ops.
+ */
+export function useSharedGitRepository(): GitQuerySnapshot {
+  const { activeSessionId, cwdBySession } = useActiveSession();
+  const cwd = activeSessionId ? cwdBySession.get(activeSessionId) : undefined;
+  const store = sharedGitQueryStore();
+  const snapshot = useGitQuery(store);
+
+  useEffect(() => {
+    store.setContext(
+      activeSessionId && cwd ? { sessionId: activeSessionId, cwd } : null,
+    );
+  }, [activeSessionId, cwd, store]);
+
+  // Keep counts fresh while a repository is resolved, like the Git panel does.
+  const repository =
+    snapshot.status === "ready" ? snapshot.data.context.repository : null;
+  useEffect(() => {
+    if (!repository) return;
+    const hub = new WatchHub(
+      repository,
+      (event) => {
+        if (isGitWatchEvent(event)) store.invalidate();
+      },
+      () => {},
+      () => store.invalidate(),
+    );
+    hub.start();
+    return () => hub.close();
+  }, [repository, store]);
+
+  return snapshot;
+}

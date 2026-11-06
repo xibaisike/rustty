@@ -1,0 +1,37 @@
+/* Tailwind 4 through the kit's single style entry (preflight, tokens,
+ * scrollbar preset, typography, utilities, and the kit's own @source),
+ * mirroring packages/ui-kit/tests/consumer-fixture exactly. Imported before
+ * the app's SCSS so kit preflight never overrides app chrome on equal
+ * specificity. */
+@import "@ttyx/ui-kit/styles.css";
+
+/* The kit's own view styles (src/views, xk-* classes). Plain CSS, after the
+ * ui-kit sheet so its unlayered rules win over preflight on equal
+ * specificity; colors ride the ui-kit tokens via the --xk-* aliases. */
+@import "./views.css";
+
+/* The kit's views now carry Tailwind utility classes in their JSX. Tailwind's
+ * automatic scan covers only the CONSUMER's project root (the dev harness
+ * root is dev/, not src/), so the kit must register its own sources or its
+ * utility classes are never emitted — and it fails silently, with no error
+ * to catch. The path below is relative to this file and covers all of src/.
+ * (2026-10-26 note: if the harness suddenly loses ALL kit utilities, suspect
+ * a stale vite transform graph first — restart the dev server — and the
+ * ambiguous-utility trap second: size tokens must use `text-(length:--…)`
+ * and family tokens `font-(family-name:--…)`, see the style-discipline
+ * guard test.) */
+@source "../**/*.{ts,tsx}";
+
+/* ui-kit is a file:-linked source package; its styles.css self-covers via its
+ * own @source, but consumers importing only this sheet still need the kit's
+ * class strings scanned. The path reaches this package's node_modules. */
+@source "../../node_modules/@ttyx/ui-kit/src";
+
+/* Class-based dark theme: the app owns the `.dark` class on the root element
+ * (driven by theme.ts); without this the `dark:` variants would follow the
+ * OS media query instead. */
+@custom-variant dark (&:is(.dark *));
+
+:root, :root body, :root #root{
+    overflow: auto;
+}

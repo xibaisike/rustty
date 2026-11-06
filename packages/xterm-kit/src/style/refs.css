@@ -1,0 +1,284 @@
+/* refs.css — prompt editor field + inline `@`-mention menu (UIUX.md §5.10)
+ * and the footer reference chip row (§2.3). Tokens only: no literal colors,
+ * radii or durations; --xk-* aliases are declared on .xk-notebook.
+ *
+ * Cascade note: views.css imports this sheet before its own rules, so any
+ * rule that refines an existing views.css selector carries the .xk-refs-picker
+ * prefix (or another extra class) and wins on specificity, not on order.
+ */
+
+/* ------------------------------------------------ prompt editor field */
+
+.xk-prompt-editor-wrap {
+  position: relative;
+  min-width: 0;
+}
+
+/* The editor is an input field on the card, not a card of its own: hairline
+   edge at rest, stronger edge on hover, accent edge while typing. The card's
+   own :focus-within ring already carries the focus signal (§7.4), so this
+   field does not add a second ring. */
+.xk-prompt-editor-field {
+  border: 1px solid var(--xk-border);
+  border-radius: var(--xk-radius-sm);
+  background: var(--xk-tile-subtle);
+}
+
+.xk-prompt-editor-field:hover {
+  border-color: var(--xk-border-strong);
+}
+
+.xk-prompt-editor-field:focus-within {
+  border-color: var(--xk-accent-border);
+  background: var(--xk-card);
+}
+
+.xk-prompt-editor {
+  color: var(--xk-text);
+  scrollbar-width: thin;
+  scrollbar-color: var(--xk-border-strong) transparent;
+}
+
+.xk-prompt-editor::placeholder {
+  color: var(--xk-text-muted);
+}
+
+/* --------------------------------------------------- inline @ menu */
+
+/* Inline, under the editor: absolute so opening the list never shifts the
+   document, and above the card's footer controls. The popover is the panel;
+   the list and the optional search field are its stacked children. */
+.xk-mention-popover {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  right: 0;
+  z-index: var(--z-overlay, 40);
+  display: flex;
+  flex-direction: column;
+  max-height: 320px;
+  overflow: hidden;
+  background: var(--xk-card);
+  border: 1px solid var(--xk-border);
+  border-radius: var(--xk-radius-md);
+  box-shadow: var(--xk-shadow-raised);
+}
+
+.xk-mention-search {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--xk-border);
+  color: var(--xk-text-muted);
+}
+
+.xk-mention-search .remixicon {
+  width: 14px;
+  height: 14px;
+  flex: none;
+}
+
+.xk-mention-search-input {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: var(--xk-text);
+  font: inherit;
+  font-size: var(--xk-text-meta);
+  line-height: 1.4;
+}
+
+.xk-mention-search-input::placeholder {
+  color: var(--xk-text-muted);
+}
+
+.xk-mention-menu {
+  flex: 1 1 auto;
+  min-height: 0;
+  max-height: 288px;
+  margin: 0;
+  padding: 4px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  list-style: none;
+  scrollbar-width: thin;
+  scrollbar-color: var(--xk-border-strong) transparent;
+}
+
+/* Directory/file glyphs are quiet; the label carries the identity. */
+.xk-mention-option .remixicon {
+  width: 14px;
+  height: 14px;
+  flex: none;
+  color: var(--xk-text-muted);
+}
+
+.xk-mention-option[data-kind="directory"] .xk-mention-label {
+  font-weight: 550;
+}
+
+.xk-mention-option {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 28px; /* ≥ 24px hit area (§7.6) */
+  padding: 3px 8px;
+  border: 1px solid transparent;
+  border-radius: var(--xk-radius-sm);
+  color: var(--xk-text);
+  font-size: var(--xk-text-meta);
+  line-height: 1.35;
+  cursor: pointer;
+}
+
+.xk-mention-option:hover {
+  background: var(--xk-hover);
+}
+
+.xk-mention-option[aria-selected="true"] {
+  background: var(--xk-active);
+}
+
+/* Provisional state: a row whose target has no finalized output yet stays
+   listed (never omitted) but reads dashed, exactly like every unresolved ref. */
+.xk-mention-option[data-resolved="false"] {
+  border-color: var(--xk-border);
+  border-style: dashed;
+}
+
+.xk-mention-label {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.xk-mention-kind,
+.xk-mention-availability {
+  flex: none;
+  color: var(--xk-text-muted);
+  font-size: var(--xk-text-micro);
+  white-space: nowrap;
+}
+
+.xk-mention-option--inert {
+  cursor: default;
+  color: var(--xk-text-muted);
+  font-size: var(--xk-text-meta);
+}
+
+.xk-mention-option--inert:hover {
+  background: transparent;
+}
+
+/* ------------------------------------------------- footer reference chips */
+
+.xk-refs-picker.xk-refs-chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+}
+
+/* views.css draws the pill; this refines it for a 24px remove target. */
+.xk-refs-picker.xk-refs-chips > li {
+  gap: 0;
+  min-height: 26px;
+  padding: 1px 1px 1px 10px;
+  max-width: 320px;
+}
+
+.xk-refs-picker .xk-refs-chip {
+  font-size: var(--xk-text-meta);
+  color: var(--xk-accent-text);
+}
+
+/* Dashed = provisional (§3.3). views.css already dashes no-output chips;
+   missing targets keep the dashed edge but drop the accent tint. */
+.xk-refs-picker .xk-refs-chip-row[data-missing="true"] {
+  border: 1px dashed var(--xk-border-strong);
+  background: var(--xk-tile-subtle);
+}
+
+.xk-refs-picker .xk-refs-chip-row[data-missing="true"] .xk-refs-chip {
+  color: var(--xk-text-muted);
+}
+
+.xk-refs-picker .xk-refs-chip-remove {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 24px; /* ≥ 24×24 hit area (§7.6), keyboard-reachable */
+  height: 24px;
+  min-width: 24px;
+  min-height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--xk-text-muted);
+  line-height: 0;
+  cursor: pointer;
+  opacity: 0.55;
+}
+
+.xk-refs-picker .xk-refs-chip-remove .remixicon {
+  width: 12px;
+  height: 12px;
+}
+
+.xk-refs-picker .xk-refs-chip-remove:hover,
+.xk-refs-picker .xk-refs-chip-remove:focus-visible {
+  background: var(--xk-hover);
+  color: var(--xk-text);
+  opacity: 1;
+}
+
+.xk-refs-picker .xk-refs-chip-remove:focus-visible {
+  outline: 2px solid var(--xk-accent);
+  outline-offset: 1px;
+}
+
+.xk-refs-picker.xk-refs-chips > li:hover .xk-refs-chip-remove,
+.xk-refs-picker.xk-refs-chips > li:focus-within .xk-refs-chip-remove {
+  opacity: 1;
+}
+
+/* ------------------------------------------------------------- motion */
+
+/* Opacity only, and only when the reader has not asked for reduced motion
+   (§6). The list is fully readable with the animation absent. */
+@media (prefers-reduced-motion: no-preference) {
+  .xk-mention-menu {
+    animation: xk-mention-enter 120ms ease-out both;
+  }
+
+  .xk-prompt-editor-field {
+    transition:
+      border-color var(--xk-transition),
+      background-color var(--xk-transition);
+  }
+
+  .xk-refs-picker .xk-refs-chip-remove {
+    transition:
+      opacity var(--xk-transition),
+      background-color var(--xk-transition),
+      color var(--xk-transition);
+  }
+}
+
+@keyframes xk-mention-enter {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}

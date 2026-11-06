@@ -1,0 +1,1188 @@
+/* View styles for src/views (the xk-* components) — the CANON rewrite: a
+ * Jupyter-class notebook executed at Deepnote/Hex craft level. White document
+ * cards on a tinted ground, hairline chrome, one blue accent (the token
+ * system's info blue, so the accent adapts with the theme), state colors only
+ * where they carry meaning, mono reserved for code/data/identifiers.
+ *
+ * Tailwind 4 provides the utility classes for layout/spacing/typography;
+ * this sheet keeps only what CANNOT be expressed as Tailwind utilities:
+ * --xk-* token aliases, complex combinators, pseudo-elements, @keyframes,
+ * @media queries, browser-specific rules, and the .xk-markdown content scope
+ * (the markdown renderer produces standard HTML elements without Tailwind
+ * classes).
+ *
+ * Theming seam: the `--xk-*` aliases map each view color to a ui-kit semantic
+ * token with a light-theme fallback. Under the ui-kit token sheet the views
+ * follow the active theme (including .dark); token-less hosts still render
+ * the intended light look.
+ */
+
+/* Terminal cell chrome (teammate-owned sheet, kept separate by scope).
+   @import must lead the file: any style rule above it would drop it. */
+@import "./xterm.css";
+/* Per-feature sheets (UIUX.md implementation round). Order matters only for
+   equal-specificity conflicts between features; tokens/aliases below are
+   unaffected. Each file is owned by the view it styles. */
+@import "./runs.css";
+@import "./refs.css";
+@import "./settings.css";
+@import "./outline.css";
+
+/* Theming seam: the `--xk-*` aliases map each view color to a ui-kit semantic
+ * token. They are declared on `.xk-notebook` — NOT :root — because custom
+ * properties substitute var() where they are DECLARED and inherit the
+ * substituted value: a :root declaration would freeze the LIGHT token values
+ * forever. Declared on the notebook root, var(--foreground) & co. resolve
+ * against the element's own inheritance, so .dark ancestors flip the whole
+ * surface. Token-less hosts (the dev harness) get the light fallbacks.
+ */
+.xk-notebook {
+  --xk-doc: var(--background, #fdfcfa);
+  /* The canon's crisp document card: white in light; the theme's elevated
+     surface in dark (class-based .dark comes from the app/story decorator). */
+  --xk-card: #ffffff;
+  --xk-text: var(--foreground, #44443d);
+  --xk-text-muted: var(--muted-foreground, #696960);
+  --xk-border: var(--border, #e5e1debf);
+  --xk-border-strong: color-mix(
+    in srgb,
+    var(--foreground, #44443d) 24%,
+    transparent
+  );
+  --xk-hover: var(--interactive-hover, #0000000a);
+  --xk-active: var(--interactive-active, #00000014);
+  --xk-selection: var(--interactive-selection, #a9998f2b);
+  --xk-focus-ring: var(--interactive-focus-ring, #b3501755);
+
+  /* The notebook's one accent: the theme's info blue. */
+  --xk-accent: var(--status-info, #2c6ebd);
+  --xk-accent-text: var(--status-info-text, #2a68b4);
+  --xk-accent-bg: var(--status-info-background, #2c6ebd20);
+  --xk-accent-border: var(--status-info-border, #2c6ebd50);
+
+  /* State families — they sit on the neutral system only where meaningful.
+     Fallbacks are the LIGHT token values (UIUX.md §3.2), so a token-less
+     host still renders the documented palette. */
+  --xk-warn: var(--status-warning, #886914);
+  --xk-warn-text: var(--status-warning-text, #826413);
+  --xk-warn-bg: var(--status-warning-background, #88691420);
+  --xk-warn-border: var(--status-warning-border, #88691450);
+  --xk-ok-text: var(--status-success-text, #4e7232);
+  --xk-ok-bg: var(--status-success-background, #51773420);
+  --xk-ok-border: var(--status-success-border, #51773450);
+  --xk-err-text: var(--status-error-text, #ae463c);
+  --xk-err-bg: var(--status-error-background, #b7493f20);
+  --xk-err-border: var(--status-error-border, #b7493f50);
+
+  --xk-font-mono: var(
+    --font-mono,
+    ui-monospace,
+    "SFMono-Regular",
+    "Menlo",
+    "Cascadia Mono",
+    monospace
+  );
+  --xk-radius: var(--radius-lg, 9px);
+  --xk-radius-sm: var(--radius-sm, 4px);
+  --xk-radius-md: var(--radius-md, 7px);
+  --xk-text-markdown: var(--text-markdown, 0.875rem);
+  --xk-text-meta: var(--text-meta, 0.78125rem);
+  --xk-text-micro: var(--text-micro, 0.75rem);
+  --xk-text-code: var(--text-code, 0.75rem);
+  --xk-transition: var(--transition-fast, 150ms ease);
+
+  /* Depth: offset + soft blur only (no zero-offset halos). */
+  --xk-shadow-cell: 0 1px 2px rgb(15 23 42 / 0.05);
+  --xk-shadow-raised:
+    0 2px 10px -2px rgb(15 23 42 / 0.14), 0 1px 2px rgb(15 23 42 / 0.06);
+
+  /* Inset tone, mixed from the text color so it reads the same on the canvas,
+     on a card, and in both themes. */
+  --xk-tile: color-mix(in srgb, var(--foreground, #44443d) 4%, transparent);
+  --xk-tile-subtle: color-mix(
+    in srgb,
+    var(--foreground, #44443d) 2.5%,
+    transparent
+  );
+}
+
+/* Dark theme: the card joins the theme's elevated surface; the other aliases
+   already follow through their per-element token resolution. */
+.dark .xk-notebook {
+  --xk-card: var(--card, #1b1918);
+}
+
+/* ----------------------------------------------------- browser surfaces */
+
+/* Themed selection rides the accent. */
+.xk-notebook ::selection {
+  background: color-mix(in srgb, var(--status-info, #2c6ebd) 22%, transparent);
+}
+
+.xk-notebook input,
+.xk-notebook textarea {
+  caret-color: var(--xk-accent);
+}
+
+.xk-notebook pre,
+.xk-outline {
+  scrollbar-width: thin;
+  scrollbar-color: var(--xk-border-strong) transparent;
+}
+
+/* NOTE: the old config-bar / context-toggle styles are gone with their
+   components — notebook configuration lives only in the Settings dialog
+   (UIUX.md §2.1/§5.9). */
+
+/* ------------------------------------------------------------------ cell */
+
+.xk-cell {
+  scroll-margin-top: 12px; /* outline navigation keeps the header visible */
+  transition:
+    border-color var(--xk-transition),
+    box-shadow var(--xk-transition);
+}
+
+.xk-cell:hover {
+  border-color: var(--xk-border-strong);
+}
+
+.xk-cell:focus-within {
+  border-color: var(--xk-accent-border);
+  box-shadow:
+    var(--xk-shadow-cell),
+    0 0 0 3px var(--xk-accent-bg);
+}
+
+/* ---------------------------------------------------------- agent (chat) */
+
+/* Max (widened) mode: the cards escape the 880 measure to the BODY width
+   while the outline rail remains visible (UIUX.md §2.3/§2.4) — a wider
+   document column, not a viewport overlay. The action lives on the output
+   block's head; the :has() rule releases the parent cell wrapper, so the
+   prompt card AND its output block widen together. */
+.xk-sortable-cell:has(.xk-output-block--max) {
+  max-width: none;
+}
+
+/* The per-cell engine picker: a native <select> restyled as a chip. */
+.xk-engine-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+
+.xk-engine-wrap .remixicon {
+  position: absolute;
+  right: 8px;
+  width: 12px;
+  height: 12px;
+  color: var(--xk-text-muted);
+  pointer-events: none;
+}
+
+.xk-engine-select {
+  appearance: none;
+  min-width: 136px;
+  max-width: 220px;
+  height: 26px;
+  padding: 0 24px 0 10px;
+  border: 1px solid var(--xk-border);
+  border-radius: 999px;
+  background: var(--xk-card);
+  color: var(--xk-text);
+  font-family: var(--xk-font-mono);
+  font-size: var(--xk-text-micro);
+  cursor: pointer;
+  transition:
+    border-color var(--xk-transition),
+    box-shadow var(--xk-transition);
+}
+
+.xk-engine-select:hover {
+  border-color: var(--xk-border-strong);
+}
+
+.xk-engine-select:focus-visible {
+  outline: 2px solid var(--xk-accent);
+  outline-offset: 1px;
+}
+
+/* Status pill data-variants: soft tinted chip with state colors. */
+.xk-status-badge[data-status="running"] {
+  background: var(--xk-accent-bg);
+  color: var(--xk-accent-text);
+  border-color: var(--xk-accent-border);
+}
+
+.xk-status-badge[data-status="reconnecting"] {
+  background: var(--xk-accent-bg);
+  color: var(--xk-accent-text);
+  border-color: var(--xk-accent-border);
+  opacity: 0.85;
+}
+
+.xk-status-badge[data-status="done"] {
+  background: var(--xk-ok-text);
+  border-color: var(--xk-ok-border);
+}
+
+.xk-status-badge[data-status="failed"] {
+  background: var(--xk-err-bg);
+  color: var(--xk-err-text);
+  border-color: var(--xk-err-border);
+}
+
+.xk-status-badge[data-status="interrupted"] {
+  background: var(--xk-err-bg);
+  color: var(--xk-err-text);
+  border-color: var(--xk-err-border);
+  border-style: dashed;
+}
+
+.xk-status-badge[data-status="cancelled"] {
+  opacity: 0.7;
+}
+
+/* Run-usage stats: inline chips shown in collapsed header. */
+.xk-usage-stats--empty {
+  font-style: italic;
+}
+
+/* ---------------------------------------------------- interaction cards */
+
+.xk-interaction {
+  border: 1px solid;
+  border-radius: var(--xk-radius);
+}
+
+.xk-approval {
+  background: var(--xk-warn-bg);
+  border-color: var(--xk-warn-border);
+}
+
+.xk-question {
+  background: var(--xk-accent-bg);
+  border-color: var(--xk-accent-border);
+}
+
+/* Interaction card icon colors go directly on the Icon element via Tailwind. */
+
+/* Deny button carries the error tone only when NOT disabled. */
+.xk-deny:not(:disabled) {
+  color: var(--xk-err-text);
+}
+
+/* Question option chip interactive states. */
+.xk-question-option:hover:not(:disabled) {
+  background: var(--xk-accent-bg);
+}
+
+.xk-question-option:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+@keyframes xk-card-enter {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .xk-interaction {
+    animation: xk-card-enter 180ms cubic-bezier(0.2, 0, 0.13, 1) both;
+  }
+}
+
+/* --------------------------------------------------------- markdown cell */
+
+/* Live draft: the card stays the flat document surface; "this text is alive"
+   is carried by the status pill and the streaming caret, not by a tint. */
+.xk-markdown-streaming {
+  background: var(--xk-card);
+  border-color: var(--xk-accent-border);
+  box-shadow: none;
+}
+
+/* Steady block caret at the live edge of streaming output (UIUX.md §6: no
+   blink loop). */
+.xk-stream-caret {
+  display: inline-block;
+  width: 8px;
+  height: 1.05em;
+  margin: 2px 0 0 3px;
+  vertical-align: text-bottom;
+  background: var(--xk-accent);
+  border-radius: 1px;
+}
+
+/* Hand-edited finalized cells carry a quiet marker dot. */
+.xk-markdown-finalized {
+  position: relative;
+}
+
+.xk-markdown-finalized[data-hand-edited="true"]::after {
+  content: "";
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--xk-warn);
+  opacity: 0.75;
+}
+
+/* The Edit affordance rests quiet, full-strength on hover/focus. */
+.xk-markdown-cell-actions {
+  opacity: 0;
+  transition: opacity var(--xk-transition);
+}
+
+.xk-markdown-cell:hover .xk-markdown-cell-actions,
+.xk-markdown-cell:focus-within .xk-markdown-cell-actions {
+  opacity: 1;
+}
+
+/* ----------------------------------------------------- markdown content */
+
+/* ALL markdown content scoping MUST stay in CSS: the MarkdownContent
+   renderer produces standard HTML elements (h1, p, code, pre, etc.) and
+   relies on the .xk-markdown parent to style them via inheritance. */
+
+.xk-markdown {
+  font-size: var(--xk-text-markdown);
+  line-height: 1.65;
+  color: var(--xk-text);
+  overflow-wrap: break-word;
+}
+
+.xk-markdown > :first-child {
+  margin-top: 0;
+}
+
+.xk-markdown > :last-child {
+  margin-bottom: 0;
+}
+
+.xk-markdown h1,
+.xk-markdown h2,
+.xk-markdown h3,
+.xk-markdown h4,
+.xk-markdown h5,
+.xk-markdown h6 {
+  margin: 1em 0 0.5em;
+  line-height: 1.3;
+  text-wrap: balance;
+  scroll-margin-top: 12px; /* outline targets */
+}
+
+.xk-markdown h1 {
+  font-size: 1.25em;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+
+.xk-markdown h2 {
+  font-size: 1.12em;
+  font-weight: 650;
+}
+
+.xk-markdown h3 {
+  font-size: 1.02em;
+  font-weight: 600;
+}
+
+.xk-markdown h4,
+.xk-markdown h5,
+.xk-markdown h6 {
+  font-size: 1em;
+  font-weight: 600;
+}
+
+/* Subagent sections indent under their parent run. */
+.xk-markdown h2[id^="sub-"] {
+  padding-left: 12px;
+  color: var(--xk-text-muted);
+}
+
+.xk-markdown p {
+  margin: 0.5em 0;
+}
+
+.xk-markdown a {
+  color: var(--xk-accent-text);
+  text-decoration: underline;
+  text-decoration-color: var(--xk-accent-border);
+  text-underline-offset: 2px;
+}
+
+.xk-markdown a:hover {
+  text-decoration-color: currentColor;
+}
+
+.xk-markdown code.xk-inline-code {
+  font-family: var(--xk-font-mono);
+  font-size: 0.92em;
+  font-weight: 600;
+  padding: 1px 5px;
+  background: var(--xk-tile);
+  border-radius: var(--xk-radius-sm);
+  word-break: break-word;
+}
+/* Reset: generic code inside pre should not inherit inline-code styling. */
+.xk-markdown pre code:not(.xk-inline-code) {
+  font-weight: inherit;
+  padding: 0;
+  background: none;
+  border-radius: 0;
+}
+
+/* Code-block card: matches the chat-block reference design — a clean card
+   with language header, white/light bg and subtle border. */
+.xk-markdown .xk-code-block {
+  margin: 6px 0;
+  background: var(--xk-card);
+  border: 1px solid var(--xk-border);
+  border-radius: var(--xk-radius-md);
+  overflow: hidden;
+}
+
+.xk-markdown .xk-code-block-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 5px 12px;
+  border-bottom: 1px solid var(--xk-border);
+}
+
+.xk-markdown .xk-code-block-lang {
+  font-family: var(--xk-font-mono);
+  font-size: var(--xk-text-micro);
+  font-weight: 500;
+  color: var(--xk-text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.xk-markdown .xk-code-block-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.xk-markdown .xk-code-block-copy {
+  padding: 2px 8px;
+  border: 1px solid transparent;
+  border-radius: var(--xk-radius-sm);
+  background: transparent;
+  color: var(--xk-text-muted);
+  font-size: var(--xk-text-micro);
+  font-family: var(--xk-font-mono);
+  cursor: pointer;
+  transition:
+    color var(--xk-transition),
+    border-color var(--xk-transition);
+}
+
+.xk-markdown .xk-code-block-copy:hover {
+  color: var(--xk-text);
+  border-color: var(--xk-border);
+}
+
+/* Scrollable table wrapper: matches the reference's markdown-table-frame.
+   Horizontal overflow scrolls inside the wrapper without breaking the page
+   layout; a subtle border frames the whole table. */
+.xk-markdown .xk-table-wrap {
+  margin: 0.6em 0;
+  overflow-x: auto;
+  border: 1px solid var(--xk-border);
+  border-radius: var(--xk-radius-md);
+}
+
+.xk-markdown .xk-table-wrap table {
+  margin: 0;
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--xk-text-meta);
+}
+
+.xk-markdown .xk-table-wrap th,
+.xk-markdown .xk-table-wrap td {
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--xk-border);
+  text-align: left;
+}
+
+.xk-markdown .xk-table-wrap th {
+  background: var(--xk-tile-subtle);
+  font-weight: 600;
+  color: var(--xk-text-muted);
+  font-size: var(--xk-text-micro);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.xk-markdown .xk-table-wrap tr:last-child td {
+  border-bottom: none;
+}
+
+.xk-markdown .xk-code-block pre {
+  margin: 0;
+  padding: 10px 12px;
+  background: var(--xk-tile-subtle);
+  border: none;
+  border-radius: 0;
+  font-family: var(--xk-font-mono);
+  font-size: var(--xk-text-code);
+  line-height: 1.55;
+  overflow-x: auto;
+}
+
+.xk-markdown .xk-code-block pre code {
+  padding: 0;
+  background: none;
+  border-radius: 0;
+  font-size: inherit;
+  word-break: normal;
+}
+
+.xk-markdown pre {
+  margin: 0.6em 0;
+  padding: 10px 12px;
+  background: var(--xk-tile);
+  border: 1px solid var(--xk-border);
+  border-radius: var(--xk-radius-md);
+  font-family: var(--xk-font-mono);
+  font-size: var(--xk-text-code);
+  line-height: 1.55;
+  overflow-x: auto;
+}
+
+.xk-markdown pre code {
+  padding: 0;
+  background: none;
+  border-radius: 0;
+  font-size: inherit;
+  word-break: normal;
+}
+
+.xk-markdown blockquote {
+  margin: 0.6em 0;
+  padding: 4px 12px;
+  border-left: 1px solid var(--xk-border-strong);
+  border-radius: 0 var(--xk-radius-sm) var(--xk-radius-sm) 0;
+  background: var(--xk-tile-subtle);
+  color: var(--xk-text-muted);
+}
+
+/* Raw-fallback quotes (bytes that never parsed). */
+.xk-markdown blockquote[data-raw-fallback] {
+  border-left-color: var(--xk-warn-border);
+}
+
+.xk-markdown blockquote[data-raw-fallback] > strong {
+  font-family: var(--xk-font-mono);
+  font-size: var(--xk-text-micro);
+  color: var(--xk-warn-text);
+}
+
+/* Block html renders inert as source. */
+.xk-markdown pre[data-inert-html] {
+  border-style: dashed;
+  opacity: 0.75;
+}
+
+.xk-markdown ul,
+.xk-markdown ol {
+  margin: 0.5em 0;
+  padding-left: 1.5em;
+}
+
+.xk-markdown li {
+  margin: 0.2em 0;
+}
+
+.xk-markdown li > p {
+  margin: 0.2em 0;
+}
+
+.xk-markdown hr {
+  margin: 1em 0;
+  border: 0;
+  border-top: 1px solid var(--xk-border);
+}
+
+.xk-markdown table {
+  display: block; /* own overflow context for wide tables */
+  max-width: 100%;
+  overflow-x: auto;
+  margin: 0.6em 0;
+  border-collapse: collapse;
+  font-size: 0.95em;
+}
+
+.xk-markdown th,
+.xk-markdown td {
+  padding: 5px 10px;
+  border: 1px solid var(--xk-border);
+  text-align: left;
+}
+
+.xk-markdown th {
+  background: var(--xk-tile);
+  font-weight: 600;
+}
+
+.xk-markdown tbody tr:nth-child(even) td {
+  background: var(--xk-tile-subtle);
+}
+
+.xk-markdown img {
+  max-width: 100%;
+  height: auto;
+  border-radius: var(--xk-radius-md);
+}
+
+/* ------------------------------------------------- interaction record rows */
+
+.xk-record[data-record-kind="permission"] .xk-record-state {
+  color: var(--xk-warn-text);
+  background: var(--xk-warn-bg);
+}
+
+/* ------------------------------------------------------------ tool calls */
+
+/* The .xk-tool-call section root needs scroll-margin for outline targets. */
+.xk-tool-call {
+  scroll-margin-top: 12px; /* outline target (h-tool-<callId>) */
+}
+
+/* The card carries its state in its chrome (pi-web message-view pattern):
+   a status-colored border plus a faint wash of the same family. The status
+   pill still spells the state out in words (§5.1: the word ships with the
+   color) — color alone is never the only signal. */
+.xk-tool-call[data-status="pending"] {
+  border: 1px solid var(--xk-warn-border);
+  background: var(--xk-warn-bg);
+}
+
+.xk-tool-call[data-status="running"] {
+  border: 1px solid var(--xk-accent-border);
+  background: var(--xk-accent-bg);
+}
+
+.xk-tool-call[data-status="completed"] {
+  border: 1px solid var(--xk-ok-border);
+  background: var(--xk-ok-bg);
+}
+
+.xk-tool-call[data-status="error"] {
+  border: 1px solid var(--xk-err-border);
+  background: var(--xk-err-bg);
+}
+
+/* The tool name leads the header row, colored by status (mono bold). */
+.xk-tool-call[data-status="pending"] .xk-tool-call-name {
+  color: var(--xk-warn-text);
+}
+
+.xk-tool-call[data-status="running"] .xk-tool-call-name {
+  color: var(--xk-accent-text);
+}
+
+.xk-tool-call[data-status="completed"] .xk-tool-call-name {
+  color: var(--xk-ok-text);
+}
+
+.xk-tool-call[data-status="error"] .xk-tool-call-name {
+  color: var(--xk-err-text);
+}
+
+/* Disclosure chevron: rotation on open. */
+.xk-tool-chevron {
+  transition: transform var(--xk-transition);
+}
+
+.xk-tool-call-trigger:is([aria-expanded="true"], [data-panel-open])
+  .xk-tool-chevron {
+  transform: rotate(90deg);
+}
+
+/* Status pill, shared by the tool-call trigger and the outline entries. */
+:is(.xk-tool-call, .xk-outline) [data-tool-status] {
+  flex: 0 0 auto;
+  padding: 2px 7px;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  font-size: var(--xk-text-micro);
+  font-weight: 600;
+  line-height: 1.4;
+  white-space: nowrap;
+}
+
+:is(.xk-tool-call, .xk-outline) [data-tool-status="pending"] {
+  background: var(--xk-warn-bg);
+  color: var(--xk-warn-text);
+  border-color: var(--xk-warn-border);
+}
+
+:is(.xk-tool-call, .xk-outline) [data-tool-status="running"] {
+  background: var(--xk-accent-bg);
+  color: var(--xk-accent-text);
+  border-color: var(--xk-accent-border);
+}
+
+:is(.xk-tool-call, .xk-outline) [data-tool-status="completed"] {
+  background: var(--xk-ok-bg);
+  color: var(--xk-ok-text);
+  border-color: var(--xk-ok-border);
+}
+
+:is(.xk-tool-call, .xk-outline) [data-tool-status="error"] {
+  background: var(--xk-err-bg);
+  color: var(--xk-err-text);
+  border-color: var(--xk-err-border);
+}
+
+/* Tool call input/result child selectors. */
+.xk-tool-call-input > span,
+.xk-tool-call-result > span {
+  font-size: var(--xk-text-micro);
+  font-weight: 600;
+  color: var(--xk-text-muted);
+}
+
+.xk-tool-call-input code {
+  font-family: var(--xk-font-mono);
+  font-size: var(--xk-text-code);
+  overflow-wrap: anywhere;
+}
+
+.xk-tool-call-result pre {
+  margin: 4px 0 0;
+  padding: 8px 10px;
+  background: var(--xk-tile);
+  border-radius: var(--xk-radius-sm);
+  font-family: var(--xk-font-mono);
+  font-size: var(--xk-text-code);
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow: auto;
+  max-height: 280px;
+}
+
+/* ------------------------------------------------------------ thinking block */
+
+/* Disclosure chevron rotation. */
+.xk-thinking-chevron {
+  transition: transform var(--xk-transition);
+}
+
+.xk-thinking-trigger:is([aria-expanded="true"], [data-panel-open])
+  .xk-thinking-chevron {
+  transform: rotate(90deg);
+}
+
+/* The collapsed one-line preview hides once expanded (the full text renders
+   right below — pi-web thinking-card behaviour). visibility keeps the flex
+   row intact so the chevron stays at the right edge, and it drops the span
+   from the accessibility tree while hidden. */
+.xk-thinking-trigger:is([aria-expanded="true"], [data-panel-open])
+  .xk-thinking-preview {
+  visibility: hidden;
+}
+
+/* Thinking body: indented to align with the label after the chevron + gap. */
+.xk-thinking-body {
+  padding: 0 10px 8px 29px;
+}
+
+/* ------------------------------------------------------------ refs picker */
+
+/* Ref chip complex selectors. */
+.xk-refs-chips > li {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px 4px 2px 10px;
+  background: var(--xk-accent-bg);
+  border: 1px solid var(--xk-accent-border);
+  border-radius: 999px;
+  font-size: var(--xk-text-meta);
+}
+
+.xk-refs-chips > li:has(.xk-refs-chip[data-resolved="false"]) {
+  border-style: dashed;
+}
+
+.xk-refs-chip {
+  max-width: 260px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--xk-accent-text);
+}
+
+.xk-refs-chip[data-resolved="false"] {
+  color: var(--xk-text-muted);
+}
+
+.xk-refs-chip-remove .remixicon {
+  width: 11px;
+  height: 11px;
+}
+
+.xk-refs-chip-remove:hover {
+  background: var(--xk-hover);
+  color: var(--xk-text);
+}
+
+/* Candidate hover + pressed states. */
+.xk-refs-candidate:hover {
+  background: var(--xk-hover);
+}
+
+.xk-refs-candidate[aria-pressed="true"] {
+  background: var(--xk-selection);
+}
+
+.xk-refs-candidate[data-resolved="false"] .xk-refs-candidate-label {
+  color: var(--xk-text-muted);
+}
+
+/* ---------------------------------------------------------------- outline */
+
+/* Outline entries: complex selectors by data attributes. */
+.xk-outline ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.xk-outline-entry[data-outline-level="2"] {
+  padding-left: 14px;
+}
+
+.xk-outline-entry[data-outline-level="3"] {
+  padding-left: 26px;
+}
+
+.xk-outline-entry > button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  padding: 4px 8px;
+  border: 0;
+  border-radius: var(--xk-radius-sm);
+  background: transparent;
+  font: inherit;
+  color: var(--xk-text);
+  text-align: left;
+  cursor: pointer;
+}
+
+.xk-outline-entry > button:hover {
+  background: var(--xk-hover);
+}
+
+.xk-outline-entry [data-outline-label] {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.xk-outline-entry[data-outline-kind="agent"] > button {
+  font-weight: 600;
+}
+
+.xk-outline-entry[data-outline-kind="subagent"] > button {
+  color: var(--xk-text-muted);
+}
+
+.xk-outline-entry[data-outline-kind="tool"] > button {
+  font-family: var(--xk-font-mono);
+  font-size: var(--xk-text-micro);
+  color: var(--xk-text-muted);
+}
+
+/* --------------------------------------------------------- sortable cell */
+
+/* One cell = a 30px gutter + 4px flex gap + the document column. The WRAPPER
+   is capped at 880 + 30 + 4, so the card itself keeps the 880px reading
+   measure (UIUX.md §2.1) instead of losing 30px to the gutter. */
+.xk-sortable-cell {
+  width: 100%;
+  margin-inline: auto;
+}
+
+/* A chat cell returns two stacked cards (prompt + output block); a plain
+   markdown/xterm cell returns one. Both stack in this column. */
+.xk-sortable-cell > :not(.xk-cell-gutter) {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.xk-sortable-cell-body {
+  display: flex;
+  flex: 1 1 auto;
+  min-width: 0;
+  flex-direction: column;
+  gap: 8px;
+}
+
+/* Dragging state: z-index lift + shadow on the cell card. */
+.xk-sortable-cell[data-dragging] {
+  z-index: var(--z-raised, 10); /* the dragged row floats over its siblings */
+}
+
+.xk-sortable-cell[data-dragging] .xk-cell {
+  box-shadow: var(--xk-shadow-raised);
+}
+
+/* Drag handle and delete button: shared base + complex reveal states. */
+.xk-drag-handle,
+.xk-cell-delete {
+  transition:
+    opacity var(--xk-transition),
+    background-color var(--xk-transition),
+    color var(--xk-transition);
+}
+
+.xk-drag-handle .remixicon,
+.xk-cell-delete .remixicon {
+  width: 14px;
+  height: 14px;
+}
+
+.xk-sortable-cell:hover .xk-drag-handle,
+.xk-sortable-cell:hover .xk-cell-delete,
+.xk-sortable-cell:focus-within .xk-drag-handle,
+.xk-sortable-cell:focus-within .xk-cell-delete {
+  opacity: 1;
+}
+
+.xk-drag-handle {
+  cursor: grab;
+  touch-action: none; /* dnd-kit pointer sensor */
+}
+
+.xk-drag-handle:hover {
+  background: var(--xk-hover);
+  border-color: var(--xk-border);
+  color: var(--xk-text);
+}
+
+.xk-drag-handle:active {
+  cursor: grabbing;
+}
+
+.xk-cell-delete:hover:not(:disabled) {
+  background: var(--xk-err-bg);
+  color: var(--xk-err-text);
+}
+
+.xk-cell-delete:disabled {
+  opacity: 0.35 !important;
+  cursor: default;
+}
+
+/* Focus rings on the notebook's own controls. */
+.xk-notebook
+  :is(
+    .xk-drag-handle,
+    .xk-cell-delete,
+    .xk-insert-buttons button,
+    .xk-question-option,
+    .xk-attention-badge,
+    .xk-outline-entry > button
+  ):focus-visible {
+  outline: 2px solid var(--xk-accent);
+  outline-offset: 1px;
+}
+
+/* --------------------------------------------------------- insert zones */
+
+/* Insert zone: a hairline between cards whose add-pills float over the gap —
+   zero layout shift, opacity-only reveal (UIUX.md §2.3/§6). */
+.xk-insert-zone {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 0;
+  height: 14px;
+  margin: -1px auto;
+  width: 100%;
+  padding-left: 30px;
+}
+
+.xk-insert-line {
+  flex: 1 1 auto;
+  height: 1px;
+  background: transparent;
+  transition: background var(--xk-transition);
+}
+
+.xk-insert-buttons {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 4px;
+  transform: translate(-50%, -50%);
+  opacity: 0;
+  z-index: var(--z-raised, 10);
+  transition: opacity var(--xk-transition);
+}
+
+.xk-insert-buttons button {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 24px;
+  padding: 0 10px;
+  border: 1px solid var(--xk-border);
+  border-radius: 999px;
+  background: var(--xk-card);
+  color: var(--xk-text-muted);
+  font-size: var(--xk-text-micro);
+  font-weight: 500;
+  cursor: pointer;
+  box-shadow: var(--xk-shadow-cell);
+}
+
+.xk-insert-buttons .remixicon {
+  width: 12px;
+  height: 12px;
+}
+
+.xk-insert-buttons button:hover {
+  color: var(--xk-accent-text);
+  border-color: var(--xk-accent-border);
+  background: var(--xk-accent-bg);
+}
+
+.xk-insert-zone:hover .xk-insert-line,
+.xk-insert-zone:focus-within .xk-insert-line {
+  background: var(--xk-border);
+}
+
+.xk-insert-zone:hover .xk-insert-buttons,
+.xk-insert-zone:focus-within .xk-insert-buttons {
+  opacity: 1;
+}
+
+/* --------------------------------------------------------- attention badge */
+
+.xk-attention-badge {
+  transition: opacity var(--xk-transition);
+}
+
+.xk-attention-badge .remixicon {
+  width: 14px;
+  height: 14px;
+}
+
+/* Appear/disappear on opacity only — no bounce, no lift (UIUX.md §6). */
+@media (prefers-reduced-motion: no-preference) {
+  .xk-attention-badge {
+    animation: xk-fade-in 150ms ease-out both;
+  }
+}
+
+@keyframes xk-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+/* ------------------------------------------------------------------ misc */
+
+/* Live-state pulse for running/reconnecting badges. */
+@media (prefers-reduced-motion: no-preference) {
+  .xk-status-badge[data-status="running"],
+  .xk-status-badge[data-status="reconnecting"] {
+    animation: xk-pulse 1.6s ease-in-out infinite;
+  }
+}
+
+@keyframes xk-pulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.55;
+  }
+}
+
+/* UIUX.md §6/§7: motion is an enhancement, never information. Reduced-motion
+   users get instant state changes, not missing states. */
+@media (prefers-reduced-motion: reduce) {
+  .xk-cell,
+  .xk-markdown-cell-actions,
+  .xk-drag-handle,
+  .xk-cell-delete,
+  .xk-insert-buttons,
+  .xk-insert-line,
+  .xk-attention-badge,
+  .xk-thinking-chevron,
+  .xk-cell-gutter {
+    transition: none;
+  }
+
+  .xk-status-badge[data-status="running"],
+  .xk-status-badge[data-status="reconnecting"],
+  .xk-attention-badge,
+  .xk-outline-waiting-dot {
+    animation: none;
+  }
+}
+
+/* Narrow hosts: the outline drops under the cells instead of squeezing them. */
+@media (max-width: 960px) {
+  .xk-notebook {
+    padding: 0 12px 18px;
+  }
+
+  .xk-notebook-body {
+    flex-direction: column;
+  }
+
+  .xk-notebook-main {
+    max-width: none;
+  }
+
+  .xk-outline {
+    position: static;
+    flex-basis: auto;
+    width: 100%;
+    max-height: 320px;
+  }
+
+  .xk-notebook-toolbar {
+    padding-left: 0;
+  }
+
+  .xk-insert-zone {
+    padding-left: 0;
+  }
+
+  .xk-sortable-cell {
+    max-width: none;
+  }
+}

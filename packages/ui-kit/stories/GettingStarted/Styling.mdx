@@ -1,0 +1,96 @@
+import { Meta } from "@storybook/addon-docs/blocks";
+
+<Meta title="Getting Started/Styling" />
+
+# Styling and tokens
+
+The kit has one source of truth for visual decisions: CSS custom properties in
+`src/styles/tokens.css`. Components never hard-code a colour, a radius or a
+shadow; they read tokens or the shared `@utility` classes built on them.
+
+## The three layers
+
+1. **Tokens** — colour, surface, interactive state, status, radius, shadow,
+   motion, safe area.
+2. **Roles** — typography classes such as `typography-ui-label` that pair a
+   token size with a pixel-honest line-height.
+3. **Utilities** — composed looks: `oc-surface-elevated`, `oc-raised`,
+   `oc-raised-button`, `oc-field`, `oc-modal-shadow`, `oc-window-corners`,
+   `oc-glass-backdrop`.
+
+```tsx
+<div className="oc-surface-elevated oc-window-corners oc-modal-shadow border p-5">
+  <h2 className="typography-ui-header">Snapshots</h2>
+  <p className="typography-meta text-muted-foreground">Elevated face, token shadow.</p>
+</div>
+```
+
+## Colour tokens
+
+| Group | Tokens | Use for |
+| --- | --- | --- |
+| Base | `--background`, `--foreground`, `--card`, `--muted`, `--accent`, `--border` | Page and plain surfaces |
+| Surface | `--surface-background`, `--surface-elevated`, `--surface-muted`, `--surface-subtle`, `--surface-overlay` | The elevation ladder |
+| Interactive | `--interactive-hover`, `--interactive-active`, `--interactive-selection`, `--interactive-border`, `--interactive-focus-ring` | Every state a control can be in |
+| Status | `--status-success`, `--status-warning`, `--status-error`, `--status-info` | Feedback, never decoration |
+| Primary | `--primary-base`, `--primary-text`, `--primary-foreground` | The one primary action and its text |
+
+Hover, active, and selected states are `color-mix()` derivations of these
+bases. Override a base and the states re-tune with it — there is no second
+palette to maintain.
+
+```css
+:root {
+  --primary-base: oklch(0.62 0.17 250);
+}
+```
+
+See **Foundations/Colors** for live swatches in both themes.
+
+## Typography roles
+
+Do not pick a pixel size in a component. Pick the role:
+
+| Class | Role | Example |
+| --- | --- | --- |
+| `typography-ui-header` | Panel and dialog titles | `Sessions` |
+| `typography-ui-label` | Controls, rows, buttons | `Rename session` |
+| `typography-meta` | Secondary information | `3 minutes ago` |
+| `typography-micro` | Shortcuts and badges | `⌘ + R` |
+| `typography-code` | Inline code and identifiers | `ttyx::session-42` |
+| `typography-markdown` | Long-form body copy | a paragraph |
+
+See **Foundations/Typography**.
+
+## Elevation and motion
+
+Elevation is a grammar, not a pile of box-shadows: surfaces sit on the ladder,
+raised controls use `oc-raised`, and overlays use `oc-modal-shadow`. Motion is
+short (100–200 ms), eased out, and always respects `prefers-reduced-motion`.
+
+```tsx
+<button className="oc-raised-button bg-surface-elevated px-3 py-1.5">
+  Raised control
+</button>
+```
+
+See **Foundations/Elevation**, **Foundations/Motion**, and
+**Foundations/Glass**.
+
+## Customising a component
+
+Components accept `className` and merge it with `cn()` (clsx + tailwind-merge),
+so a consumer class **wins** instead of doubling up:
+
+```tsx
+<Button className="rounded-none">Square</Button>
+```
+
+For structural variants use the documented prop (`variant`, `size`,
+`inputSize`, …) before reaching for `className`.
+
+## Dark mode
+
+The `.dark` class on the root swaps the token block. Components have no
+per-theme branches and no `dark:` styles of their own except where the token
+grammar requires it. The Storybook toolbar toggles the exact same class.

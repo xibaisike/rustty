@@ -1,0 +1,8 @@
+/* A consumer needs exactly two things: Tailwind 4 through the kit's single
+   style entry, and a scan that covers the kit's shipped sources (the kit is
+   source-only, so the utilities its components use are generated here). */
+@import "@ttyx/ui-kit/styles.css";
+
+@source "../node_modules/@ttyx/ui-kit/src";
+
+@custom-variant dark (&:is(.dark *));

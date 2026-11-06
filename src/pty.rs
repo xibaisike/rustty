@@ -1,0 +1,218 @@
+use portable_pty::{CommandBuilder, NativePtySystem, PtySize, PtySystem};
+use std::io::{Read, Write};
+use std::sync::{Arc, Mutex};
+use tracing::info;
+
+use crate::session::SessionManager;
+
+/// Spawned PTY process handle.
+pub struct PtyHandle {
+    /// Write end — send bytes from the browser to the child.
+    writer: Arc<Mutex<Box<dyn Write + Send>>>,
+    /// Resize the PTY window.
+    pty_master: Arc<Mutex<Box<dyn portable_pty::MasterPty + Send>>>,
+}
+
+impl PtyHandle {
+    pub fn write(&self, data: &[u8]) -> anyhow::Result<()> {
+        let mut w = self.writer.lock().unwrap();
+        w.write_all(data)?;
+        Ok(())
+    }
+
+    pub fn resize(&self, cols: u16, rows: u16) -> anyhow::Result<()> {
+        let master = self.pty_master.lock().unwrap();
+        master.resize(PtySize {
+            rows,
+            cols,
+            pixel_width: 0,
+            pixel_height: 0,
+        })?;
+        Ok(())
+    }
+
+    /// Foreground process-group leader PID of the PTY (unix only).
+    pub fn process_group_leader(&self) -> Option<i32> {
+        self.pty_master.lock().unwrap().process_group_leader()
+    }
+}
+
+/// Spawn a PTY for `session_name`, feed its output into the session manager,
+/// and notify connections when the process exits.
+#[allow(clippy::too_many_arguments)]
+pub fn spawn(
+    session_name: String,
+    argv: Vec<String>,
+    cwd: Option<String>,
+    terminal_type: String,
+    columns: u16,
+    rows: u16,
+    sessions: Arc<SessionManager>,
+    _exit_signal: i32,
+) -> anyhow::Result<PtyHandle> {
+    let (program, args) = if argv.is_empty() {
+        let shell = std::env::var("SHELL").unwrap_or_else(|_| {
+            #[cfg(windows)]
+            {
+                "cmd".to_string()
+            }
+            #[cfg(not(windows))]
+            {
+                "/bin/sh".to_string()
+            }
+        });
+        (shell, Vec::new())
+    } else {
+        (argv[0].clone(), argv.iter().skip(1).cloned().collect())
+    };
+
+    let pty_system = NativePtySystem::default();
+    let pair = pty_system.openpty(PtySize {
+        rows,
+        cols: columns,
+        pixel_width: 0,
+        pixel_height: 0,
+    })?;
+
+    let mut cmd = CommandBuilder::new(&program);
+    for arg in args {
+        cmd.arg(&arg);
+    }
+    cmd.env("TERM", &terminal_type);
+    if let Some(ref dir) = cwd {
+        cmd.cwd(dir);
+    }
+
+    let child = pair.slave.spawn_command(cmd)?;
+    let master = pair.master;
+
+    // Surface the resolved shell (or argv[0]) in session metadata so clients
+    // can display it; initial frames reach late-attaching clients via the
+    // attach-time snapshot.
+    sessions.with(&session_name, |s| s.set_shell(program.clone()));
+    let reader = master.try_clone_reader()?;
+    let writer = master.take_writer()?;
+
+    let master_arc = Arc::new(Mutex::new(master));
+    let writer_arc = Arc::new(Mutex::new(writer));
+
+    let pid = child.process_id().unwrap_or(0);
+    info!("started process pid={}", pid);
+
+    // Retain the PTY root identity for session process inspection. The
+    // start-time identity is captured so a reused PID can be rejected later.
+    if pid != 0 {
+        let start = crate::processes::current_start_time(pid);
+        sessions.with(&session_name, |s| s.set_pty_root(pid, start));
+    }
+
+    // Reader thread: pump PTY output into the session
+    {
+        let sname = session_name.clone();
+        let sessions = sessions.clone();
+        let mut reader = reader;
+        std::thread::spawn(move || {
+            let mut buf = vec![0u8; 4096];
+            loop {
+                match reader.read(&mut buf) {
+                    Ok(0) => break,
+                    Ok(n) => {
+                        sessions.with(&sname, |s| s.feed(&buf[..n]));
+                    }
+                    Err(_) => break,
+                }
+            }
+            // Process exited
+            sessions.with(&sname, |s| s.clear_pty_root());
+            let exit_code = {
+                // portable-pty doesn't give us exit code easily after the fact,
+                // so we just signal close with 1000 (normal) for now.
+                // A production port would track exit status via wait().
+                1000u16
+            };
+            sessions.with(&sname, |s| s.close_all(exit_code));
+            info!("process exited, session={}", sname);
+        });
+    }
+
+    Ok(PtyHandle {
+        writer: writer_arc,
+        pty_master: master_arc,
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Spawning seeds the session metadata with the resolved program, which
+    /// is the value the attach-time `;` metadata frame carries to clients.
+    #[cfg(unix)]
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn spawn_records_resolved_shell_in_session_metadata() {
+        let sessions = SessionManager::new(100, None, None);
+        assert!(sessions.create("shell-seed", 80, 24));
+
+        let handle = spawn(
+            "shell-seed".to_string(),
+            vec!["/bin/sh".to_string()],
+            None,
+            "xterm-256color".to_string(),
+            80,
+            24,
+            sessions.clone(),
+            15,
+        )
+        .expect("spawn /bin/sh");
+
+        let shell = sessions.with("shell-seed", |s| s.session_metadata.shell.clone());
+        assert_eq!(shell, Some(Some("/bin/sh".to_string())));
+        drop(handle);
+    }
+
+    /// The PTY root PID is retained when the lazy spawn succeeds and cleared
+    /// once the process exits, so process inspection always reflects a live
+    /// root.
+    #[cfg(unix)]
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn pty_root_pid_is_retained_then_cleared_on_exit() {
+        let sessions = SessionManager::new(100, None, None);
+        assert!(sessions.create("root-track", 80, 24));
+
+        let handle = spawn(
+            "root-track".to_string(),
+            vec!["/bin/sh".to_string()],
+            None,
+            "xterm-256color".to_string(),
+            80,
+            24,
+            sessions.clone(),
+            15,
+        )
+        .expect("spawn /bin/sh");
+
+        let (pid, start) = sessions
+            .with("root-track", |s| (s.pty_root_pid, s.pty_root_start))
+            .expect("session exists");
+        let pid = pid.expect("root pid retained after spawn");
+        assert!(pid > 0);
+        // Linux records a start-time identity for PID-reuse checks.
+        assert_eq!(start, crate::processes::current_start_time(pid));
+        assert!(start.is_some());
+
+        // Exiting the shell invalidates the retained root.
+        handle.write(b"exit\n").expect("write exit");
+        let cleared = tokio::time::timeout(std::time::Duration::from_secs(5), async {
+            loop {
+                let root = sessions.with("root-track", |s| s.pty_root_pid);
+                if root == Some(None) {
+                    break;
+                }
+                tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+            }
+        })
+        .await;
+        assert!(cleared.is_ok(), "root pid cleared after process exit");
+        drop(handle);
+    }
+}

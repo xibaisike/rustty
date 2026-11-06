@@ -1,0 +1,43 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "ttyd Desktop",
+  "identifier": "com.github.ttyd.desktop",
+  "build": {
+    "beforeBuildCommand": "cd ../packages/app && npm install && npm run build",
+    "beforeDevCommand": "cd ../packages/app && npm install && npm run build -- --watch",
+    "frontendDist": "../packages/app/dist"
+  },
+  "app": {
+    "windows": [
+      {
+        "label": "main",
+        "title": "ttyd Desktop",
+        "width": 1200,
+        "height": 800,
+        "resizable": true,
+        "fullscreen": false,
+        "create": false,
+        "url": "index.html?mode=desktop&shell=tauri",
+        "titleBarStyle": "Overlay",
+        "hiddenTitle": true
+      }
+    ],
+    "security": {
+      "csp": null
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": "all",
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.icns",
+      "icons/icon.ico"
+    ],
+    "resources": {
+      "../build-in/catalog": "catalog"
+    }
+  }
+}

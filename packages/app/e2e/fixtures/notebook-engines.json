@@ -1,0 +1,12 @@
+{
+  "engines": {
+    "dsh-headless": {
+      "cmd": "/bin/sh",
+      "args": [
+        "-c",
+        "while IFS= read -r line; do printf '%s\\n' \"$line\"; sleep 0.8; done < e2e/fixtures/notebook-run.ndjson"
+      ],
+      "prompt_via": "stdin"
+    }
+  }
+}

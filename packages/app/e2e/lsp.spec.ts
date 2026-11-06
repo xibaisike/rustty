@@ -1,0 +1,152 @@
+import { existsSync } from "node:fs";
+import path from "node:path";
+import { expect, test } from "@playwright/test";
+import {
+  DIST_DIR,
+  isProcessAlive,
+  LSP_STUB_SCRIPT,
+  type LspTtydHandle,
+  readStubPid,
+  startLspTtyd,
+  TTYD_BIN,
+} from "./lsp-server";
+
+/**
+ * Real end-to-end coverage of the LSP editor integration (change
+ * add-lsp-editor-integration, task 8.1): ttyd spawns a configured language
+ * server, the browser attaches it to the monaco editor for a claimed file,
+ * the server's diagnostics land as editor markers, and closing the editor
+ * (the last reference to the session) closes the socket — which kills and
+ * reaps the child.
+ *
+ * The private server runs a deterministic Node language server
+ * (`fixtures/lsp-stub.mjs`) instead of a heavyweight indexer so the
+ * assertions are about the ttyx protocol path, not a toolchain's startup
+ * time. Detection still goes through the real PATH catalog, so the spec
+ * skips gracefully on a machine without `node` on the server's PATH.
+ */
+
+const TTYD_BIN_EXISTS = existsSync(TTYD_BIN);
+const DIST_EXISTS = existsSync(path.join(DIST_DIR, "index.html"));
+const STUB_EXISTS = existsSync(LSP_STUB_SCRIPT);
+
+/** One marker as the page's monaco runtime reports it. */
+interface SerializedMarker {
+  owner: string;
+  message: string;
+  severity: number;
+  source?: string;
+}
+
+test.describe("LSP editor integration", () => {
+  let server: LspTtydHandle | null = null;
+
+  test.afterEach(async () => {
+    await server?.stop();
+    server = null;
+  });
+
+  test("a detected language server publishes diagnostics and dies with the editor", async ({
+    page,
+  }) => {
+    test.skip(
+      !TTYD_BIN_EXISTS,
+      "target/debug/ttyd is missing — run cargo build --bin ttyd",
+    );
+    test.skip(
+      !DIST_EXISTS,
+      "packages/app/dist is missing — run npm run build in packages/app",
+    );
+    test.skip(!STUB_EXISTS, "the LSP stub fixture is missing");
+    test.setTimeout(90_000);
+
+    const started: LspTtydHandle = await startLspTtyd();
+    server = started;
+    test.skip(
+      started.detected === null,
+      "node is not on the server's PATH, so the LSP preset cannot be detected",
+    );
+
+    await page.goto(`${started.origin}/?mode=session&rendererType=dom`);
+
+    // The workspace tree is served from the throwaway --file-root.
+    await page.getByRole("button", { name: "Files", exact: true }).click();
+    const tree = page.getByRole("tree", { name: "Workspace files" });
+    await expect(tree).toBeVisible();
+
+    // Opening the claimed .rs file must acquire a session on /ws/lsp; set the
+    // websocket listener up before the click that opens it.
+    const lspSocket = page.waitForEvent("websocket", (ws) =>
+      ws.url().includes("/ws/lsp"),
+    );
+    await page.locator('[role="treeitem"][title="src"]').click();
+    await page.locator('[role="treeitem"][title="src/main.rs"]').click();
+    await expect(page.locator(".monaco-editor").first()).toBeVisible();
+    await expect(page.locator(".view-lines").first()).toContainText("fn main");
+
+    const socket = await lspSocket;
+    expect(socket.url()).toContain("preset=stub");
+    expect(socket.url()).toContain(`path=${encodeURIComponent("src/main.rs")}`);
+
+    // The stub publishes one error diagnostic on didOpen; the kit bridge turns
+    // it into model markers with source + severity (Error = 8).
+    const handle = await page.waitForFunction(
+      (): SerializedMarker[] | null => {
+        const runtime = (
+          window as unknown as {
+            monaco?: {
+              editor: {
+                getModelMarkers: (filter: Record<string, unknown>) => {
+                  owner: string;
+                  message: string;
+                  severity: number;
+                  source?: string;
+                }[];
+              };
+            };
+          }
+        ).monaco;
+        if (!runtime) return null;
+        const markers = runtime.editor
+          .getModelMarkers({})
+          .filter((marker) => marker.owner === "lsp");
+        return markers.length > 0
+          ? markers.map((marker) => ({
+              owner: marker.owner,
+              message: marker.message,
+              severity: marker.severity,
+              source: marker.source,
+            }))
+          : null;
+      },
+      undefined,
+      { timeout: 30_000 },
+    );
+    const markers = (await handle.jsonValue()) as SerializedMarker[];
+    expect(
+      markers.some(
+        (marker) =>
+          marker.source === "lsp-stub" &&
+          marker.severity === 8 &&
+          marker.message.includes("missing_symbol"),
+      ),
+    ).toBe(true);
+
+    // The child is running while the editor is attached; the stub recorded
+    // its own pid.
+    await expect
+      .poll(async () => readStubPid(started.pidFile), { timeout: 15_000 })
+      .not.toBeNull();
+    const childPid = await readStubPid(started.pidFile);
+    expect(childPid).not.toBeNull();
+    expect(isProcessAlive(childPid as number)).toBe(true);
+
+    // Closing the editor tab is the last reference: the app closes the socket
+    // and the bridge must kill + reap the child.
+    await page.locator('[aria-label="Close main.rs"]').click();
+    await expect(page.locator(".monaco-editor")).toHaveCount(0);
+    await expect
+      .poll(() => isProcessAlive(childPid as number), { timeout: 20_000 })
+      .toBe(false);
+  });
+});

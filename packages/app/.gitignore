@@ -1,0 +1,17 @@
+node_modules
+dist
+.DS_Store
+*.local
+.yarn
+
+# Taskplane runtime artifacts (regenerated per batch)
+.pi/batch-state.json
+.pi/batch-history.json
+.pi/runtime/
+.pi/supervisor/
+.pi/telemetry/
+.pi/diagnostics/
+.pi/taskplane.json
+
+# Worktrees
+.worktrees/

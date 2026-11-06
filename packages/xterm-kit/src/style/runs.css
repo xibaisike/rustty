@@ -1,0 +1,775 @@
+/* runs.css — the chat cell's prompt card (UIUX.md §2.3) and its ONE tabbed
+ * output block (UIUX.md §2.4, §5.7). Owned by AgentCell.tsx /
+ * RunOutputBlock.tsx; imported from views.css AFTER the --xk-* token aliases.
+ *
+ * Tokens only: every color, size, radius and duration reads a --xk-* alias or
+ * a ui-kit token. Interactive controls are >= 24px. Motion is opacity /
+ * transform / color only, <= the 150ms fast transition, and every transition
+ * or animation is gated behind `prefers-reduced-motion: no-preference`. */
+
+/* ------------------------------------------------------- prompt card shell */
+
+/* The prompt card and the output block are two stacked cards; the wrapper is
+   the cell's flex child (the document column stays a column). */
+.xk-agent-cell-group {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.xk-agent-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  padding: 10px;
+  background: var(--xk-card);
+  border: 1px solid var(--xk-border);
+  border-radius: var(--xk-radius);
+  box-shadow: var(--xk-shadow-cell);
+}
+
+/* Header wraps by priority on narrow widths (§2.2): the engine selector — the
+   last control — drops to a second line before anything else. */
+.xk-agent-cell-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  min-height: 28px;
+}
+
+.xk-agent-cell-title {
+  flex: 1 1 180px;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--xk-text);
+  font-size: var(--xk-text-meta);
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.xk-agent-header-spacer {
+  flex: 1 1 auto;
+}
+
+.xk-agent-header-engine {
+  margin-left: auto;
+}
+
+.xk-agent-session {
+  max-width: 300px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--xk-font-mono);
+  font-size: var(--xk-text-micro);
+  color: var(--xk-text-muted);
+}
+
+/* The primary state readout (§5.1): a quiet pill; the word always ships with
+   the color, and live states carry the pulsing dot. */
+.xk-agent-status {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 8px;
+  border: 1px solid var(--xk-border);
+  border-radius: 999px;
+  background: var(--xk-tile-subtle);
+  color: var(--xk-text-muted);
+  font-size: var(--xk-text-micro);
+  font-weight: 600;
+  line-height: 1.35;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+}
+
+/* Reconnecting is an active state, not a warning (§5.1): blue, not amber. */
+.xk-agent-cell .xk-status-badge[data-status="reconnecting"] {
+  background: var(--xk-accent-text);
+  border-color: var(--xk-accent-border);
+}
+
+/* The effective model id (§2.3): the latest run's recorded model when known,
+   else the notebook default — one quiet mono token, same readout family as
+   the session id. */
+.xk-agent-model {
+  max-width: 220px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--xk-font-mono);
+  font-size: var(--xk-text-micro);
+  color: var(--xk-text-muted);
+}
+
+.xk-agent-prompt {
+  min-width: 0;
+}
+
+/* The prompt at rest: a rendered markdown block in the editor's footprint.
+   Same edge, fill and padding as .xk-prompt-editor-field (refs.css) so the
+   preview ⇄ input swap never shifts the card. */
+.xk-agent-prompt-preview {
+  padding: 8px 12px; /* the ui-kit textarea's px-3 py-2 */
+  border: 1px solid var(--xk-border);
+  border-radius: var(--xk-radius-sm);
+  background: var(--xk-tile-subtle);
+  font-size: var(--xk-text-markdown);
+  line-height: 1.65;
+  color: var(--xk-text);
+  cursor: text;
+  overflow-wrap: anywhere;
+}
+
+.xk-agent-prompt-preview:hover {
+  border-color: var(--xk-border-strong);
+}
+
+.xk-agent-prompt-preview:focus-visible {
+  outline: 2px solid var(--xk-accent);
+  outline-offset: 1px;
+}
+
+/* Stats (§2.3): ONE compact line — compact counts only, tabular numerals. */
+.xk-agent-stats {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  overflow: hidden;
+  font-size: var(--xk-text-micro);
+  color: var(--xk-text-muted);
+  white-space: nowrap;
+}
+
+.xk-agent-stat {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 4px;
+}
+
+.xk-agent-stat-label {
+  color: var(--xk-text-muted);
+}
+
+.xk-agent-stat-value {
+  font-family: var(--xk-font-mono);
+  font-variant-numeric: tabular-nums;
+  color: var(--xk-text);
+}
+
+.xk-agent-stat-sep {
+  color: var(--xk-text-muted);
+  opacity: 0.7;
+}
+
+.xk-agent-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.xk-agent-refs {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.xk-agent-actions {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+}
+
+/* Max (§2.4) is a FULL-SCREEN change for the current cell — full width and
+   height of the notebook view, never a page-level overlay that hides the
+   outline rail. The output block's MAX action marks its card `--max`; :has()
+   promotes the whole chat cell group (prompt card + output block) to a fixed
+   sheet, and the output panel becomes the scroll container. Escape restores
+   the inline card (RunOutputBlock owns the view-local state). */
+.xk-sortable-cell:has(> .xk-output-block--max) {
+  max-width: none;
+}
+
+.xk-agent-cell-group:has(> .xk-output-block--max) {
+  position: fixed;
+  inset: 12px;
+  z-index: var(--z-overlay, 40);
+  max-width: none;
+  max-height: none;
+  padding: 12px;
+  overflow: hidden;
+  background: var(--xk-doc);
+  border: 1px solid var(--xk-border);
+  border-radius: var(--xk-radius);
+  box-shadow:
+    0 24px 64px -24px rgba(15, 17, 21, 0.4),
+    0 0 0 1px color-mix(in srgb, var(--xk-border) 65%, transparent);
+}
+
+.xk-agent-cell-group:has(> .xk-output-block--max) > .xk-agent-cell {
+  flex: 0 0 auto;
+}
+
+.xk-agent-cell-group:has(> .xk-output-block--max) > .xk-output-block {
+  flex: 1 1 auto;
+  min-height: 0;
+  max-width: none;
+}
+
+.xk-agent-cell-group:has(> .xk-output-block--max) .xk-output-panel {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.xk-output-block--max {
+  max-width: none;
+  box-shadow: var(--xk-shadow-raised);
+}
+
+/* --------------------------------------------------------- output block */
+
+.xk-output-block {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  background: var(--xk-card);
+  border: 1px solid var(--xk-border);
+  border-radius: var(--xk-radius);
+  box-shadow: var(--xk-shadow-cell);
+}
+
+.xk-output-head {
+  display: flex;
+  align-items: stretch;
+  gap: 2px;
+  min-width: 0;
+  padding: 2px 4px 0 2px;
+}
+
+.xk-output-collapse {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-self: center;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 28px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: var(--xk-radius-sm);
+  background: transparent;
+  color: var(--xk-text-muted);
+  cursor: pointer;
+}
+
+.xk-output-collapse .remixicon {
+  width: 14px;
+  height: 14px;
+}
+
+.xk-output-collapse:hover {
+  background: var(--xk-hover);
+  border-color: var(--xk-border);
+  color: var(--xk-text);
+}
+
+/* The head's MAX action (§2.4): widens the cell group to the body width.
+   Same quiet ghost-button grammar as the collapse chevron. */
+.xk-output-max {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-self: center;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 28px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: var(--xk-radius-sm);
+  background: transparent;
+  color: var(--xk-text-muted);
+  cursor: pointer;
+}
+
+.xk-output-max .remixicon {
+  width: 14px;
+  height: 14px;
+}
+
+.xk-output-max:hover {
+  background: var(--xk-hover);
+  border-color: var(--xk-border);
+  color: var(--xk-text);
+}
+
+.xk-output-max[aria-pressed="true"] {
+  color: var(--xk-text);
+  border-color: var(--xk-border);
+  background: var(--xk-tile-subtle);
+}
+
+/* The strip NEVER wraps: one row, horizontal scroll, thin scrollbar (§2.4). */
+.xk-run-tabs-shell {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.xk-run-tabs-container {
+  width: 100%;
+  min-width: 0;
+}
+
+.xk-run-tabs {
+  display: flex;
+  flex: 1 1 auto;
+  flex-wrap: nowrap;
+  min-width: 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: thin;
+  scrollbar-color: var(--xk-border-strong) transparent;
+  border-bottom: 1px solid var(--xk-border);
+  overscroll-behavior-x: contain;
+}
+
+.xk-run-tabs::-webkit-scrollbar {
+  height: 8px;
+}
+
+.xk-run-tabs::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.xk-run-tabs::-webkit-scrollbar-thumb {
+  background: var(--xk-border-strong);
+  border-radius: 999px;
+}
+
+/* Foundation view styles do not style identity/data roles in the tab strip. */
+.xk-run-tab {
+  position: relative;
+  display: flex;
+  flex: 0 0 auto;
+  align-items: stretch;
+  height: 32px;
+  margin-bottom: -1px;
+  border-bottom: 2px solid transparent;
+  border-radius: var(--xk-radius-sm) var(--xk-radius-sm) 0 0;
+}
+
+.xk-run-tab:hover {
+  background: var(--xk-hover);
+}
+
+.xk-run-tab[data-active="true"] {
+  border-bottom-color: var(--xk-accent);
+}
+
+/* Unavailable runs stay visible and readable, in the provisional dashed
+   language (§3.4); the active accent underline still marks the selection. */
+.xk-run-tab[data-unavailable="true"] {
+  margin: 2px 2px 0 0;
+  border: 1px dashed var(--xk-border-strong);
+  border-bottom-width: 1px;
+  border-radius: var(--xk-radius-sm);
+  opacity: 0.85;
+}
+
+.xk-run-tab[data-unavailable="true"][data-active="true"] {
+  border-bottom: 2px solid var(--xk-accent);
+  opacity: 1;
+}
+
+.xk-run-tab-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 100%;
+  padding: 0 8px 0 9px;
+  border: 0;
+  border-radius: inherit;
+  background: transparent;
+  color: var(--xk-text);
+  font: inherit;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.xk-run-tab[data-has-delete="true"] .xk-run-tab-trigger {
+  padding-right: 28px;
+}
+
+.xk-run-tab-ordinal {
+  font-size: var(--xk-text-micro);
+  font-weight: 500;
+  color: var(--xk-text);
+  white-space: nowrap;
+}
+
+/* Outcome pill: same state vocabulary as the status badge (§5.1); the word
+   always ships with the color. */
+.xk-run-tab-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px;
+  border: 1px solid var(--xk-border);
+  border-radius: 999px;
+  background: var(--xk-tile-subtle);
+  color: var(--xk-text-muted);
+  font-size: var(--xk-text-micro);
+  font-weight: 600;
+  line-height: 1.35;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+}
+
+.xk-run-tab .xk-status-badge[data-status="running"],
+.xk-run-tab .xk-status-badge[data-status="reconnecting"] {
+  background: var(--xk-accent-text);
+  border-color: var(--xk-accent-border);
+}
+
+.xk-run-tab-time {
+  font-size: var(--xk-text-micro);
+  color: var(--xk-text-muted);
+  white-space: nowrap;
+}
+
+.xk-run-tab-meta {
+  display: inline-block;
+  max-width: 140px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  vertical-align: bottom;
+  font-family: var(--xk-font-mono);
+  font-size: var(--xk-text-micro);
+  color: var(--xk-text-muted);
+  white-space: nowrap;
+}
+
+/* Delete (§5.7): confirm-armed, revealed on hover/focus, never on the active
+   or live tab (those controls are not rendered at all). */
+.xk-run-tab-delete {
+  position: absolute;
+  top: 50%;
+  right: 2px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 24px;
+  height: 24px;
+  padding: 0 3px;
+  border: 1px solid transparent;
+  border-radius: var(--xk-radius-sm);
+  background: transparent;
+  color: var(--xk-text-muted);
+  font: inherit;
+  font-size: var(--xk-text-micro);
+  font-weight: 600;
+  line-height: 1;
+  cursor: pointer;
+  opacity: 0;
+  transform: translateY(-50%);
+}
+
+.xk-run-tab-delete .remixicon {
+  width: 12px;
+  height: 12px;
+}
+
+.xk-run-tab:hover .xk-run-tab-delete,
+.xk-run-tab:focus-within .xk-run-tab-delete {
+  opacity: 1;
+}
+
+.xk-run-tab-delete:hover,
+.xk-run-tab-delete[data-confirming="true"] {
+  border-color: var(--xk-err-border);
+  background: var(--xk-err-bg);
+  color: var(--xk-err-text);
+}
+
+.xk-run-tab-delete[data-confirming="true"] {
+  width: auto;
+  opacity: 1;
+}
+
+/* Touch hosts cannot hover: keep the control discoverable. */
+@media (hover: none) {
+  .xk-run-tab-delete {
+    opacity: 1;
+  }
+}
+
+.xk-run-scroll {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-self: center;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 28px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: var(--xk-radius-sm);
+  background: transparent;
+  color: var(--xk-text-muted);
+  cursor: pointer;
+}
+
+.xk-run-scroll .remixicon {
+  width: 14px;
+  height: 14px;
+}
+
+.xk-run-scroll:hover {
+  background: var(--xk-hover);
+  border-color: var(--xk-border);
+  color: var(--xk-text);
+}
+
+/* Live run dot: the strip signals "this tab is still streaming" without
+   stealing a user's explicit selection (§2.4). */
+.xk-live-dot {
+  display: inline-block;
+  flex: 0 0 auto;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+/* ------------------------------------------------------------ tab panel */
+
+.xk-output-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+  padding: 10px 12px 12px;
+}
+
+.xk-output-panel--unavailable {
+  margin: 8px 10px 10px;
+  padding: 10px 12px;
+  border: 1px dashed var(--xk-border-strong);
+  border-radius: var(--xk-radius-sm);
+}
+
+/* The tab body is content, not a second card: drop the markdown cell chrome. */
+.xk-output-panel .xk-markdown-cell {
+  padding: 0;
+  background: none;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+
+.xk-output-panel .xk-markdown-cell:hover,
+.xk-output-panel .xk-markdown-cell:focus-within {
+  border-color: transparent;
+  box-shadow: none;
+}
+
+.xk-output-note {
+  margin: 0;
+  font-size: var(--xk-text-meta);
+  line-height: 1.5;
+  color: var(--xk-text-muted);
+}
+
+.xk-output-error {
+  margin: 0;
+  font-size: var(--xk-text-meta);
+  line-height: 1.5;
+  color: var(--xk-text-muted);
+}
+
+.xk-output-block > .xk-output-error {
+  padding: 2px 12px 10px;
+}
+
+.xk-output-panel > .xk-output-error {
+  padding: 0;
+}
+
+.xk-output-replay {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.xk-output-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.xk-output-skip {
+  min-height: 24px;
+  padding: 0 9px;
+  border: 1px solid var(--xk-border);
+  border-radius: 999px;
+  background: var(--xk-card);
+  color: var(--xk-text-muted);
+  font: inherit;
+  font-size: var(--xk-text-micro);
+  cursor: pointer;
+}
+
+.xk-output-skip:hover {
+  border-color: var(--xk-border-strong);
+  background: var(--xk-hover);
+  color: var(--xk-text);
+}
+
+/* -------------------------------------------------------------- focus */
+
+.xk-run-tab-trigger:focus-visible,
+.xk-run-tab-delete:focus-visible,
+.xk-output-collapse:focus-visible,
+.xk-run-scroll:focus-visible,
+.xk-output-max:focus-visible,
+.xk-output-skip:focus-visible {
+  outline: 2px solid var(--xk-accent);
+  outline-offset: -2px;
+}
+
+/* -------------------------------------------------------------- motion */
+
+@media (prefers-reduced-motion: no-preference) {
+  .xk-run-tab {
+    transition:
+      background-color var(--xk-transition),
+      border-bottom-color var(--xk-transition);
+  }
+
+  .xk-agent-prompt-preview {
+    transition:
+      border-color var(--xk-transition),
+      background-color var(--xk-transition);
+  }
+
+  .xk-output-collapse,
+  .xk-run-scroll,
+  .xk-output-max,
+  .xk-run-tab-delete,
+  .xk-output-skip {
+    transition:
+      opacity var(--xk-transition),
+      color var(--xk-transition),
+      background-color var(--xk-transition),
+      border-color var(--xk-transition);
+  }
+
+  .xk-live-dot {
+    animation: xk-pulse 1.6s ease-in-out infinite;
+  }
+}
+
+/* ------------------------------------------------- chat cell settings */
+
+/* The gear sits at the far right of the prompt card's header. A customized
+   cell keeps a quiet accent dot so the override is visible without opening
+   the popover. */
+.xk-cell-settings {
+  position: relative;
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 2px;
+}
+
+.xk-cell-settings-trigger {
+  width: 28px;
+  height: 28px;
+  color: var(--xk-text-muted);
+}
+
+.xk-cell-settings-trigger:hover {
+  color: var(--xk-text);
+}
+
+.xk-cell-settings-trigger[data-customized="true"]::after {
+  content: "";
+  position: absolute;
+  top: 5px;
+  right: 5px;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--xk-accent);
+}
+
+.xk-cell-settings-menu {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: min(340px, calc(100vw - 32px));
+}
+
+.xk-cell-settings-fields {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.xk-cell-setting {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.xk-cell-setting-label {
+  font-size: var(--xk-text-micro);
+  font-weight: 600;
+  color: var(--xk-text-muted);
+}
+
+.xk-cell-setting-input {
+  width: 100%;
+  min-width: 0;
+  height: 30px;
+  padding: 0 8px;
+  border: 1px solid var(--xk-border);
+  border-radius: var(--xk-radius-sm);
+  outline: none;
+  background: var(--xk-tile-subtle);
+  color: var(--xk-text);
+  font-family: var(--xk-font-mono);
+  font-size: var(--xk-text-meta);
+}
+
+.xk-cell-setting-input::placeholder {
+  color: var(--xk-text-muted);
+}
+
+.xk-cell-setting-input:focus-visible {
+  border-color: var(--xk-accent-border);
+  box-shadow: 0 0 0 3px var(--xk-accent-bg);
+}
+
+.xk-cell-setting-hint {
+  font-size: var(--xk-text-micro);
+  line-height: 1.4;
+  color: var(--xk-text-muted);
+}
+
+.xk-cell-settings-error {
+  padding: 0 8px;
+  font-size: var(--xk-text-micro);
+  color: var(--xk-danger);
+}

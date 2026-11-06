@@ -1,0 +1,648 @@
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  Switch,
+  useConfirmDialog,
+} from "@ttyx/ui-kit";
+import type { ITheme } from "@xterm/xterm";
+import { type RefObject, useEffect, useRef, useState } from "react";
+import { RailSurfacesSection } from "../../dock/components/rail/RailSurfacesDialog";
+import type { SidebarPanelDef } from "../../dock/surface/SidebarRegistry";
+import { themeCatalogModel } from "../../models/ThemeCatalogModel";
+import { dirtySections, discardDirty, isAnyDirty } from "../../settings/dirty";
+import {
+  type AppearanceMode,
+  setIconTheme,
+  setMode,
+  setTheme,
+  useAppearance,
+  useTheme,
+  useThemeCatalog,
+} from "../../theme";
+import {
+  type ResolvedMode,
+  resolveFileGlyph,
+  resolveFolderGlyph,
+  terminalPaletteFor,
+  tokensFor,
+} from "../../themeResolution";
+import type { IconThemeRecord, ThemeRecord } from "../../utils/themeApi";
+import { ThemeIconImage } from "../common/ThemeIconImage";
+import { AgentsSection } from "./sections/agents/AgentsSection";
+import { FilesSection } from "./sections/files/FilesSection";
+import { HotkeysSection } from "./sections/hotkeys/HotkeysSection";
+import { LspSection } from "./sections/lsp/LspSection";
+import { ServerSection } from "./sections/server/ServerSection";
+import { SkillsSection } from "./sections/skills/SkillsSection";
+import "./settings.scss";
+
+/**
+ * The app's Settings dialog. Appearance and feature configuration share one
+ * settings surface and update their respective stores immediately.
+ */
+
+export interface RailSurfacesSettings {
+  registry: ReadonlyArray<SidebarPanelDef>;
+  savedOrder: readonly string[];
+  hidden: readonly string[];
+  onOrderChange: (order: string[]) => void;
+  onHiddenChange: (hidden: string[]) => void;
+}
+
+/** The rail's hover-preview setting, owned by the shell's persisted view state. */
+interface RailHoverPreviewSettings {
+  enabled: boolean;
+  onChange: (enabled: boolean) => void;
+}
+
+/**
+ * One setting row: the label says what the control governs, the switch is the
+ * control, and a line under the label says what it does while it is on.
+ */
+function ToggleRow({
+  label,
+  description,
+  checked,
+  onChange,
+}: {
+  label: string;
+  description: string;
+  checked: boolean;
+  onChange: (checked: boolean) => void;
+}) {
+  return (
+    <div className="ttyd-settings__row">
+      <label className="ttyd-settings__row-label" htmlFor={`setting-${label}`}>
+        <span className="ttyd-settings__row-title">{label}</span>
+        <span className="ttyd-settings__row-description">{description}</span>
+      </label>
+      <Switch
+        id={`setting-${label}`}
+        checked={checked}
+        onCheckedChange={onChange}
+        aria-label={label}
+      />
+    </div>
+  );
+}
+
+export type SettingsSectionId =
+  | "appearance"
+  | "features"
+  | "server"
+  | "hotkeys"
+  | "files"
+  | "lsp"
+  | "agents"
+  | "skills";
+
+/** The dialog's section registry, in presentation order. */
+export const SETTINGS_SECTIONS: ReadonlyArray<{
+  id: SettingsSectionId;
+  label: string;
+}> = [
+  { id: "appearance", label: "Appearance" },
+  { id: "features", label: "Features" },
+  { id: "server", label: "Server" },
+  { id: "hotkeys", label: "Hotkeys" },
+  { id: "files", label: "Files" },
+  { id: "lsp", label: "LSP" },
+  { id: "agents", label: "Agents" },
+  { id: "skills", label: "Skills" },
+];
+
+const MODES: Array<{ value: AppearanceMode; label: string }> = [
+  { value: "system", label: "System" },
+  { value: "light", label: "Light" },
+  { value: "dark", label: "Dark" },
+];
+
+const ANSI_SWATCHES = [
+  "black",
+  "red",
+  "green",
+  "yellow",
+  "blue",
+  "magenta",
+  "cyan",
+  "white",
+] as const;
+
+function PalettePreview({
+  palette,
+  variant,
+  active,
+}: {
+  palette: ITheme;
+  variant: ResolvedMode;
+  active: boolean;
+}) {
+  return (
+    <div
+      className={
+        active
+          ? "ttyd-settings__preview ttyd-settings__preview--active"
+          : "ttyd-settings__preview"
+      }
+      style={{ background: palette.background, color: palette.foreground }}
+      data-variant={variant}
+    >
+      <span className="ttyd-settings__preview-cap">
+        {variant}
+        {active ? " · active" : ""}
+      </span>
+      <span className="ttyd-settings__preview-line">
+        $ <span style={{ color: palette.green }}>ttyx</span>{" "}
+        <span style={{ color: palette.blue }}>src</span>{" "}
+        <span style={{ color: palette.yellow }}>Cargo.toml</span>
+      </span>
+      <span className="ttyd-settings__swatches">
+        {ANSI_SWATCHES.map((key) => (
+          <i
+            key={key}
+            style={{ background: palette[key] as string | undefined }}
+            aria-hidden="true"
+          />
+        ))}
+      </span>
+    </div>
+  );
+}
+
+/**
+ * The chrome tokens sampled on a theme card, in reading order. Only keys the
+ * variant actually carries render — the default/inherited theme carries none
+ * (its chrome is the kit's static blocks) and shows a hint instead.
+ */
+const CHROME_SWATCH_KEYS = [
+  "background",
+  "foreground",
+  "primary",
+  "accent",
+  "border",
+] as const;
+
+/** One variant's chrome swatch row, painted from the theme's own tokens. */
+function ChromeSwatchRow({
+  variant,
+  mode,
+}: {
+  variant: NonNullable<ThemeRecord["variants"]["light"]>;
+  mode: ResolvedMode;
+}) {
+  const tokens = tokensFor(variant);
+  const keys = CHROME_SWATCH_KEYS.filter((key) => tokens[key] !== undefined);
+  return (
+    <span className="ttyd-settings__chrome-swatches" data-variant={mode}>
+      <span className="ttyd-settings__chrome-swatches-cap">{mode} chrome</span>
+      {keys.length > 0 ? (
+        keys.map((key) => (
+          <i
+            key={key}
+            title={`${mode} ${key}`}
+            style={{ background: tokens[key] }}
+            aria-hidden="true"
+          />
+        ))
+      ) : (
+        <span className="ttyd-settings__chrome-swatches-hint">kit default</span>
+      )}
+    </span>
+  );
+}
+
+/**
+ * One theme option in the Appearance section (register-builtin-theme-catalog):
+ * name and description, a chrome swatch row per variant, and the terminal
+ * previews in both modes — every color from the theme's own catalog record. A
+ * variant the theme does not declare is marked as falling back to the default
+ * theme. Selecting a card applies immediately (no Save step), and the selected
+ * card is announced with `aria-pressed`.
+ */
+function ThemeCard({ theme }: { theme: ThemeRecord }) {
+  const { theme: selected } = useAppearance();
+  const activeTheme = useTheme();
+  const isSelected = theme.id === selected;
+
+  const terminalPreview = (mode: ResolvedMode) => {
+    const variant = theme.variants[mode];
+    if (!variant) {
+      return (
+        <div
+          className="ttyd-settings__preview ttyd-settings__preview--missing"
+          data-variant={mode}
+        >
+          <span className="ttyd-settings__preview-cap">
+            {mode} · falls back to Default
+          </span>
+        </div>
+      );
+    }
+    return (
+      <PalettePreview
+        palette={terminalPaletteFor(variant)}
+        variant={mode}
+        active={activeTheme === mode}
+      />
+    );
+  };
+
+  return (
+    <button
+      type="button"
+      className={
+        isSelected
+          ? "ttyd-settings__theme ttyd-settings__theme--selected"
+          : "ttyd-settings__theme"
+      }
+      aria-pressed={isSelected}
+      aria-label={`${theme.name} theme`}
+      onClick={() => setTheme(theme.id)}
+    >
+      <span className="ttyd-settings__theme-name">{theme.name}</span>
+      {theme.description && (
+        <span className="ttyd-settings__theme-description">
+          {theme.description}
+        </span>
+      )}
+      {theme.variants.dark && (
+        <ChromeSwatchRow variant={theme.variants.dark} mode="dark" />
+      )}
+      {terminalPreview("dark")}
+      {theme.variants.light && (
+        <ChromeSwatchRow variant={theme.variants.light} mode="light" />
+      )}
+      {terminalPreview("light")}
+    </button>
+  );
+}
+
+/**
+ * The names an icon-theme card samples, resolved through that theme's own
+ * rules: a folder, an exact-name file, and an extension-matched file.
+ */
+const ICON_THEME_SAMPLES: ReadonlyArray<{
+  kind: "file" | "folder";
+  name: string;
+}> = [
+  { kind: "folder", name: "src" },
+  { kind: "file", name: "package.json" },
+  { kind: "file", name: "app.ts" },
+];
+
+/**
+ * One icon-theme option in the Appearance radiogroup. The card samples the
+ * theme's real catalog glyph assets (not sprite placeholders), and selecting
+ * it applies immediately through `setIconTheme`.
+ */
+function IconThemeCard({ theme }: { theme: IconThemeRecord }) {
+  const { iconTheme: selected } = useAppearance();
+  const isSelected = theme.id === selected;
+
+  const samples = ICON_THEME_SAMPLES.map((sample) =>
+    sample.kind === "folder"
+      ? resolveFolderGlyph(theme, sample.name, false)
+      : resolveFileGlyph(theme, sample.name),
+  ).filter(
+    (glyphId): glyphId is string =>
+      glyphId !== null && theme.glyphs[glyphId] !== undefined,
+  );
+
+  return (
+    <button
+      type="button"
+      role="radio"
+      aria-checked={isSelected}
+      className={
+        isSelected
+          ? "ttyd-settings__icon-theme ttyd-settings__icon-theme--selected"
+          : "ttyd-settings__icon-theme"
+      }
+      aria-label={`${theme.name} icon theme`}
+      onClick={() => setIconTheme(theme.id)}
+    >
+      <span className="ttyd-settings__icon-theme-name">{theme.name}</span>
+      <span className="ttyd-settings__icon-theme-sample">
+        {samples.map((glyphId) => (
+          <ThemeIconImage
+            key={glyphId}
+            themeId={theme.id}
+            glyphId={glyphId}
+            className="ttyd-settings__icon-theme-glyph"
+          />
+        ))}
+      </span>
+    </button>
+  );
+}
+
+/** The catalog-degraded state: an explanation plus the on-demand retry. */
+function CatalogUnavailable({ message }: { message: string | null }) {
+  return (
+    <div className="ttyd-settings__catalog-unavailable" role="note">
+      <p className="ttyd-settings__hint">
+        The theme catalog could not be loaded
+        {message ? ` (${message})` : ""}. The app is using the default
+        appearance; other features are unaffected.
+      </p>
+      <button
+        type="button"
+        className="ttyd-settings__button"
+        onClick={() => void themeCatalogModel.retry()}
+      >
+        Retry
+      </button>
+    </div>
+  );
+}
+
+function AppearanceSection() {
+  const { mode } = useAppearance();
+  const catalog = useThemeCatalog();
+  const [query, setQuery] = useState("");
+
+  const themes = catalog.themes?.themes ?? [];
+  const normalizedQuery = query.trim().toLowerCase();
+  const filteredThemes = normalizedQuery
+    ? themes.filter(
+        (theme) =>
+          theme.name.toLowerCase().includes(normalizedQuery) ||
+          (theme.description ?? "").toLowerCase().includes(normalizedQuery),
+      )
+    : themes;
+
+  return (
+    <div className="ttyd-settings__section" data-testid="settings-appearance">
+      <h3 className="ttyd-settings__section-label">Mode</h3>
+      <div
+        className="ttyd-settings__modes"
+        role="radiogroup"
+        aria-label="Appearance mode"
+      >
+        {MODES.map(({ value, label }) => (
+          <button
+            key={value}
+            type="button"
+            role="radio"
+            aria-checked={mode === value}
+            className={
+              mode === value
+                ? "ttyd-settings__mode ttyd-settings__mode--active"
+                : "ttyd-settings__mode"
+            }
+            onClick={() => setMode(value)}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+      {catalog.status === "unavailable" ? (
+        <CatalogUnavailable message={catalog.error?.message ?? null} />
+      ) : catalog.status !== "ready" ? (
+        <p className="ttyd-settings__hint">Loading the theme catalog…</p>
+      ) : (
+        <>
+          <h3 className="ttyd-settings__section-label">Theme</h3>
+          <input
+            type="search"
+            className="ttyd-settings__input ttyd-settings__theme-filter"
+            placeholder="Filter themes by name or description"
+            aria-label="Filter themes"
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+          />
+          <div className="ttyd-settings__themes">
+            {filteredThemes.map((theme) => (
+              <ThemeCard key={theme.id} theme={theme} />
+            ))}
+          </div>
+          {filteredThemes.length === 0 && (
+            <p className="ttyd-settings__hint">No themes match “{query}”.</p>
+          )}
+          <h3 className="ttyd-settings__section-label" id="icon-theme-label">
+            Icon theme
+          </h3>
+          <div
+            className="ttyd-settings__icon-themes"
+            role="radiogroup"
+            aria-labelledby="icon-theme-label"
+          >
+            {(catalog.iconThemes?.iconThemes ?? []).map((theme) => (
+              <IconThemeCard key={theme.id} theme={theme} />
+            ))}
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
+
+function FeaturesSection({
+  railSurfaces,
+  railHoverPreview,
+}: {
+  railSurfaces?: RailSurfacesSettings;
+  railHoverPreview?: RailHoverPreviewSettings;
+}) {
+  return (
+    <>
+      {railHoverPreview ? (
+        <div className="ttyd-settings__section">
+          <h3 className="ttyd-settings__section-label">Context rail</h3>
+          <ToggleRow
+            label="Hover preview"
+            description="Resting the mouse on a rail icon floats its panel over the work area."
+            checked={railHoverPreview.enabled}
+            onChange={railHoverPreview.onChange}
+          />
+        </div>
+      ) : null}
+      {railSurfaces ? <RailSurfacesSection {...railSurfaces} /> : null}
+    </>
+  );
+}
+
+export function SettingsDialog({
+  open,
+  onOpenChange,
+  railSurfaces,
+  railHoverPreview,
+  finalFocus,
+  initialSection,
+}: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  railSurfaces?: RailSurfacesSettings;
+  railHoverPreview?: RailHoverPreviewSettings;
+  /** The control that opened the dialog; focus returns here on close. */
+  finalFocus?: RefObject<HTMLElement | null>;
+  /** Section an open intent asked for; applied each time the dialog opens. */
+  initialSection?: SettingsSectionId;
+}) {
+  const [activeSection, setActiveSection] = useState<SettingsSectionId>(
+    initialSection ?? "appearance",
+  );
+  const tabRefs = useRef<
+    Partial<Record<SettingsSectionId, HTMLButtonElement | null>>
+  >({});
+  const { confirm, dialog } = useConfirmDialog();
+
+  useEffect(() => {
+    if (open && initialSection) setActiveSection(initialSection);
+  }, [open, initialSection]);
+
+  /**
+   * Ask before losing a draft. Sections register their guard in
+   * `settings/dirty`; a section with no draft to lose is never asked about.
+   */
+  async function confirmDiscard(): Promise<boolean> {
+    const pending = dirtySections();
+    if (pending.length === 0) return true;
+    const keep = await confirm({
+      title: "Discard unsaved changes?",
+      message:
+        "The Agents section has engine edits that were never saved. Discarding them restores the server's current engines.",
+      action: "Discard",
+      decline: "Keep editing",
+      destructive: true,
+    });
+    if (!keep) return false;
+    discardDirty(pending);
+    return true;
+  }
+
+  /**
+   * Section switches and closes stay synchronous when nothing is dirty, so the
+   * plain flow never waits on a tick; only a draft makes them wait for an
+   * answer.
+   */
+  function activate(id: SettingsSectionId, focus = false): void {
+    if (id === activeSection) return;
+    const move = () => {
+      setActiveSection(id);
+      if (focus) tabRefs.current[id]?.focus();
+    };
+    if (!isAnyDirty()) {
+      move();
+      return;
+    }
+    void confirmDiscard().then((ok) => {
+      if (ok) move();
+    });
+  }
+
+  function requestOpenChange(next: boolean): void {
+    if (next || !isAnyDirty()) {
+      onOpenChange(next);
+      return;
+    }
+    void confirmDiscard().then((ok) => {
+      if (ok) onOpenChange(false);
+    });
+  }
+
+  /** Roving tabindex: arrows/Home/End move selection and focus together. */
+  function onTabKeyDown(event: React.KeyboardEvent<HTMLButtonElement>): void {
+    const index = SETTINGS_SECTIONS.findIndex(
+      (section) => section.id === activeSection,
+    );
+    let next: number | null = null;
+    switch (event.key) {
+      case "ArrowRight":
+        next = (index + 1) % SETTINGS_SECTIONS.length;
+        break;
+      case "ArrowLeft":
+        next =
+          (index - 1 + SETTINGS_SECTIONS.length) % SETTINGS_SECTIONS.length;
+        break;
+      case "Home":
+        next = 0;
+        break;
+      case "End":
+        next = SETTINGS_SECTIONS.length - 1;
+        break;
+      default:
+        return;
+    }
+    event.preventDefault();
+    activate(SETTINGS_SECTIONS[next].id, true);
+  }
+
+  const panelId = `settings-panel-${activeSection}`;
+  const tabId = `settings-tab-${activeSection}`;
+
+  return (
+    <>
+      {dialog}
+      <Dialog open={open} onOpenChange={requestOpenChange}>
+        <DialogContent
+          className="ttyd-settings__content"
+          finalFocus={finalFocus}
+        >
+          <DialogHeader>
+            <DialogTitle>Settings</DialogTitle>
+          </DialogHeader>
+          <div className="ttyd-settings__body">
+            <div
+              className="ttyd-settings__tabs"
+              aria-label="Settings sections"
+              role="tablist"
+              aria-orientation="vertical"
+            >
+              {SETTINGS_SECTIONS.map((section) => {
+                const selected = activeSection === section.id;
+                return (
+                  <button
+                    key={section.id}
+                    ref={(element) => {
+                      tabRefs.current[section.id] = element;
+                    }}
+                    type="button"
+                    role="tab"
+                    aria-selected={selected}
+                    aria-controls={`settings-panel-${section.id}`}
+                    id={`settings-tab-${section.id}`}
+                    tabIndex={selected ? 0 : -1}
+                    className={
+                      selected
+                        ? "ttyd-settings__tab ttyd-settings__tab--active"
+                        : "ttyd-settings__tab"
+                    }
+                    onClick={() => {
+                      void activate(section.id);
+                    }}
+                    onKeyDown={onTabKeyDown}
+                  >
+                    {section.label}
+                  </button>
+                );
+              })}
+            </div>
+            <div
+              className="ttyd-settings__panel"
+              id={panelId}
+              role="tabpanel"
+              aria-labelledby={tabId}
+            >
+              {activeSection === "appearance" ? <AppearanceSection /> : null}
+              {activeSection === "features" ? (
+                <FeaturesSection
+                  railSurfaces={railSurfaces}
+                  railHoverPreview={railHoverPreview}
+                />
+              ) : null}
+              {activeSection === "server" ? <ServerSection /> : null}
+              {activeSection === "hotkeys" ? <HotkeysSection /> : null}
+              {activeSection === "files" ? <FilesSection /> : null}
+              {activeSection === "lsp" ? <LspSection /> : null}
+              {activeSection === "agents" ? <AgentsSection /> : null}
+              {activeSection === "skills" ? <SkillsSection /> : null}
+            </div>
+          </div>
+        </DialogContent>
+      </Dialog>
+    </>
+  );
+}

@@ -1,0 +1,17 @@
+/* @ttyx/ui-kit style entry. Consumers import this one sheet:
+ *   @import "@ttyx/ui-kit/styles.css";
+ * It brings Tailwind's preflight/utilities, the kit token system, the
+ * scrollbar preset, typography scale, and utilities. The kit's sources are
+ * covered by the @source below;
+ * consumers must also cover them in their own Tailwind scan (see README). */
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "./styles/tokens.css";
+@import "./styles/scrollbars.css";
+@import "./styles/typography.css";
+@import "./styles/utilities.css";
+@import "./styles/dock.css";
+
+@source "./**/*.{ts,tsx,css}";
+
+@custom-variant dark (&:is(.dark *));

@@ -1,0 +1,134 @@
+import { Meta } from "@storybook/addon-docs/blocks";
+
+<Meta title="Getting Started/Introduction" />
+
+# Welcome to the ttyx UI kit
+
+This workbench is the kit's living manual. Every component below is the real
+component, rendered from the kit's source with the kit's tokens — not a mockup.
+Use the sidebar to explore, and open any story's **Docs** tab for usage notes,
+code, and a props table.
+
+The kit is intentionally small. It gives you the grammar of the product
+(surfaces, controls, typography, motion) and leaves product behaviour to the
+app: **props in, callbacks out, no data fetching, no global store**.
+
+## Requirements
+
+| Requirement | Version | Why |
+| --- | --- | --- |
+| React | 19+ | The kit is source-shipped and uses modern React APIs. |
+| Tailwind CSS | 4+ | Tokens and `@utility` classes are compiled in the consumer. |
+| TypeScript | 5.9+ recommended | Public props are inferred from the source. |
+
+## Install
+
+The kit is a workspace package and is consumed by path (it is `private` and
+source-shipped; there is no registry artifact):
+
+```jsonc
+// package.json of your app
+{
+  "dependencies": {
+    "@ttyx/ui-kit": "file:../ui-kit"
+  }
+}
+```
+
+```bash
+npm install
+```
+
+`react`, `react-dom` and `tailwindcss` are peer dependencies, so they resolve
+from your app and there is no duplicate React. Keep the majors matched.
+
+## Wire the styles once
+
+In your app's stylesheet, import the kit's single style entry and add its
+source to Tailwind's scan:
+
+```css
+/* app.css */
+@import "@ttyx/ui-kit/styles.css";
+
+/* The kit ships source, so Tailwind must scan it. */
+@source "../node_modules/@ttyx/ui-kit/src";
+```
+
+That import brings preflight, tokens, the scrollbar preset, typography roles,
+and the shared utilities (`oc-surface-elevated`, `oc-raised`, `oc-modal-shadow`,
+…). Without `@source`, components render **unstyled and silently** — nothing
+throws.
+
+## Render your first component
+
+Wrap the app once in the provider. It supplies English chrome strings and the
+text direction; overrides are partial:
+
+```tsx
+import { UiKitProvider, Button } from "@ttyx/ui-kit";
+
+export function App() {
+  return (
+    <UiKitProvider>
+      <Button>Save changes</Button>
+    </UiKitProvider>
+  );
+}
+```
+
+Need German chrome, RTL, or always-visible scrollbars? See
+**Primitives/UiKitProvider**.
+
+## Own the theme class
+
+The kit never toggles themes itself. Light is the default at `:root`; add the
+`dark` class to the root element and every component restyles from the token
+swap alone:
+
+```ts
+const root = document.documentElement;
+root.classList.add("oc-theme-switching"); // one frame, suppresses the cross-fade
+root.classList.toggle("dark", isDark);
+requestAnimationFrame(() => root.classList.remove("oc-theme-switching"));
+```
+
+Use the **Light / Dark** control in the Storybook toolbar to try it. Every
+story is required to survive the swap without a reload.
+
+For an RTL app, set `dir="rtl"` on the root **and** pass `direction="rtl"` to
+`UiKitProvider`; start/end utilities and directional icons mirror.
+
+## Know where things live
+
+| Layer | What it is | Start here |
+| --- | --- | --- |
+| Foundations | Tokens, type roles, elevation, motion, glass, icons | **Foundations/Colors**, **Foundations/Typography** |
+| Primitives | Buttons, fields, menus, dialogs, feedback | **Primitives/Button**, **Primitives/Input** |
+| Surfaces | Composed reference views that own no data | **Surfaces/FileView**, **Surfaces/GitView** |
+| Editor | Lazy-loaded Monaco subpath (`@ttyx/ui-kit/monaco`) | **Surfaces/CodeEditor** |
+
+Public imports all come from one entry:
+
+```ts
+import { Button, Dialog, FileView, Icon } from "@ttyx/ui-kit";
+import { CodeEditor, DiffEditor } from "@ttyx/ui-kit/monaco";
+```
+
+## How to read a Docs page
+
+Each component page has the same shape:
+
+- **Description** — when to use it and which decisions it encodes.
+- **Examples** — small, runnable stories; use the canvas to interact.
+- **Show code** — consumer-facing JSX, not the story's demo scaffolding.
+- **Props table** — every prop with its type, default, and control. Editing a
+  value in **Controls** re-renders the story live.
+
+## Next
+
+- **Getting Started/Styling** — tokens, utilities, and how to restyle without
+  touching components.
+- **Getting Started/Recipes** — forms, dialogs, command palettes, file and git
+  views, and the editor.
+- **Getting Started/Accessibility** — keyboard, focus, reduced motion, and RTL.

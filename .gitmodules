@@ -1,0 +1,6 @@
+[submodule "deps/monaco-editor"]
+	path = deps/monaco-editor
+	url = https://github.com/microsoft/monaco-editor.git
+[submodule "deps/xterm.js"]
+	path = deps/xterm.js
+	url = https://github.com/xtermjs/xterm.js.git

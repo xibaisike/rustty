@@ -1,0 +1,27 @@
+{
+  "name": "@ttyx/ui-kit-consumer-fixture",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "description": "Minimal Vite + Tailwind 4 app that consumes @ttyx/ui-kit via file: (change add-ui-kit, task 7.2)",
+  "scripts": {
+    "build": "vite build",
+    "dev": "vite",
+    "check": "node check.mjs",
+    "check:peer": "node check-peer.mjs"
+  },
+  "dependencies": {
+    "@ttyx/ui-kit": "file:../..",
+    "react": "^19.1.1",
+    "react-dom": "^19.1.1"
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "^4.0.0",
+    "@types/react": "^19.1.10",
+    "@types/react-dom": "^19.1.7",
+    "tailwindcss": "^4.0.0",
+    "typescript": "~5.9.2",
+    "vite": "^7.1.2",
+    "@vitejs/plugin-react": "^4.5.0"
+  }
+}

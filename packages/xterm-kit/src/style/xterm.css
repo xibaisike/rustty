@@ -1,0 +1,151 @@
+/* XtermCell styles (WP3) — the ONE dark card on the page (surface brief).
+ *
+ * Deliberately theme-independent: a terminal is dark in BOTH light and dark
+ * app themes, so this sheet hard-codes its palette instead of riding the
+ * --xk-* token aliases. The .xk-cell.xk-xterm-cell double class beats the
+ * .xk-cell base rules on specificity, independent of @import order
+ * (views.css imports this sheet).
+ */
+
+.xk-cell.xk-xterm-cell {
+  padding: 0; /* header and body carry their own padding */
+  overflow: hidden; /* clip header + terminal corners to the card radius */
+  background: #15181d;
+  border: 1px solid rgba(0, 0, 0, 0.4);
+  border-radius: 9px; /* matches the documented card radius */
+  /* Grounded, not floating: offset + soft blur, darkening the page's side. */
+  box-shadow:
+    0 1px 2px rgba(15, 17, 21, 0.18),
+    0 10px 28px -12px rgba(15, 17, 21, 0.35);
+}
+
+/* Keyboard focus is INSIDE the terminal — the card takes the accent edge. */
+.xk-cell.xk-xterm-cell:focus-within {
+  border-color: rgba(125, 162, 255, 0.5);
+}
+
+/* -------------------------------------------------------------- header */
+
+.xk-xterm-header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 34px;
+  padding: 0 10px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.06); /* hairline over dark */
+  user-select: none;
+}
+
+.xk-xterm-status {
+  flex: 0 0 auto;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #3fb950; /* live */
+}
+
+.xk-xterm-status[data-status="exited"] {
+  background: #6b7280;
+}
+
+.xk-xterm-title {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--xk-font-mono, ui-monospace, "SF Mono", Menlo, Consolas, monospace);
+  font-size: var(--xk-text-micro, 12px);
+  color: #9aa4b0;
+}
+
+/* Ghost restart: quiet until hovered, accent ring on keyboard focus. */
+.xk-xterm-actions {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 2px;
+}
+
+.xk-xterm-actions .xk-xterm-action {
+  width: 26px;
+  height: 26px;
+  color: #9aa4b0;
+}
+
+.xk-xterm-actions .xk-xterm-action:hover {
+  color: #dde3ea;
+  background: rgba(255, 255, 255, 0.06);
+}
+
+/* Full-screen max (§2.4): the terminal is the current cell, so max gives it
+   the notebook view's full width AND height. It stays INSIDE the notebook
+   surface (the outline rail is not hidden by a page-level overlay); Escape
+   restores the inline 320px card. */
+.xk-cell.xk-xterm-cell--max {
+  position: fixed;
+  inset: 12px;
+  z-index: var(--z-overlay, 40);
+  display: flex;
+  flex-direction: column;
+  max-width: none;
+  max-height: none;
+  box-shadow:
+    0 24px 64px -20px rgba(15, 17, 21, 0.55),
+    0 0 0 1px rgba(255, 255, 255, 0.04);
+}
+
+.xk-cell.xk-xterm-cell--max .xk-xterm-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  height: auto;
+}
+
+.xk-xterm-restart {
+  flex: 0 0 auto;
+  padding: 3px 8px;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  background: transparent;
+  font: inherit;
+  font-size: var(--xk-text-micro, 12px);
+  line-height: 1.4;
+  color: #9aa4b0;
+  cursor: pointer;
+  transition:
+    background-color 120ms ease,
+    color 120ms ease;
+}
+
+.xk-xterm-restart:hover {
+  background: rgba(255, 255, 255, 0.06);
+  color: #dde3ea;
+}
+
+.xk-xterm-restart:active {
+  background: rgba(255, 255, 255, 0.1);
+}
+
+.xk-xterm-restart:focus-visible {
+  outline: 2px solid #7da2ff;
+  outline-offset: 1px;
+}
+
+/* ---------------------------------------------------------------- body */
+
+.xk-xterm-body {
+  box-sizing: border-box;
+  height: 320px;
+  padding: 8px;
+}
+
+/* The xterm mount fills the padded body; FitAddon measures the host. */
+.xk-xterm-host {
+  width: 100%;
+  height: 100%;
+}
+
+/* xterm.css leaves the root unsized; the card owns its geometry. */
+.xk-xterm-host .xterm {
+  height: 100%;
+}

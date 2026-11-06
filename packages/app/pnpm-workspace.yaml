@@ -1,0 +1,5 @@
+allowBuilds:
+  '@parcel/watcher': true
+  # Postinstall only prints the project's donation banner.
+  core-js: false
+  esbuild: true

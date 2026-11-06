@@ -1,0 +1,169 @@
+/* derived from: openchamber/packages/ui/src/styles/typography.css @ 2b94db847
+ * Semantic typography scale. Font sizes live in tokens; these classes pair a
+ * role's size with a line-height rounded to whole device pixels, so text
+ * rails stay on the pixel grid. Chat/markdown/app-specific classes from the
+ * source are intentionally not ported. */
+@layer base {
+  :root {
+    /* Heading metrics (same markdown size, differentiated by weight/tracking) */
+    --h1-line-height: 1.25rem;
+    --h2-line-height: 1.25rem;
+    --h3-line-height: 1.5rem;
+    --h1-letter-spacing: -0.025em;
+    --h2-letter-spacing: -0.02em;
+    --h3-letter-spacing: -0.015em;
+    --h1-font-weight: 700;
+    --h2-font-weight: 650;
+    --h3-font-weight: 600;
+
+    /* UI element metrics */
+    --ui-button-line-height: 1.375rem;
+    --ui-button-letter-spacing: 0.02em;
+    --ui-button-font-weight: 500;
+    --ui-label-line-height: 1rem;
+    --ui-label-letter-spacing: 0.03em;
+    --ui-label-font-weight: 500;
+    --ui-caption-line-height: 1rem;
+    --ui-caption-letter-spacing: 0.025em;
+    --ui-caption-font-weight: var(--ui-regular-font-weight, 400);
+    --ui-badge-line-height: 1rem;
+    --ui-badge-letter-spacing: 0.025em;
+    --ui-badge-font-weight: 500;
+    --ui-tooltip-line-height: 1rem;
+    --ui-tooltip-letter-spacing: 0.025em;
+    --ui-tooltip-font-weight: var(--ui-regular-font-weight, 400);
+    --ui-input-line-height: 1.375rem;
+    --ui-input-letter-spacing: 0.02em;
+    --ui-input-font-weight: var(--ui-regular-font-weight, 400);
+    --ui-helper-text-line-height: 1rem;
+    --ui-helper-text-letter-spacing: 0.025em;
+    --ui-helper-text-font-weight: var(--ui-regular-font-weight, 400);
+
+    /* Code metrics; block line-height stays on the pixel grid */
+    --code-inline-line-height: 1rem;
+    --code-inline-letter-spacing: 0;
+    --code-inline-font-weight: 400;
+    --code-block-line-height: round(1.4rem, 1px);
+    --code-block-letter-spacing: 0;
+    --code-block-font-weight: 400;
+  }
+}
+
+@layer components {
+  /* Semantic typography classes - font-size only */
+  .typography-markdown {
+    font-size: var(--text-markdown);
+  }
+
+  .typography-code {
+    font-size: var(--text-code);
+  }
+
+  .typography-ui-header {
+    font-size: var(--text-ui-header);
+    line-height: round(1.45em, 1px);
+  }
+
+  .typography-ui-label {
+    font-size: var(--text-ui-label);
+    line-height: round(1.45em, 1px);
+  }
+
+  .typography-meta {
+    font-size: var(--text-meta);
+    line-height: round(1.45em, 1px);
+  }
+
+  .typography-micro {
+    font-size: var(--text-micro);
+    line-height: round(1.45em, 1px);
+  }
+
+  /*
+   * Settings heading scale (by context):
+   * L1 page title  → typography-settings-page-title (+ text-muted-foreground)
+   * L2 section     → typography-settings-section-title (+ text-foreground)
+   * L3 group       → typography-settings-group-title (+ text-foreground)
+   * L4 field label → typography-settings-field-label (+ text-foreground)
+   */
+  .typography-settings-page-title {
+    font-size: var(--text-settings-page-title);
+    font-weight: 600;
+    line-height: 1.25;
+    letter-spacing: -0.01em;
+  }
+
+  .typography-settings-section-title,
+  .typography-settings-title {
+    font-size: var(--text-ui-header);
+    font-weight: 600;
+    line-height: 1.2;
+  }
+
+  .typography-settings-group-title {
+    font-size: var(--text-ui-label);
+    font-weight: 500;
+    line-height: 1.2;
+  }
+
+  .typography-settings-field-label {
+    font-size: var(--text-ui-label);
+    font-weight: 400;
+    line-height: 1.2;
+  }
+
+  .typography-settings-description {
+    font-size: var(--text-meta);
+    font-weight: 400;
+    line-height: 1.5;
+  }
+
+  .typography-settings-link {
+    font-size: 0.8125rem; /* 13px */
+    font-weight: 500;
+    line-height: 1.2;
+    color: var(--primary-base);
+    transition: color var(--transition-fast, 150ms ease-in-out);
+  }
+
+  .typography-settings-link:hover {
+    text-decoration: underline;
+  }
+
+  /* Headings keep the markdown size and differentiate by weight/tracking. */
+  .typography-h1 {
+    font-size: var(--text-markdown);
+    line-height: var(--h1-line-height);
+    letter-spacing: var(--h1-letter-spacing);
+    font-weight: var(--h1-font-weight);
+  }
+
+  .typography-h2 {
+    font-size: var(--text-markdown);
+    line-height: var(--h2-line-height);
+    letter-spacing: var(--h2-letter-spacing);
+    font-weight: var(--h2-font-weight);
+  }
+
+  .typography-h3 {
+    font-size: var(--text-markdown);
+    line-height: var(--h3-line-height);
+    letter-spacing: var(--h3-letter-spacing);
+    font-weight: var(--h3-font-weight);
+  }
+
+  /* UI element typography - mapped to semantic variables */
+  .typography-ui-button {
+    font-size: var(--text-ui-label);
+    line-height: var(--ui-button-line-height);
+    letter-spacing: var(--ui-button-letter-spacing);
+    font-weight: var(--ui-button-font-weight);
+  }
+
+  .typography-ui-caption {
+    font-size: var(--text-micro);
+    line-height: var(--ui-caption-line-height);
+    letter-spacing: var(--ui-caption-letter-spacing);
+    font-weight: var(--ui-caption-font-weight);
+  }
+}

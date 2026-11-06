@@ -1,0 +1,28 @@
+/* Tailwind 4 through the kit's single style entry (preflight, tokens,
+ * scrollbar preset, typography, utilities, and the kit's own @source),
+ * mirroring packages/ui-kit/tests/consumer-fixture exactly. Imported before
+ * the app's SCSS so kit preflight never overrides app chrome on equal
+ * specificity. */
+@import "@ttyx/ui-kit/styles.css";
+
+/* The kit ships TypeScript source, so its class strings must be in the
+ * consumer's scan or its @utility classes are never emitted — and it fails
+ * silently, with no error to catch. */
+@source "../node_modules/@ttyx/ui-kit/src";
+
+/* The notebook surface (components/notebook) renders xterm-kit views: import
+ * the kit's PLAIN sheet (token aliases + xk-* rules — not the kit's own
+ * kit.css, which would double-inline the ui-kit tailwind sheet). Relative
+ * path: the package's exports map exposes only "." so package subpaths are
+ * encapsulated away. */
+@import "../../../xterm-kit/src/style/views.css";
+
+/* …and scan the kit's sources so its JSX-carried utility classes are
+ * emitted (the v4 scanner walks real directories, not node_modules link
+ * hops). */
+@source "../../../xterm-kit/src";
+
+/* Class-based dark theme: the app owns the `.dark` class on the root element
+ * (driven by theme.ts); without this the `dark:` variants would follow the
+ * OS media query instead. */
+@custom-variant dark (&:is(.dark *));

@@ -1,0 +1,14 @@
+{"type":"session","sessionId":"session-e2e-notebook-1","cwd":"/tmp"}
+{"type":"status","phase":"turn_start","turn":1}
+{"type":"status","phase":"step_start","turn":1,"step":1}
+{"type":"thinking","text":"Reading the request and listing the workspace files."}
+{"type":"text","text":"Listing files…"}
+{"type":"text","text":"chunk one of the streamed answer"}
+{"type":"text","text":"chunk two of the streamed answer"}
+{"type":"text","text":"chunk three of the streamed answer"}
+{"type":"text","text":"chunk four of the streamed answer"}
+{"type":"text","text":"chunk five of the streamed answer"}
+{"type":"text","text":"chunk six of the streamed answer"}
+{"type":"status","phase":"step_end","turn":1,"step":1,"usage":{"inputTokens":100,"outputTokens":20,"cacheReadTokens":0,"cacheWriteTokens":0,"totalTokens":120}}
+{"type":"status","phase":"turn_end","turn":1,"reason":{"kind":"completed"}}
+{"type":"final","text":"ok"}

@@ -1,0 +1,255 @@
+// xterm 6.x mounts an overview-ruler canvas over the scrollbar lane
+// (dimensions follow `scrollbar.width`, no upstream off-switch). Hidden by
+// design here: it overlays the slider with zone stripes the app doesn't ask
+// for. Re-enable by deleting the rule if zone feeds ever get wired up.
+.xterm-decoration-overview-ruler {
+  display: none !important; // renderer flips inline display via canvas.style
+}
+
+// xterm 6.x: scrolling lives on the vs-base `.xterm-scrollable-element` and
+// the bar is a custom `.xterm-scrollbar` whose width comes from the terminal's
+// `scrollbar.width` option (pinned to 8 in Xterm.open). Keep the look of the
+// old native-bar rules by styling the slider with the same theme tokens.
+.xterm-scrollable-element > .xterm-scrollbar {
+  background: var(--color-panel);
+
+  > .xterm-slider {
+    background: var(--color-border-strong);
+    border-radius: 4px;
+
+    &:hover {
+      background: var(--color-text-subtle);
+    }
+  }
+}
+
+.xterm-wrapper {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
+.xterm-container {
+  flex: 1;
+  min-height: 0;
+  position: relative;
+  // xterm's rows are a whole number of pixels tall (the font line box is
+  // rounded up) and the terminal element keeps its own padding, so this box is
+  // never fully covered by the grid: up to one row of it, plus the padding,
+  // shows whatever is behind. Paint it with the terminal's own colour —
+  // `--ttyd-term-bg`, published on the root by TerminalThemeDriver from the
+  // live palette — so the pane reads as one surface at any size and in any
+  // terminal theme.
+  background: var(--ttyd-term-bg, transparent);
+
+  &.xterm-dragging {
+    outline: 2px solid var(--color-accent);
+    outline-offset: -2px;
+  }
+}
+
+.status-bar {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  height: 22px;
+  padding: 0 10px;
+  background: var(--color-status);
+  border-top: 1px solid var(--color-border);
+  font-family: Consolas, "Liberation Mono", Menlo, Courier, monospace;
+  font-size: 11px;
+  color: var(--color-text-muted);
+  overflow: hidden;
+  white-space: nowrap;
+
+  &__cwd {
+    flex: 1;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    color: var(--color-text);
+  }
+
+  &__job {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    flex-shrink: 0;
+  }
+
+  &__job-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--color-accent);
+    animation: status-bar-pulse 1.4s ease-in-out infinite;
+  }
+
+  &__job-name {
+    color: var(--color-text);
+    max-width: 240px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  &__job-duration {
+    color: var(--color-text-muted);
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+@keyframes status-bar-pulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.3;
+  }
+}
+
+.jump-indicator {
+  position: absolute;
+  right: 4px;
+  width: 3px;
+  border-radius: 2px;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.3s;
+  z-index: 100;
+}
+
+.danmaku-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+  z-index: 50;
+}
+
+.danmaku-item {
+  position: absolute;
+  right: -400px;
+  display: inline-flex;
+  align-items: center;
+  height: 26px;
+  padding: 0 10px;
+  font-size: 13px;
+  font-family: system-ui, sans-serif;
+  font-weight: 500;
+  white-space: nowrap;
+  pointer-events: auto;
+  user-select: none;
+  animation: danmaku-scroll linear forwards;
+}
+
+@keyframes danmaku-scroll {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(calc(-100vw - 400px));
+  }
+}
+
+.navigator {
+  position: absolute;
+  top: 50%;
+  right: 14px;
+  transform: translateY(-50%);
+  z-index: 120;
+  pointer-events: none;
+  user-select: none;
+
+  &__list {
+    list-style: none;
+    margin: 0;
+    padding: 4px 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 10px;
+    max-height: min(70vh, 100%);
+    overflow-y: auto;
+    pointer-events: auto;
+    scrollbar-width: none;
+
+    &::-webkit-scrollbar {
+      display: none;
+    }
+  }
+
+  &__item {
+    margin: 0;
+    padding: 0;
+    position: relative;
+    display: flex;
+    justify-content: center;
+  }
+
+  &__node {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 28px;
+    height: 28px;
+    padding: 0;
+    border: 2px solid transparent;
+    border-radius: 50%;
+    color: var(--color-on-accent);
+    cursor: pointer;
+    transform: scale(1);
+    transform-origin: center;
+    transition:
+      transform 0.2s ease,
+      box-shadow 0.2s ease,
+      border-color 0.2s ease;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
+
+    &:hover:not(:disabled) {
+      transform: scale(1.45);
+      box-shadow: 0 4px 14px rgba(0, 0, 0, 0.45);
+      z-index: 1;
+    }
+
+    &--session {
+      background: var(--status-success);
+    }
+
+    &--prompt {
+      background: var(--status-info);
+    }
+
+    &--active {
+      border-color: var(--color-on-accent);
+      box-shadow:
+        0 0 0 2px rgba(0, 0, 0, 0.4),
+        0 4px 12px rgba(0, 0, 0, 0.4);
+    }
+
+    &--stale {
+      opacity: 0.35;
+      cursor: not-allowed;
+      transform: scale(1);
+
+      &:hover {
+        transform: scale(1);
+        box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
+      }
+    }
+  }
+}
+
+.xterm-drop-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 1000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--color-backdrop);
+  color: var(--color-on-accent);
+  font-size: 18px;
+  font-weight: 500;
+  pointer-events: none;
+}
