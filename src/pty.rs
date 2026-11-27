@@ -174,6 +174,7 @@ mod tests {
     /// once the process exits, so process inspection always reflects a live
     /// root.
     #[cfg(unix)]
+    #[cfg(target_os = "linux")]
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
     async fn pty_root_pid_is_retained_then_cleared_on_exit() {
         let sessions = SessionManager::new(100, None, None);

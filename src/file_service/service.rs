@@ -857,7 +857,10 @@ mod tests {
 
         let (full, relative) = service.resolve_openable_file("src/tool.py").await.unwrap();
         assert_eq!(relative, std::path::Path::new("src/tool.py"));
-        assert_eq!(full, root.join("src/tool.py"));
+        assert_eq!(
+            std::fs::canonicalize(full).unwrap(),
+            std::fs::canonicalize(root.join("src/tool.py")).unwrap()
+        );
 
         let _ = tokio::fs::remove_dir_all(&root).await;
     }
@@ -1415,7 +1418,10 @@ mod tests {
 
         let (full, relative) = service.resolve_openable_directory("src/app").await.unwrap();
         assert_eq!(relative, std::path::Path::new("src/app"));
-        assert_eq!(full, root.join("src/app"));
+        assert_eq!(
+            std::fs::canonicalize(full).unwrap(),
+            std::fs::canonicalize(root.join("src/app")).unwrap()
+        );
 
         // The workspace root itself is an openable directory.
         let (full, relative) = service.resolve_openable_directory("").await.unwrap();

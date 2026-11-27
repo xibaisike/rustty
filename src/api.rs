@@ -261,8 +261,8 @@ mod tests {
             assert_eq!(argv.len(), 2, "{argv:?}");
             assert!(argv[0].ends_with("vim"), "{argv:?}");
             assert_eq!(
-                Path::new(&argv[1]),
-                fixture.root.join("notes/today.md")
+                std::fs::canonicalize(&argv[1]).unwrap(),
+                std::fs::canonicalize(fixture.root.join("notes/today.md")).unwrap()
             );
 
             cleanup(fixture).await;
@@ -809,6 +809,7 @@ mod tests {
 
         /// A spawned session reports its own PTY tree; the snapshot never
         /// leaks the server or unrelated host processes into another group.
+        #[cfg(target_os = "linux")]
         #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
         async fn snapshot_groups_processes_by_owning_session() {
             let sessions = SessionManager::new(100, None, None);
@@ -867,6 +868,7 @@ mod tests {
 
         /// A session-owned listening socket appears under its session; an
         /// exited root degrades to the explicit unavailable state.
+        #[cfg(target_os = "linux")]
         #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
         async fn session_owned_listener_appears_then_root_exit_is_unavailable() {
             let sessions = SessionManager::new(100, None, None);

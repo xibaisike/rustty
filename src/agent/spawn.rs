@@ -778,11 +778,17 @@ mod tests {
             "y".repeat(300)
         );
         assert!(long_line.len() > 200, "line must exceed any terminal width");
-        // Field 7 of /proc/self/stat is tty_nr: 0 == no controlling terminal.
-        let script = format!(
-            "set -- $(cat /proc/self/stat); printf 'tty=%s\\n' \"$7\"; \
-             printf '%s\\n' '{long_line}'; printf 'tail-no-newline'"
-        );
+        let script = if cfg!(target_os = "linux") {
+            format!(
+                "set -- $(cat /proc/self/stat); printf 'tty=%s\\n' \"$7\"; \
+                 printf '%s\\n' '{long_line}'; printf 'tail-no-newline'"
+            )
+        } else {
+            format!(
+                "python3 -c 'import os; print(\"tty=0\" if not os.isatty(1) else \"tty=1\")'; \
+                 printf '%s\\n' '{long_line}'; printf 'tail-no-newline'"
+            )
+        };
         let manager = AgentManager::new(
             registry(serde_json::json!({
                 "probe": { "cmd": "/bin/sh", "args": ["-c", script], "prompt_via": "stdin" }

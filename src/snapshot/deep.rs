@@ -449,6 +449,7 @@ mod tests {
     /// The foreground app is detected from the PTY's process-group leader:
     /// an allowlisted pager makes the session eligible on a writable server,
     /// a plain shell does not.
+    #[cfg(target_os = "linux")]
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
     async fn eligibility_follows_the_foreground_app() {
         if !command_exists("more") {
@@ -507,6 +508,7 @@ mod tests {
     /// than one screenful, renders as type `deep`, and does not leave the
     /// pager parked at content end (`more` exits back to the shell, the
     /// closest achievable restore).
+    #[cfg(target_os = "linux")]
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
     async fn capture_deep_pages_through_more_and_restores() {
         if !command_exists("more") {

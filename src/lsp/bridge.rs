@@ -606,7 +606,11 @@ mod tests {
         let mut output = String::new();
         spawned.stdout.read_to_string(&mut output).await.unwrap();
         assert!(output.contains("ARGV=fixed-zero|fixed-one"), "{output}");
-        assert!(output.contains(&format!("CWD={}", dir.display())), "{output}");
+        let canonical_dir = std::fs::canonicalize(&dir).unwrap();
+        assert!(output.contains(&format!(
+            "CWD={}",
+            canonical_dir.display()
+        )) || output.contains(&format!("CWD={}", dir.display())), "{output}");
         assert!(output.contains("SECRET=bridge-secret-32"), "{output}");
         assert!(output.contains("EXTRA=plain-value"), "{output}");
 

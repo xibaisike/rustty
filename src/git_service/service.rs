@@ -2718,6 +2718,8 @@ mod tests {
 
     fn rev_parse(repository: &Path, reference: &str) -> String {
         let output = Command::new("git")
+            .arg("-c")
+            .arg("safe.bareRepository=all")
             .arg("-C")
             .arg(repository)
             .args(["rev-parse", reference])

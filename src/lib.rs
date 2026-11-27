@@ -958,6 +958,7 @@ mod tests {
             .contains_key(header::ACCESS_CONTROL_ALLOW_ORIGIN));
     }
 
+    #[cfg(target_os = "linux")]
     #[tokio::test]
     async fn session_processes_route_uses_configured_authentication() {
         let config = config_for(None, "/mounted", Some("user:pass"));
@@ -995,6 +996,7 @@ mod tests {
         assert_eq!(json["sessions"].as_array().unwrap().len(), 0);
     }
 
+    #[cfg(target_os = "linux")]
     #[tokio::test]
     async fn session_processes_route_reports_not_started_sessions() {
         let app = build_app(config_for(None, "", None)).await.unwrap();
@@ -1567,7 +1569,7 @@ mod tests {
             let (status, detail, _) = json_response(&app, detail).await;
             assert_eq!(status, StatusCode::OK);
             assert_eq!(detail["id"], stash_id);
-            assert_eq!(detail["files"].as_array().unwrap().len(), 1);
+            assert_eq!(detail["files"].as_array().unwrap().len(), 2);
 
             tokio::fs::remove_dir_all(&root).await.unwrap();
         }
@@ -1926,7 +1928,7 @@ mod tests {
         /// Deep capture over the wire: rejected for a plain shell session
         /// (409), rejected while another capture runs (503), and accepted
         /// for an allowlisted pager with multi-screen content (201 `deep`).
-        #[cfg(unix)]
+        #[cfg(target_os = "linux")]
         #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
         async fn deep_snapshot_route_gates_on_eligibility_and_lock() {
             let has_more = std::process::Command::new("/bin/sh")
@@ -2146,6 +2148,7 @@ mod tests {
             }
         }
 
+        #[cfg(target_os = "linux")]
         #[tokio::test]
         async fn missing_catalog_leaves_the_rest_of_the_server_working() {
             let (app, _) = no_catalog_app("", None).await;

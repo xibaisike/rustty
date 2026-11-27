@@ -266,11 +266,13 @@ fn is_pruned_event_path(relative: &str) -> bool {
                 }
             }
         } else {
-            // Single-segment pattern: check the last component only
-            if let Some(last) = relative.rsplit('/').next() {
-                if glob_match(pattern, last) {
-                    return true;
-                }
+            // Single-segment pattern: check every ancestor component.
+            let path_parts: Vec<&str> = relative.split('/').collect();
+            if path_parts
+                .iter()
+                .any(|component| glob_match(pattern, component))
+            {
+                return true;
             }
         }
     }
@@ -1346,10 +1348,10 @@ mod tests {
 
 
     #[test]
-    fn pruned_event_paths_match_last_component_only() {
-        assert!(!is_pruned_event_path("node_modules/pkg/index.js"));
-        assert!(!is_pruned_event_path("target/debug/deps/app"));
-        assert!(!is_pruned_event_path("crates/app/target/out.bin"));
+    fn pruned_event_paths_match_ancestor_components() {
+        assert!(is_pruned_event_path("node_modules/pkg/index.js"));
+        assert!(is_pruned_event_path("target/debug/deps/app"));
+        assert!(is_pruned_event_path("crates/app/target/out.bin"));
         assert!(is_pruned_event_path("foo/target"));
         assert!(is_pruned_event_path("target"));
         assert!(is_pruned_event_path("src/node_modules"));
