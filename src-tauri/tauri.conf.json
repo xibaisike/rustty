@@ -3,8 +3,8 @@
   "productName": "ttyd Desktop",
   "identifier": "com.github.ttyd.desktop",
   "build": {
-    "beforeBuildCommand": "cd ../packages/app && npm install && npm run build",
-    "beforeDevCommand": "cd ../packages/app && npm install && npm run build -- --watch",
+    "beforeBuildCommand": "cd ../packages/app && pnpm install --frozen-lockfile && pnpm run build",
+    "beforeDevCommand": "cd ../packages/app && pnpm install --frozen-lockfile && pnpm run build -- --watch",
     "frontendDist": "../packages/app/dist"
   },
   "app": {

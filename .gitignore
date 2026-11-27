@@ -8,6 +8,11 @@ test-results
 .vscode
 .cursor
 .github
+!.github/
+.github/*
+!.github/workflows/
+.github/workflows/*
+!.github/workflows/*.yml
 .opencode
 
 # frontend

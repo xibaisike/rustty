@@ -1,0 +1,64 @@
+name: Frontend
+
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12.15.0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: |
+            packages/app/pnpm-lock.yaml
+            packages/ui-kit/pnpm-lock.yaml
+            packages/xterm-kit/pnpm-lock.yaml
+
+      - name: Install Monaco build dependencies
+        run: npm ci --prefix deps/monaco-editor --foreground-scripts
+
+      - name: Install UI kit dependencies
+        run: pnpm --dir packages/ui-kit install --frozen-lockfile
+
+      - name: Install xterm kit dependencies
+        run: pnpm --dir packages/xterm-kit install --frozen-lockfile
+
+      - name: Build Monaco assets
+        run: pnpm --dir packages/ui-kit run build:monaco
+
+      - name: Install frontend dependencies
+        run: pnpm --dir packages/app install --frozen-lockfile
+
+      - name: Build frontend and xterm
+        run: pnpm --dir packages/app run build:fresh
+
+      - name: Check UI kit
+        run: |
+          pnpm --dir packages/ui-kit run typecheck
+          pnpm --dir packages/ui-kit test
+
+      - name: Check xterm kit
+        run: |
+          pnpm --dir packages/xterm-kit run typecheck
+          pnpm --dir packages/xterm-kit test
+
+      - name: Check app
+        run: |
+          pnpm --dir packages/app run typecheck
+          pnpm --dir packages/app test

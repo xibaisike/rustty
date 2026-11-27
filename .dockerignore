@@ -1,0 +1,9 @@
+.git
+**/.git
+**/node_modules
+**/target
+packages/*/dist
+deps/monaco-editor/out
+deps/xterm.js/lib
+deps/xterm.js/addons/*/lib
+.github

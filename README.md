@@ -82,7 +82,7 @@ server, which answers with a CORS allow-list for the Tauri asset origin
 Build the UI first — the window serves `packages/app/dist` — then run the shell:
 
 ```bash
-cd packages/app && npm run build
+cd packages/app && pnpm install && pnpm run build
 cargo run --manifest-path src-tauri/Cargo.toml
 ```
 
