@@ -213,6 +213,22 @@ export function FileTreeRow({
       actions={
         inline.length + overflow.length > 0 ? (
           <>
+            {inline.map((action) => (
+              <button
+                key={action.id}
+                type="button"
+                aria-label={action.label}
+                title={action.label}
+                disabled={action.disabled}
+                onClick={(event) => {
+                  event.stopPropagation();
+                  action.onSelect(node);
+                }}
+                className="inline-flex size-6 shrink-0 items-center justify-center rounded-sm text-muted-foreground outline-none hover:bg-interactive-hover hover:text-foreground focus-visible:ring-2 focus-visible:ring-[var(--interactive-focus-ring)] disabled:pointer-events-none disabled:opacity-50"
+              >
+                {action.icon ? <Icon name={action.icon} className="size-3.5" /> : action.label}
+              </button>
+            ))}
             <FileTreeOverflowMenu
               node={node}
               actions={overflow}

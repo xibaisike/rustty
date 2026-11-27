@@ -18,7 +18,6 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "../../components/tooltip";
-import { Icon } from "../../icon/Icon";
 import { useUiKitStrings } from "../../i18n";
 
 // Same hover delay as the context rail's tooltips.

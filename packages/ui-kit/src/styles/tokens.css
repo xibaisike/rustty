@@ -488,14 +488,14 @@
       linear-gradient(var(--surface-elevated), var(--surface-elevated)),
       conic-gradient(
         from 0deg,
-        #f43f5e,
-        #f59e0b,
-        #84cc16,
-        #10b981,
-        #06b6d4,
-        #3b82f6,
-        #8b5cf6,
-        #f43f5e
+        oklch(0.65 0.23 15),
+        oklch(0.75 0.17 70),
+        oklch(0.78 0.21 130),
+        oklch(0.72 0.16 165),
+        oklch(0.75 0.14 205),
+        oklch(0.66 0.19 250),
+        oklch(0.62 0.23 290),
+        oklch(0.65 0.23 15)
       );
     background-clip: padding-box, border-box;
     background-origin: padding-box, border-box;

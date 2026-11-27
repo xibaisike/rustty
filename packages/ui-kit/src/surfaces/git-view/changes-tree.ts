@@ -109,16 +109,6 @@ export const flattenChangesTree = <F extends TreeFile>(
   const rows: FlattenedTreeRow<F>[] = [];
 
   const walk = (node: ChangesTreeDirectoryNode<F>, depth: number) => {
-        const directFiles = [...node.directFiles].sort((a, b) => a.path.localeCompare(b.path));
-
-    for (const file of directFiles) {
-      rows.push({
-        key: `file:${normalizePathForTree(file.path)}`,
-        kind: 'file',
-        depth,
-        file,
-      });
-    }
     const directories = Array.from(node.children.values()).sort((a, b) => a.path.localeCompare(b.path));
     for (const child of directories) {
       const { node: directory, label } = compactDirectory(child);
@@ -135,7 +125,15 @@ export const flattenChangesTree = <F extends TreeFile>(
       }
     }
 
-
+    const directFiles = [...node.directFiles].sort((a, b) => a.path.localeCompare(b.path));
+    for (const file of directFiles) {
+      rows.push({
+        key: `file:${normalizePathForTree(file.path)}`,
+        kind: 'file',
+        depth,
+        file,
+      });
+    }
   };
 
   walk(root, 0);

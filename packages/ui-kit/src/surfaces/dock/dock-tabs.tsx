@@ -230,7 +230,7 @@ function DockTabStrip({
         <Tabs
           value={activeKey ?? ""}
           onValueChange={onActivate}
-          variant="shadcn"
+          variant="chrome"
           overflow="hidden"
           aria-label="Center tabs"
           className="h-full min-w-0 shrink flex-1"
@@ -247,7 +247,7 @@ function DockTabStrip({
       <Tabs
         value={activeKey ?? ""}
         onValueChange={onActivate}
-        variant="shadcn"
+        variant="chrome"
         overflow="hidden"
         aria-label={`${host} zone tabs`}
         className="min-w-0"
