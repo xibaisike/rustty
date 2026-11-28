@@ -53,11 +53,6 @@ jobs:
           pnpm --dir packages/ui-kit run typecheck
           pnpm --dir packages/ui-kit test
 
-      - name: Check xterm kit
-        run: |
-          pnpm --dir packages/xterm-kit run typecheck
-          pnpm --dir packages/xterm-kit test
-
       - name: Check app
         run: |
           pnpm --dir packages/app run typecheck

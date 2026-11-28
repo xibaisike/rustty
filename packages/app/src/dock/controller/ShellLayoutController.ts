@@ -363,7 +363,7 @@ function useShellLayoutResult() {
   const clusterReserve = snapshot.sidebarOpen
     ? null
     : zones.leftOpen || railPeek.peek?.zone === "left"
-      ? null
+      ? "zone"
       : zones.rightExpanded || zones.bottomExpanded
         ? "overlay"
         : "strip";

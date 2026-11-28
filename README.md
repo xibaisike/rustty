@@ -1,4 +1,4 @@
-# ttyx
+# rustty
 
 Share a terminal over the web: a Rust server (`ttyd`) that hosts PTY sessions
 over WebSocket and HTTP, plus a React web UI (`packages/app`) and a bundled

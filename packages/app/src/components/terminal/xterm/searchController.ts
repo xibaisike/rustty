@@ -70,6 +70,9 @@ export class SearchController {
   private decorationsRefreshTimer?: ReturnType<typeof setTimeout>;
   /** Monotonic token that cancels in-flight async jumps on any state shift. */
   private jumpSerial = 0;
+  /** The sampled warning token, cached against the background it was read
+   * under; a theme switch changes that background and re-arms the sample. */
+  private warningColor?: { background: string; warning: string };
   private listener?: (state: FindBarState) => void;
 
   constructor(
@@ -468,10 +471,22 @@ export class SearchController {
    * muted for every match, emphasized for the active one. Decorations need
    * #RRGGBB, so the theme token is sampled through a probe element and
    * blended with the terminal's own background color.
+   *
+   * The sample is a DOM probe plus a computed-style read — far too costly
+   * to repeat for every decoration on every repaint, and navigation
+   * rebuilds the whole set on each step. It is cached against the
+   * terminal background, which a theme switch moves.
    */
   private matchColor(active: boolean): string {
-    const warning = sampleCssColor("--status-warning") ?? "#c67f13";
     const background = this.terminal?.options?.theme?.background ?? "#000000";
+    const cached = this.warningColor;
+    const warning =
+      cached !== undefined && cached.background === background
+        ? cached.warning
+        : (sampleCssColor("--status-warning") ?? "#c67f13");
+    if (cached === undefined || cached.background !== background) {
+      this.warningColor = { background, warning };
+    }
     return blendHex(background, warning, active ? 0.85 : 0.35);
   }
 }

@@ -83,7 +83,8 @@ pub struct Config {
     #[arg(short = 'D', long)]
     pub static_dir: Option<String>,
 
-    /// Custom index.html path
+    /// Custom index.html path (default: `index.html` or `index.htm` inside
+    /// `--static-dir`)
     #[arg(short = 'I', long)]
     pub index: Option<String>,
 
@@ -203,6 +204,23 @@ impl Config {
 
     pub fn token_path(&self) -> String {
         format!("{}/token", self.base_path.trim_end_matches('/'))
+    }
+
+    /// Index documents to serve at the app root, in lookup order: the explicit
+    /// `--index` file when given, otherwise `index.html` and then `index.htm`
+    /// under `--static-dir`. Empty when neither flag is set (the built-in
+    /// index applies).
+    pub fn index_candidates(&self) -> Vec<PathBuf> {
+        if let Some(index) = self.index.as_ref() {
+            return vec![PathBuf::from(index)];
+        }
+        match self.static_dir.as_ref() {
+            Some(dir) => vec![
+                Path::new(dir).join("index.html"),
+                Path::new(dir).join("index.htm"),
+            ],
+            None => Vec::new(),
+        }
     }
 
     /// Build the client preferences JSON blob from --client-option flags
@@ -952,6 +970,29 @@ mod tests {
     fn help_lists_the_snapshot_dir_flag() {
         let err = Config::try_parse_from(["ttyd", "--help"]).unwrap_err();
         assert!(err.to_string().contains("--snapshot-dir"));
+    }
+
+    /// The app shell index defaults to `index.html` / `index.htm` under
+    /// `--static-dir`; an explicit `--index` replaces that lookup.
+    #[test]
+    fn index_candidates_prefer_the_explicit_file_then_the_static_dir_default() {
+        let mut config = Config::try_parse_from(["ttyd"]).expect("parse");
+        assert!(config.index_candidates().is_empty());
+
+        config.static_dir = Some("/srv/web".to_string());
+        assert_eq!(
+            config.index_candidates(),
+            vec![
+                PathBuf::from("/srv/web/index.html"),
+                PathBuf::from("/srv/web/index.htm"),
+            ]
+        );
+
+        config.index = Some("/opt/shell/index.html".to_string());
+        assert_eq!(
+            config.index_candidates(),
+            vec![PathBuf::from("/opt/shell/index.html")]
+        );
     }
 
     #[test]

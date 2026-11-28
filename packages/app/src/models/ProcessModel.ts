@@ -75,8 +75,11 @@ export class ProcessModel {
       this.#emit({ snapshot, status: "ready", stale: false });
     } catch {
       if (gen !== this.#generation) return;
-      // Retain the last successful data; flag it (possibly) stale.
-      this.#emit({ stale: true });
+      // Retain the last successful data; flag it (possibly) stale. The
+      // status turns "error" so a first load that failed has no data to
+      // show and the view can offer the unavailable state instead of an
+      // endless loading skeleton.
+      this.#emit({ status: "error", stale: true });
     }
   }
 

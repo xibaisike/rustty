@@ -731,8 +731,8 @@ async fn token_handler(State(state): State<AppState>) -> impl IntoResponse {
 }
 
 async fn index_handler(State(state): State<AppState>) -> impl IntoResponse {
-    if let Some(ref path) = state.config.index {
-        if let Ok(content) = tokio::fs::read_to_string(path).await {
+    for path in state.config.index_candidates() {
+        if let Ok(content) = tokio::fs::read_to_string(&path).await {
             return Html(content).into_response();
         }
     }
@@ -956,6 +956,44 @@ mod tests {
         assert!(!response
             .headers()
             .contains_key(header::ACCESS_CONTROL_ALLOW_ORIGIN));
+    }
+
+    /// The app root falls back to `index.html` / `index.htm` under
+    /// `--static-dir` when no `--index` file is given, then to the built-in
+    /// page when neither exists.
+    #[tokio::test]
+    async fn app_root_falls_back_to_the_static_dir_index() {
+        let root = temp_root().await;
+        let mut config = config_for(None, "", None);
+        config.static_dir = Some(root.to_string_lossy().into_owned());
+        let app = build_app(config).await.unwrap();
+
+        let get_root = |app: Router| async move {
+            let response = app
+                .oneshot(Request::builder().uri("/").body(Body::empty()).unwrap())
+                .await
+                .unwrap();
+            assert_eq!(response.status(), StatusCode::OK);
+            axum::body::to_bytes(response.into_body(), usize::MAX)
+                .await
+                .unwrap()
+        };
+
+        // No index file at all: the built-in page.
+        assert!(get_root(app.clone()).await.starts_with(b"<!DOCTYPE html>"));
+
+        // index.htm is picked up, and index.html wins over it.
+        tokio::fs::write(root.join("index.htm"), "<h1>htm</h1>")
+            .await
+            .unwrap();
+        assert_eq!(&get_root(app.clone()).await[..], b"<h1>htm</h1>");
+
+        tokio::fs::write(root.join("index.html"), "<h1>html</h1>")
+            .await
+            .unwrap();
+        assert_eq!(&get_root(app).await[..], b"<h1>html</h1>");
+
+        let _ = tokio::fs::remove_dir_all(&root).await;
     }
 
     #[cfg(target_os = "linux")]

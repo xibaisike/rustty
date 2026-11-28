@@ -48,7 +48,8 @@ export type FileViewState =
 /** One row's hover and context-menu actions, built by the caller. */
 export interface FileTreeRowAction {
   id: string;
-  label: ReactNode;
+  /** Plain text: it names both the inline button and the menu entry. */
+  label: string;
   onSelect: (node: FileNode) => void;
   /** Icon glyph for the menu entry; the label alone is enough. */
   icon?: IconName;
