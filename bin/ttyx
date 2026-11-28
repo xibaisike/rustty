@@ -4,7 +4,7 @@ set -eu
 script_dir=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 repo_root=$(CDPATH= cd -- "$script_dir/.." && pwd)
 
-PATH="$TTYD:$repo_root/target/debug:$repo_root/target/release:$repo_root/src-tauri/target/debug:$repo_root/src-tauri/target/release:$PATH"
+PATH="${TTYD:-}:$repo_root/target/debug:$repo_root/target/release:$repo_root/src-tauri/target/debug:$repo_root/src-tauri/target/release:$PATH"
 export PATH
 
 run_command() {

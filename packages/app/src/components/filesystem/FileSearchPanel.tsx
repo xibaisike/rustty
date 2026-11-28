@@ -7,8 +7,6 @@ import {
   FormField,
   Icon,
   Input,
-  Tab,
-  Tabs,
 } from "@ttyx/ui-kit";
 import { useEffect, useRef, useState } from "react";
 import { VscEdit, VscFilter, VscReplace } from "react-icons/vsc";
@@ -521,10 +519,34 @@ export function FileSearchPanel() {
         aria-label="Search mode"
         className="flex items-center gap-0.5 border-none px-2"
       >
-        <Tabs defaultValue={mode} onValueChange={controller.setMode}>
-          <Tab value="content">Text</Tab>
-          <Tab value="filename">Files</Tab>
-        </Tabs>
+        {/* Two pressed chips, not a tablist: the mode chooses between two
+            searches over one query field, and the chips report their state
+            with aria-pressed — the same grammar the panel's own option
+            toggles use. The state comes from the controller, so a mode
+            change from outside the panel (the folder-scope intent, the
+            command palette) shows up here too. */}
+        <Button
+          type="button"
+          size="xs"
+          variant="chip"
+          aria-pressed={mode === "content"}
+          aria-label="Text"
+          title="Text"
+          onClick={() => controller.setMode("content")}
+        >
+          Text
+        </Button>
+        <Button
+          type="button"
+          size="xs"
+          variant="chip"
+          aria-pressed={mode === "filename"}
+          aria-label="Files"
+          title="Files"
+          onClick={() => controller.setMode("filename")}
+        >
+          Files
+        </Button>
       </fieldset>
       <div className="filesystem-search-fields flex flex-col gap-1.5 border-b p-2">
         <Input
@@ -624,7 +646,7 @@ export function FileSearchPanel() {
           </CollapsibleTrigger>
           <CollapsibleContent>
             <FormField
-              label="files to include"
+              label="Files to include"
               className="flex-col gap-2"
               labelClassName="shrink-0 text-muted-foreground"
             >
@@ -644,7 +666,7 @@ export function FileSearchPanel() {
               />
             </FormField>
             <FormField
-              label="files to exclude"
+              label="Files to exclude"
               className="flex-col gap-2"
               labelClassName="shrink-0 text-muted-foreground"
             >
@@ -666,7 +688,12 @@ export function FileSearchPanel() {
           </CollapsibleContent>
         </Collapsible>
         {mode === "content" && (
-          <Collapsible>
+          /* The review's open state lives in the model: a new search closes
+             it, and the per-group replace controls key off it. */
+          <Collapsible
+            open={controller.replaceExpanded}
+            onOpenChange={controller.setReplaceExpanded}
+          >
             <CollapsibleTrigger size="s">
             <div className="flex items-center gap-1.5">
               <VscEdit />
@@ -676,6 +703,7 @@ export function FileSearchPanel() {
             <CollapsibleContent>
               <Input
                 className="min-w-0 flex-1"
+                aria-label="With"
                 value={controller.replaceText}
                 placeholder={
                   controller.regex ? REGEX_REPLACE_PLACEHOLDER : "Replace text"
@@ -692,6 +720,8 @@ export function FileSearchPanel() {
                   size="xs"
                   variant="ghost"
                   className="ml-auto"
+                  aria-label="Replace all"
+                  title="Replace all"
                   disabled={controller.replaceRunning || selectedMatches === 0}
                   onClick={controller.replaceAll}
                 >

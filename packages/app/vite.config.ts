@@ -189,11 +189,13 @@ function safari14CompatCss(): Plugin {
 
 /**
  * Embedding in the ttyd binary (src/html.h) is not produced by this Vite pipeline.
- * To run against a local ttyd (default port 7681) with hashed assets:
+ * To run against a local ttyd (default port 7861) with hashed assets:
  *   ttyd -I /path/to/app/dist/index.html -D /path/to/app/dist …
  *
  * Relative asset URLs work with `base: './'` for subdirectory installs.
  */
+const isWatchMode = process.argv.includes("--watch");
+
 export default defineConfig({
   plugins: [
     react(),
@@ -249,15 +251,15 @@ export default defineConfig({
     hmr: false,
     proxy: {
       "/api": {
-        target: process.env.TTYD_PROXY_TARGET ?? "http://localhost:7681",
+        target: process.env.TTYD_PROXY_TARGET ?? "http://localhost:7861",
         changeOrigin: true,
       },
       "/token": {
-        target: process.env.TTYD_PROXY_TARGET ?? "http://localhost:7681",
+        target: process.env.TTYD_PROXY_TARGET ?? "http://localhost:7861",
         changeOrigin: true,
       },
       "/ws": {
-        target: process.env.TTYD_PROXY_TARGET_WS ?? "ws://localhost:7681",
+        target: process.env.TTYD_PROXY_TARGET_WS ?? "ws://localhost:7861",
         ws: true,
       },
     },
@@ -272,7 +274,7 @@ export default defineConfig({
     ],
   },
   build: {
-    sourcemap: true,
+    sourcemap: isWatchMode,
     target: "safari14.1",
   },
 });

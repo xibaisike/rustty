@@ -135,21 +135,30 @@ async function throwFileMutationError(
   });
 }
 
+/**
+ * Normalize a workspace-relative path for the file API.
+ *
+ * The client mirrors the server's `relative_path` contract: an absolute
+ * path, a home shorthand, a platform prefix or a parent traversal is
+ * rejected rather than rewritten. Stripping the leading slash instead would
+ * silently re-point "/etc/passwd" at the relative "etc/passwd" and change
+ * what the request means on its way to the server.
+ */
 export function normalizeFileApiPath(path: string): string {
   if (path === "") return "";
 
-  const trimmed = (() => {
-    return path.trim().replace(/\/?(.*?)\/?$/, "$1");
-  })();
-  // if (!trimmed || trimmed.startsWith("/") || trimmed.startsWith("~")) {
-  //   throw new Error(`Invalid workspace path: ${path}`);
-  // }
-
-  if (trimmed.includes("\\")) {
+  const trimmed = path.trim();
+  if (
+    trimmed.startsWith("/") ||
+    trimmed.startsWith("~") ||
+    trimmed.includes("\\") ||
+    trimmed.includes("\0")
+  ) {
     throw new Error(`Invalid workspace path: ${path}`);
   }
 
-  const segments = trimmed.split("/");
+  // A trailing slash is fine ("docs/"); the rest must be relative segments.
+  const segments = trimmed.replace(/\/+$/, "").split("/");
   if (
     segments.some(
       (segment) => segment === "" || segment === "." || segment === "..",
@@ -162,7 +171,7 @@ export function normalizeFileApiPath(path: string): string {
     throw new Error(`Invalid workspace path: ${path}`);
   }
 
-  return trimmed.replace(/^\/+/, "").replace(/\/+/g, "/");
+  return segments.join("/");
 }
 
 export function matchesFileNamePattern(name: string, pattern: string): boolean {

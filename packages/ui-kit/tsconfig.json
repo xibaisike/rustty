@@ -14,5 +14,6 @@
     "noEmit": true,
     "types": ["vite/client", "node", "@testing-library/jest-dom"]
   },
-  "include": ["src", "tests", "stories", ".storybook"]
+  "include": ["src", "tests", "stories", ".storybook"],
+  "exclude": ["tests/consumer-fixture"]
 }

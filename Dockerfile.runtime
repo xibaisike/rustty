@@ -1,0 +1,19 @@
+FROM ubuntu:24.04
+
+RUN apt-get update \
+    && apt-get install --yes --no-install-recommends bash ca-certificates \
+    && groupadd --system ttyx \
+    && useradd --system --gid ttyx --create-home --home-dir /workspace --shell /usr/sbin/nologin ttyx \
+    && mkdir -p /opt/ttyx/web \
+    && rm -rf /var/lib/apt/lists/*
+
+COPY backend/ttyd /usr/local/bin/ttyd
+COPY backend/catalog /usr/local/bin/catalog
+COPY frontend/dist /opt/ttyx/web
+RUN chown -R ttyx:ttyx /usr/local/bin/ttyd /usr/local/bin/catalog /opt/ttyx/web
+
+USER ttyx
+WORKDIR /workspace
+EXPOSE 7681
+ENTRYPOINT ["/usr/local/bin/ttyd"]
+CMD ["--port", "7681", "--static-dir", "/opt/ttyx/web", "--file-root", "/workspace", "--cwd", "/workspace", "--writable"]

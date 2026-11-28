@@ -1,8 +1,8 @@
 {
-  "name": "ttyx",
+  "name": "rustty",
   "private": true,
   "version": "1.0.0",
-  "description": "ttyx monorepo root: shared Biome toolchain for the web packages",
+  "description": "rustty monorepo root: shared Biome toolchain for the web packages",
   "scripts": {
     "catalog:generate": "node scripts/generate-theme-catalog.mjs",
     "catalog:check": "node scripts/generate-theme-catalog.mjs --check",

@@ -59,6 +59,7 @@ const queryInput = () =>
 const filesQueryInput = () =>
   screen.getByLabelText("Search workspace files") as HTMLInputElement;
 const folderInput = () => screen.getByLabelText(/Folder/) as HTMLInputElement;
+/** The mode chips and the option toggles are both pressed buttons. */
 const modeButton = (name: string) =>
   screen.getByRole("button", { name }) as HTMLButtonElement;
 const filtersDisclosure = () => screen.getByRole("button", { name: "Filters" });

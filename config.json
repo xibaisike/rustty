@@ -1,10 +1,10 @@
 {
   "env": [],
   "args": [
+    "--port",
+    "7861",
     "--themes-dir",
     "./build-in/catalog",
-    "-I",
-    "./packages/app/dist/index.html",
     "-D",
     "./packages/app/dist",
     "--writable"

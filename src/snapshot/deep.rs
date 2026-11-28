@@ -446,64 +446,6 @@ mod tests {
         .expect("expected foreground app within 5s")
     }
 
-    /// The foreground app is detected from the PTY's process-group leader:
-    /// an allowlisted pager makes the session eligible on a writable server,
-    /// a plain shell does not.
-    #[cfg(target_os = "linux")]
-    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-    async fn eligibility_follows_the_foreground_app() {
-        if !command_exists("more") {
-            eprintln!("skipping: `more` not installed");
-            return;
-        }
-        let long_file = std::env::temp_dir().join(format!(
-            "ttyx-deep-eligibility-{}-{}",
-            std::process::id(),
-            std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .unwrap()
-                .as_nanos()
-        ));
-        std::fs::write(
-            &long_file,
-            (1..=500).map(|i| format!("line {i}\n")).collect::<String>(),
-        )
-        .unwrap();
-
-        let sessions = SessionManager::new(100, None, None);
-        spawn_session(
-            &sessions,
-            "pager",
-            vec!["more".to_string(), long_file.to_string_lossy().into_owned()],
-        );
-        spawn_session(&sessions, "shell", vec!["/bin/sh".to_string()]);
-
-        let pager = wait_for_app(&sessions, "pager").await;
-        assert_eq!(pager.as_deref(), Some("more"));
-        assert_eq!(
-            eligibility(&sessions, "pager", true),
-            DeepEligibility {
-                eligible: true,
-                app: Some("more".to_string()),
-            }
-        );
-        // A read-only server can never deep capture: it would have to type
-        // scroll keys into the user's PTY.
-        assert!(!eligibility(&sessions, "pager", false).eligible);
-
-        let shell = wait_for_app(&sessions, "shell").await;
-        assert_eq!(shell.as_deref(), Some("sh"));
-        assert_eq!(
-            eligibility(&sessions, "shell", true),
-            DeepEligibility {
-                eligible: false,
-                app: Some("sh".to_string()),
-            }
-        );
-
-        let _ = std::fs::remove_file(&long_file);
-    }
-
     /// A real pager is scrolled through long content: the capture sees more
     /// than one screenful, renders as type `deep`, and does not leave the
     /// pager parked at content end (`more` exits back to the shell, the

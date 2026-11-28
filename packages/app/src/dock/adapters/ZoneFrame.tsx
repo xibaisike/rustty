@@ -340,6 +340,7 @@ export function ContextPanel({ zone }: { zone: SurfaceZone }) {
         variant={isFloating ? "floating" : "docked"}
         open={isOpen}
         expanded={zoneView.isExpanded}
+        minimized={minimized}
         manualSize={zoneView.manualSize}
         otherSideReserved={zoneView.otherSideReserved}
         floatingRect={isFloating ? floatingRect : undefined}
@@ -371,7 +372,7 @@ export function ContextPanel({ zone }: { zone: SurfaceZone }) {
         }
         onResizeCommit={handleResizeCommit}
         onResizeSettled={notifyZoneResizeSettled}
-        // onMinimize={() => setMinimized(true)}
+        onMinimize={() => setMinimized(true)}
         onRectCommit={isFloating ? setFloatingRect : undefined}
         onRenameCommit={isFloating ? setRenamed : undefined}
         onBodyMount={registerBody}

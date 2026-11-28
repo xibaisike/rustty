@@ -17,11 +17,16 @@ export function useSnapshotController(sessionId: string | null) {
     model.getSnapshot,
   );
 
-  // Drive the model's session; it starts/stops polling internally.
+  // Drive the model's session; it starts/stops polling internally. The
+  // session change must not dispose the model: the instance outlives it
+  // (it is per-mount), and disposing here would drop the store's
+  // listeners, so the panel would never hear the response.
   useEffect(() => {
     model.setSession(sessionId);
-    return () => model.dispose();
   }, [sessionId, model]);
+
+  // The model belongs to this mount: release it when the panel goes away.
+  useEffect(() => () => model.dispose(), [model]);
 
   const actions = useMemo(
     () => ({
