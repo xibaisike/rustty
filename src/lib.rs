@@ -463,15 +463,62 @@ impl Server {
     }
 }
 
-fn log_file_path(log_option: Option<&str>) -> Option<&str> {
-    let log = log_option?;
-    if let Some((_, file)) = log.split_once(':') {
-        Some(file)
-    } else if log.contains('/') || log.contains('\\') || log.ends_with(".log") {
-        Some(log)
-    } else {
-        None
+/// The parts of a `--log` value: the tracing filter and the log file.
+struct LogSpec<'a> {
+    /// The tracing filter directive — a level name or a full `EnvFilter`
+    /// directive.
+    filter: &'a str,
+    /// The log file, when the value names one.
+    file: Option<&'a str>,
+}
+
+/// Whether the value starts with a Windows drive letter (`C:\logs\ttyx.log`).
+/// A drive letter's colon is a path character, so such a value is a file
+/// path — never a `level:file` pair.
+fn has_drive_letter(value: &str) -> bool {
+    let mut chars = value.chars();
+    matches!(chars.next(), Some(letter) if letter.is_ascii_alphabetic())
+        && matches!(chars.next(), Some(':'))
+        && chars.next().is_some()
+}
+
+/// Split a `--log` value into its filter and its log file.
+///
+/// Accepted forms:
+/// - `level:file` — an explicit level and file, e.g. `info:/var/log/ttyx.log`
+/// - `file` — a path, implying the `info` level
+/// - `level` — a level with no file
+fn parse_log_option(log: &str) -> LogSpec<'_> {
+    // A Windows drive letter is a path character, not a separator:
+    // `C:\logs\ttyx.log` is the file, not the level `C` with the file
+    // `\logs\ttyx.log`.
+    if has_drive_letter(log) {
+        return LogSpec {
+            filter: "info",
+            file: Some(log),
+        };
     }
+    if let Some((filter, file)) = log.split_once(':') {
+        return LogSpec {
+            filter,
+            file: Some(file),
+        };
+    }
+    if log.contains('/') || log.contains('\\') || log.ends_with(".log") {
+        return LogSpec {
+            filter: "info",
+            file: Some(log),
+        };
+    }
+    LogSpec {
+        filter: log,
+        file: None,
+    }
+}
+
+/// The log file named by a `--log` value, when it names one.
+fn log_file_path(log_option: Option<&str>) -> Option<&str> {
+    parse_log_option(log_option?).file
 }
 
 fn init_tracing(debug: u8, log_option: Option<&str>) {
@@ -479,26 +526,21 @@ fn init_tracing(debug: u8, log_option: Option<&str>) {
     // - "level:file" (old format)
     // - "file" or "/path/to/file" (new format, implies info level)
     // - "level" (just a level, no file)
-    let (filter_str, log_file) = if let Some(log) = log_option {
-        if let Some((level, file)) = log.split_once(':') {
-            // Old format: level:file
-            (level, Some(file))
-        } else if log.contains('/') || log.contains('\\') || log.ends_with(".log") {
-            // Looks like a file path
-            ("info", Some(log))
-        } else {
-            // Just a level
-            (log, None)
+    let (filter_str, log_file) = match log_option {
+        Some(log) => {
+            let spec = parse_log_option(log);
+            (spec.filter, spec.file)
         }
-    } else {
-        // Fall back to --debug
-        let level = match debug {
-            0 => "error",
-            1 => "warn",
-            2 => "info",
-            _ => "debug",
-        };
-        (level, None)
+        None => {
+            // Fall back to --debug
+            let level = match debug {
+                0 => "error",
+                1 => "warn",
+                2 => "info",
+                _ => "debug",
+            };
+            (level, None)
+        }
     };
 
     let filter = EnvFilter::try_new(filter_str).unwrap_or_else(|_| EnvFilter::new("info"));
@@ -2438,5 +2480,67 @@ fn relative_watch_log_dir(file_root: Option<&std::path::Path>, file_path: &str) 
     let parent = relative.parent()?;
     let parent = parent.to_string_lossy().replace('\\', "/");
     (!parent.is_empty()).then_some(format!("{parent}/"))
+}
+
+#[cfg(test)]
+mod log_option_tests {
+    use super::{log_file_path, parse_log_option};
+
+    /// A Windows drive letter is part of the path: the colon must not split
+    /// the value into a level and a file.
+    #[test]
+    fn windows_drive_letter_path_is_a_file() {
+        let spec = parse_log_option(r"C:\logs\ttyx.log");
+        assert_eq!(spec.filter, "info");
+        assert_eq!(spec.file, Some(r"C:\logs\ttyx.log"));
+    }
+
+    #[test]
+    fn windows_drive_letter_path_with_forward_slashes_is_a_file() {
+        let spec = parse_log_option("D:/logs/ttyx.log");
+        assert_eq!(spec.filter, "info");
+        assert_eq!(spec.file, Some("D:/logs/ttyx.log"));
+    }
+
+    /// An explicit level still wins, and the drive letter stays in the file.
+    #[test]
+    fn level_prefixed_windows_path_keeps_the_drive_letter() {
+        let spec = parse_log_option(r"info:C:\logs\ttyx.log");
+        assert_eq!(spec.filter, "info");
+        assert_eq!(spec.file, Some(r"C:\logs\ttyx.log"));
+    }
+
+    #[test]
+    fn level_and_posix_file() {
+        let spec = parse_log_option("info:/var/log/ttyx.log");
+        assert_eq!(spec.filter, "info");
+        assert_eq!(spec.file, Some("/var/log/ttyx.log"));
+    }
+
+    #[test]
+    fn bare_path_implies_info() {
+        let spec = parse_log_option("/var/log/ttyx.log");
+        assert_eq!(spec.filter, "info");
+        assert_eq!(spec.file, Some("/var/log/ttyx.log"));
+    }
+
+    #[test]
+    fn level_only_has_no_file() {
+        let spec = parse_log_option("debug");
+        assert_eq!(spec.filter, "debug");
+        assert_eq!(spec.file, None);
+    }
+
+    /// The file helper the watcher pruning uses must report the whole path.
+    #[test]
+    fn log_file_path_keeps_the_drive_letter() {
+        assert_eq!(
+            log_file_path(Some(r"C:\logs\ttyx.log")),
+            Some(r"C:\logs\ttyx.log")
+        );
+        assert_eq!(log_file_path(Some("info:/var/log/ttyx.log")), Some("/var/log/ttyx.log"));
+        assert_eq!(log_file_path(Some("debug")), None);
+        assert_eq!(log_file_path(None), None);
+    }
 }
 
