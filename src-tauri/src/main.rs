@@ -15,6 +15,29 @@ fn repo_path(relative: &str) -> PathBuf {
         .join(relative)
 }
 
+/// The `--log` value the desktop server logs with: `info` level, written to a
+/// file under the system temp directory. A packaged app has no terminal to
+/// print to, so the file is the only durable trace of a server run.
+///
+/// The `level:file` form is used deliberately: the server splits the value at
+/// the first `:`, so a bare Windows path (`C:\...`) would be read as a level
+/// and the `level:` prefix keeps the drive letter inside the file part.
+///
+/// The log writer creates the file but not its parent directory, so the
+/// directory is created here; when that fails the file falls back to the temp
+/// directory itself, which always exists.
+fn desktop_log_option() -> String {
+    let dir = std::env::temp_dir().join("ttyx");
+    if std::fs::create_dir_all(&dir).is_ok() {
+        format!("info:{}", dir.join("desktop.log").display())
+    } else {
+        format!(
+            "info:{}",
+            std::env::temp_dir().join("ttyx-desktop.log").display()
+        )
+    }
+}
+
 /// The server the desktop shell starts. Paths are dev-time anchored at the
 /// repository root: the catalog is loaded from `build-in/catalog` and the
 /// static dir keeps the same server usable from a browser tab. A missing
@@ -62,6 +85,10 @@ fn desktop_config(app: &tauri::AppHandle, port: u16) -> tty_rust::Config {
         ssl_cert: None,
         ssl_key: None,
         debug: 3,
+        // The desktop shell logs at `info` into the system temp directory:
+        // a packaged app has no console, so the log file is the only trace
+        // of a server run.
+        log: Some(desktop_log_option()),
         // None = platform default ($XDG_DATA_HOME/ttyx/snapshots layout).
         snapshot_dir: None,
         // Desktop ships without an engines registry file for now:
@@ -164,4 +191,30 @@ fn main() {
         })
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The server splits `--log` at the first `:`, so the option must carry the
+    /// level as a prefix and the file path behind it — a bare path would be
+    /// read as a level on Windows (`C:\...`).
+    #[test]
+    fn log_option_is_info_level_with_a_file_inside_the_temp_dir() {
+        let option = desktop_log_option();
+        let (level, file) = option.split_once(':').expect("`level:file` form");
+        assert_eq!(level, "info");
+
+        let path = Path::new(file);
+        assert_eq!(path.file_name().unwrap(), "desktop.log");
+        assert!(
+            path.starts_with(std::env::temp_dir()),
+            "{path:?} must live under the system temp directory"
+        );
+        assert!(
+            path.parent().unwrap().is_dir(),
+            "the log directory must exist before the server opens the file"
+        );
+    }
 }

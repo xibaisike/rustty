@@ -81,9 +81,24 @@ jobs:
       - name: Build frontend and xterm
         run: pnpm --dir packages/app run build:fresh
 
+      - name: Resolve release tag
+        id: release-tag
+        shell: bash
+        run: |
+          tag="${GITHUB_REF_NAME#release/}"
+          if [[ "$tag" == "$GITHUB_REF_NAME" || -z "$tag" ]]; then
+            echo "Expected a release/<tag> ref, got: $GITHUB_REF_NAME" >&2
+            exit 1
+          fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+
       - name: Build Tauri bundles
         working-directory: src-tauri
-        run: cargo tauri build --target "${{ matrix.target }}" --bundles "${{ matrix.bundles }}"
+        env:
+          RELEASE_TAG: ${{ steps.release-tag.outputs.tag }}
+        run: |
+          config="$(node -e 'process.stdout.write(JSON.stringify({ productName: `ttyd Desktop ${process.env.RELEASE_TAG}` }))')"
+          cargo tauri build --target "${{ matrix.target }}" --bundles "${{ matrix.bundles }}" --config "$config"
 
       - uses: actions/upload-artifact@v4
         with:
