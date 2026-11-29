@@ -463,6 +463,17 @@ impl Server {
     }
 }
 
+fn log_file_path(log_option: Option<&str>) -> Option<&str> {
+    let log = log_option?;
+    if let Some((_, file)) = log.split_once(':') {
+        Some(file)
+    } else if log.contains('/') || log.contains('\\') || log.ends_with(".log") {
+        Some(log)
+    } else {
+        None
+    }
+}
+
 fn init_tracing(debug: u8, log_option: Option<&str>) {
     // Parse --log option which can be:
     // - "level:file" (old format)
@@ -539,18 +550,12 @@ fn init_tracing(debug: u8, log_option: Option<&str>) {
 pub async fn start_server(mut cfg: Config) -> anyhow::Result<Server> {
     cfg.apply_runtime_defaults();
     init_tracing(cfg.debug, cfg.log.as_deref());
+    let log_file = log_file_path(cfg.log.as_deref()).map(str::to_owned);
 
     // If --log specifies a file path, prune its parent directory from
     // file-watch events so that log writes do not flood the watcher.
     if let Some(ref log) = cfg.log {
-        let log_file = if let Some((_, file)) = log.split_once(':') {
-            Some(file)
-        } else if log.contains('/') || log.contains('\\') || log.ends_with(".log") {
-            Some(log.as_str())
-        } else {
-            None
-        };
-        if let Some(file_path) = log_file {
+        if let Some(file_path) = log_file_path(Some(log)) {
             if let Some(relative_dir) = relative_watch_log_dir(cfg.file_root.as_deref(), file_path) {
                 crate::file_service::add_pruned_dir_name(relative_dir);
             }
@@ -566,6 +571,9 @@ pub async fn start_server(mut cfg: Config) -> anyhow::Result<Server> {
     let listener = tokio::net::TcpListener::bind((interface.as_str(), port)).await?;
     let port = listener.local_addr()?.port();
     info!("Listening on {}", listener.local_addr()?);
+    if let Some(file_path) = log_file {
+        info!("Log path: {}", file_path);
+    }
 
     let task = tokio::spawn(async move {
         axum::serve(
