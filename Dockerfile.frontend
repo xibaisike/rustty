@@ -5,6 +5,7 @@ RUN corepack enable && corepack prepare pnpm@12.15.0 --activate
 COPY . .
 
 RUN npm ci --prefix deps/monaco-editor --foreground-scripts
+RUN pnpm --dir packages/ui-kit install --frozen-lockfile
 RUN pnpm --dir packages/ui-kit run build:monaco
 RUN pnpm --dir packages/xterm-kit install --prod --frozen-lockfile
 RUN pnpm --dir packages/app install --frozen-lockfile

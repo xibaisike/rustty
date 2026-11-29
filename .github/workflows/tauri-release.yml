@@ -42,6 +42,7 @@ jobs:
           cache: pnpm
           cache-dependency-path: |
             packages/app/pnpm-lock.yaml
+            packages/ui-kit/pnpm-lock.yaml
             packages/xterm-kit/pnpm-lock.yaml
 
       - name: Install Linux dependencies
@@ -68,6 +69,9 @@ jobs:
 
       - name: Install Monaco build dependencies
         run: npm ci --prefix deps/monaco-editor
+
+      - name: Install UI kit dependencies
+        run: pnpm --dir packages/ui-kit install --frozen-lockfile
 
       - name: Install xterm kit production dependencies
         run: pnpm --dir packages/xterm-kit install --prod --frozen-lockfile
