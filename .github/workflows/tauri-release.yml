@@ -89,9 +89,13 @@ jobs:
         id: release-tag
         shell: bash
         run: |
-          tag="${GITHUB_REF_NAME#release/}"
-          if [[ "$tag" == "$GITHUB_REF_NAME" || -z "$tag" ]]; then
-            echo "Expected a release/<tag> ref, got: $GITHUB_REF_NAME" >&2
+          if [[ "$GITHUB_REF_NAME" != v?* ]]; then
+            echo "Expected a v<tag> ref, got: $GITHUB_REF_NAME" >&2
+            exit 1
+          fi
+          tag="${GITHUB_REF_NAME#v}"
+          if [[ -z "$tag" ]]; then
+            echo "Expected a v<tag> ref, got: $GITHUB_REF_NAME" >&2
             exit 1
           fi
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
