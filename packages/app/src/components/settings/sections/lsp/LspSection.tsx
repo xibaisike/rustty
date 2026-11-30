@@ -23,6 +23,10 @@ function coveredExtensions(server: LspServer): string {
  * detection status (and, while missing, how to install it), plus the
  * per-device enable switch. Nothing here creates or edits a preset — the
  * registry is server configuration (design D2/D7).
+ *
+ * A preset whose CLI was not detected cannot run, so its switch reads off and
+ * is disabled until a fresh detection finds it; the stored device preference
+ * is kept untouched and applies again once the server is detected.
  */
 function LspRow({
   server,
@@ -35,6 +39,8 @@ function LspRow({
   enabled: boolean;
   onEnabledChange: (enabled: boolean) => void;
 }) {
+  const missing = server.detected === null;
+  const statusId = `lsp-status-${server.id}`;
   return (
     <li className="ttyd-settings__item" data-testid={`lsp-row-${server.id}`}>
       <div className="ttyd-settings__item-main">
@@ -44,11 +50,17 @@ function LspRow({
         </span>
         <span
           className="ttyd-settings__item-meta"
-          data-testid={`lsp-status-${server.id}`}
+          id={statusId}
+          data-testid={statusId}
         >
           {checking ? "checking…" : (server.detected ?? "not found on PATH")}
         </span>
-        {!checking && server.detected === null && server.install ? (
+        {missing ? (
+          <span className="ttyd-settings__item-meta">
+            Stays off until the server is detected.
+          </span>
+        ) : null}
+        {!checking && missing && server.install ? (
           <span className="ttyd-settings__item-meta">
             Install with <code>{server.install.command}</code> ·{" "}
             <a
@@ -62,9 +74,11 @@ function LspRow({
         ) : null}
       </div>
       <Switch
-        checked={enabled}
+        checked={missing ? false : enabled}
+        disabled={missing}
         onCheckedChange={onEnabledChange}
         aria-label={`Enable ${server.name}`}
+        aria-describedby={missing ? statusId : undefined}
       />
     </li>
   );
@@ -104,7 +118,8 @@ export function LspSection() {
           <h3 className="ttyd-settings__section-label">Language servers</h3>
           <p className="ttyd-settings__hint">
             Served by this ttyx server's registry. Files attach to a server only
-            when its preset is both detected on the server and enabled here.
+            when its preset is both detected on the server and enabled here; a
+            server that is not detected stays off until it is installed.
           </p>
         </div>
         <div className="ttyd-settings__actions">

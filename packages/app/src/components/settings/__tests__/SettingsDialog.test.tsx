@@ -95,7 +95,7 @@ async function openDialog() {
 }
 
 describe("SettingsDialog sections", () => {
-  it("registers all eight sections with the first active", async () => {
+  it("registers all sections with the first active", async () => {
     await openDialog();
     const tabs = screen.getAllByRole("tab");
     expect(tabs.map((tab) => tab.textContent)).toEqual([
@@ -105,8 +105,6 @@ describe("SettingsDialog sections", () => {
       "Hotkeys",
       "Files",
       "LSP",
-      "Agents",
-      "Skills",
     ]);
     expect(
       screen
@@ -146,10 +144,10 @@ describe("SettingsDialog sections", () => {
     expect(document.activeElement).toBe(appearance);
 
     fireEvent.keyDown(appearance, { key: "End" });
-    const skills = screen.getByRole("tab", { name: "Skills" });
-    expect(skills.getAttribute("aria-selected")).toBe("true");
+    const last = screen.getByRole("tab", { name: "LSP" });
+    expect(last.getAttribute("aria-selected")).toBe("true");
 
-    fireEvent.keyDown(skills, { key: "Home" });
+    fireEvent.keyDown(last, { key: "Home" });
     expect(appearance.getAttribute("aria-selected")).toBe("true");
   });
 

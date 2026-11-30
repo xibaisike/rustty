@@ -37,8 +37,8 @@
       "icons/icon.ico"
     ],
     "resources": {
-      "build-in/catalog": "catalog",
-      "config.json": "config.json"
+      "../build-in/catalog": "catalog",
+      "../config.json": "config.json"
     }
   }
 }
