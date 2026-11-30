@@ -2,5 +2,5 @@ packages:
   - packages/*
 allowBuilds:
   "@parcel/watcher": true
-  core-js: set this to true or false
+  core-js: false 
   esbuild: true
