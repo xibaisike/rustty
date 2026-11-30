@@ -1,6 +1,7 @@
 import {
   Dialog,
   DialogContent,
+  DialogDescription,
   DialogHeader,
   DialogTitle,
   Switch,
@@ -98,19 +99,132 @@ export type SettingsSectionId =
   | "agents"
   | "skills";
 
+/**
+ * The nav icons are drawn here (not the kit sprite) so every section carries
+ * one consistent 24-grid stroke glyph that inherits the tab's text color.
+ */
+const SECTION_ICON_PATHS: Record<SettingsSectionId, React.ReactNode> = {
+  appearance: (
+    <>
+      <circle cx="12" cy="12" r="4.2" />
+      <path d="M12 2.5v2.4M12 19.1v2.4M2.5 12h2.4M19.1 12h2.4M5.3 5.3l1.7 1.7M17 17l1.7 1.7M18.7 5.3L17 7M7 17l-1.7 1.7" />
+    </>
+  ),
+  features: (
+    <>
+      <path d="M4 7h9M17 7h3M4 12h3M11 12h9M4 17h9M17 17h3" />
+      <circle cx="15" cy="7" r="2" />
+      <circle cx="9" cy="12" r="2" />
+      <circle cx="15" cy="17" r="2" />
+    </>
+  ),
+  server: (
+    <>
+      <rect x="3.5" y="4" width="17" height="7" rx="2" />
+      <rect x="3.5" y="13" width="17" height="7" rx="2" />
+      <path d="M7 7.5h.01M7 16.5h.01M11 7.5h2M11 16.5h2" />
+    </>
+  ),
+  hotkeys: (
+    <>
+      <rect x="2.5" y="6" width="19" height="12" rx="2.5" />
+      <path d="M6.5 10h.01M10.25 10h.01M14 10h.01M17.5 10h.01M6.5 14h.01M17.5 14h.01M9.5 14h5" />
+    </>
+  ),
+  files: (
+    <path d="M3.5 6.5A2.5 2.5 0 0 1 6 4h3.2c.7 0 1.3.3 1.8.8l1.2 1.4c.2.2.5.3.8.3H18a2.5 2.5 0 0 1 2.5 2.5v8A2.5 2.5 0 0 1 18 19.5H6A2.5 2.5 0 0 1 3.5 17v-10.5Z" />
+  ),
+  lsp: <path d="M8.5 7 4 12l4.5 5M15.5 7 20 12l-4.5 5M13.2 4.5l-2.4 15" />,
+  agents: (
+    <>
+      <path d="M12 3.5c.6 3.9 2.6 5.9 6.5 6.5-3.9.6-5.9 2.6-6.5 6.5-.6-3.9-2.6-5.9-6.5-6.5 3.9-.6 5.9-2.6 6.5-6.5Z" />
+      <path d="M18.5 15.5c.3 1.7 1.1 2.5 2.8 2.8-1.7.3-2.5 1.1-2.8 2.8-.3-1.7-1.1-2.5-2.8-2.8 1.7-.3 2.5-1.1 2.8-2.8Z" />
+    </>
+  ),
+  skills: <path d="M13.5 2.5 4.5 13.5h6l-1 8 9-11h-6l1-8Z" />,
+};
+
+function SectionIcon({
+  id,
+  className,
+}: {
+  id: SettingsSectionId;
+  className?: string;
+}) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      width="16"
+      height="16"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.7"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className={className}
+      aria-hidden="true"
+      focusable="false"
+    >
+      {SECTION_ICON_PATHS[id]}
+    </svg>
+  );
+}
+
 /** The dialog's section registry, in presentation order. */
 export const SETTINGS_SECTIONS: ReadonlyArray<{
   id: SettingsSectionId;
   label: string;
+  group: string;
+  description: string;
 }> = [
-  { id: "appearance", label: "Appearance" },
-  { id: "features", label: "Features" },
-  { id: "server", label: "Server" },
-  { id: "hotkeys", label: "Hotkeys" },
-  { id: "files", label: "Files" },
-  { id: "lsp", label: "LSP" },
-  { id: "agents", label: "Agents" },
-  { id: "skills", label: "Skills" },
+  {
+    id: "appearance",
+    label: "Appearance",
+    group: "Personalize",
+    description: "Mode, color theme, and file icon theme.",
+  },
+  {
+    id: "features",
+    label: "Features",
+    group: "Personalize",
+    description: "Context rail hover preview and panel visibility.",
+  },
+  {
+    id: "server",
+    label: "Server",
+    group: "Workspace",
+    description: "The local ttyd server lifecycle and listening port.",
+  },
+  {
+    id: "hotkeys",
+    label: "Hotkeys",
+    group: "Workspace",
+    description: "Review and rebind this device's keyboard shortcuts.",
+  },
+  {
+    id: "files",
+    label: "Files",
+    group: "Workspace",
+    description: "Where new surfaces open and which editor takes each suffix.",
+  },
+  {
+    id: "lsp",
+    label: "LSP",
+    group: "Workspace",
+    description: "Detected language servers and per-language enablement.",
+  },
+  // {
+  //   id: "agents",
+  //   label: "Agents",
+  //   group: "Intelligence",
+  //   description: "Agent engines, their commands, and environment.",
+  // },
+  // {
+  //   id: "skills",
+  //   label: "Skills",
+  //   group: "Intelligence",
+  //   description: "Skill packs discovered from the project and your account.",
+  // },
 ];
 
 const MODES: Array<{ value: AppearanceMode; label: string }> = [
@@ -196,7 +310,7 @@ function ChromeSwatchRow({
   const keys = CHROME_SWATCH_KEYS.filter((key) => tokens[key] !== undefined);
   return (
     <span className="ttyd-settings__chrome-swatches" data-variant={mode}>
-      <span className="ttyd-settings__chrome-swatches-cap">{mode} chrome</span>
+      <span className="ttyd-settings__chrome-swatches-cap">{mode}</span>
       {keys.length > 0 ? (
         keys.map((key) => (
           <i
@@ -270,11 +384,11 @@ function ThemeCard({ theme }: { theme: ThemeRecord }) {
       {theme.variants.dark && (
         <ChromeSwatchRow variant={theme.variants.dark} mode="dark" />
       )}
-      {terminalPreview("dark")}
+      {/* {terminalPreview("dark")} */}
       {theme.variants.light && (
         <ChromeSwatchRow variant={theme.variants.light} mode="light" />
       )}
-      {terminalPreview("light")}
+      {/* {terminalPreview("light")} */}
     </button>
   );
 }
@@ -550,9 +664,11 @@ export function SettingsDialog({
     );
     let next: number | null = null;
     switch (event.key) {
+      case "ArrowDown":
       case "ArrowRight":
         next = (index + 1) % SETTINGS_SECTIONS.length;
         break;
+      case "ArrowUp":
       case "ArrowLeft":
         next =
           (index - 1 + SETTINGS_SECTIONS.length) % SETTINGS_SECTIONS.length;
@@ -572,6 +688,9 @@ export function SettingsDialog({
 
   const panelId = `settings-panel-${activeSection}`;
   const tabId = `settings-tab-${activeSection}`;
+  const activeMeta = SETTINGS_SECTIONS.find(
+    (section) => section.id === activeSection,
+  );
 
   return (
     <>
@@ -581,64 +700,135 @@ export function SettingsDialog({
           className="ttyd-settings__content"
           finalFocus={finalFocus}
         >
-          <DialogHeader>
-            <DialogTitle>Settings</DialogTitle>
+          <DialogHeader className="ttyd-settings__header">
+            <span className="ttyd-settings__header-glyph">
+              <svg
+                viewBox="0 0 24 24"
+                width="18"
+                height="18"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.8"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden="true"
+                focusable="false"
+              >
+                <path d="M4 8h7M15 8h5M4 16h5M13 16h7" />
+                <circle cx="13" cy="8" r="2.2" />
+                <circle cx="11" cy="16" r="2.2" />
+              </svg>
+            </span>
+            <span className="ttyd-settings__header-text">
+              <DialogTitle className="ttyd-settings__title">
+                Settings
+              </DialogTitle>
+              <DialogDescription className="ttyd-settings__subtitle">
+                Tune ttyx to your taste — drafts ask before they're discarded.
+              </DialogDescription>
+            </span>
           </DialogHeader>
           <div className="ttyd-settings__body">
-            <div
-              className="ttyd-settings__tabs"
-              aria-label="Settings sections"
-              role="tablist"
-              aria-orientation="vertical"
-            >
-              {SETTINGS_SECTIONS.map((section) => {
-                const selected = activeSection === section.id;
-                return (
-                  <button
-                    key={section.id}
-                    ref={(element) => {
-                      tabRefs.current[section.id] = element;
-                    }}
-                    type="button"
-                    role="tab"
-                    aria-selected={selected}
-                    aria-controls={`settings-panel-${section.id}`}
-                    id={`settings-tab-${section.id}`}
-                    tabIndex={selected ? 0 : -1}
-                    className={
-                      selected
-                        ? "ttyd-settings__tab ttyd-settings__tab--active"
-                        : "ttyd-settings__tab"
-                    }
-                    onClick={() => {
-                      void activate(section.id);
-                    }}
-                    onKeyDown={onTabKeyDown}
+            <nav className="ttyd-settings__nav" aria-label="Settings">
+              <div
+                className="ttyd-settings__tabs"
+                aria-label="Settings sections"
+                role="tablist"
+                aria-orientation="vertical"
+              >
+                {SETTINGS_SECTIONS.map((section, index) => {
+                  const selected = activeSection === section.id;
+                  const startsGroup =
+                    index === 0 ||
+                    SETTINGS_SECTIONS[index - 1].group !== section.group;
+                  return (
+                    <div
+                      key={section.id}
+                      role="presentation"
+                      className="ttyd-settings__tab-slot"
+                    >
+                      {startsGroup && (
+                        <span
+                          className="ttyd-settings__nav-group"
+                          role="presentation"
+                        >
+                          {section.group}
+                        </span>
+                      )}
+                      <button
+                        ref={(element) => {
+                          tabRefs.current[section.id] = element;
+                        }}
+                        type="button"
+                        role="tab"
+                        aria-selected={selected}
+                        aria-controls={`settings-panel-${section.id}`}
+                        id={`settings-tab-${section.id}`}
+                        tabIndex={selected ? 0 : -1}
+                        className={
+                          selected
+                            ? "ttyd-settings__tab ttyd-settings__tab--active"
+                            : "ttyd-settings__tab"
+                        }
+                        onClick={() => {
+                          void activate(section.id);
+                        }}
+                        onKeyDown={onTabKeyDown}
+                      >
+                        <SectionIcon
+                          id={section.id}
+                          className="ttyd-settings__tab-icon"
+                        />
+                        {section.label}
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+              <p className="ttyd-settings__nav-foot">
+                <kbd>↑</kbd>
+                <kbd>↓</kbd> navigate sections
+              </p>
+            </nav>
+            <div className="ttyd-settings__main">
+              {activeMeta && (
+                <div className="ttyd-settings__panel-head" key={activeSection}>
+                  <span
+                    className="ttyd-settings__panel-glyph"
+                    aria-hidden="true"
                   >
-                    {section.label}
-                  </button>
-                );
-              })}
-            </div>
-            <div
-              className="ttyd-settings__panel"
-              id={panelId}
-              role="tabpanel"
-              aria-labelledby={tabId}
-            >
-              {activeSection === "appearance" ? <AppearanceSection /> : null}
-              {activeSection === "features" ? (
-                <FeaturesSection
-                  railSurfaces={railSurfaces}
-                  railHoverPreview={railHoverPreview}
-                />
-              ) : null}
-              {activeSection === "server" ? <ServerSection /> : null}
-              {activeSection === "hotkeys" ? <HotkeysSection /> : null}
-              {activeSection === "files" ? <FilesSection /> : null}
-              {activeSection === "lsp" ? <LspSection /> : null}
-              {activeSection === "agents" ? <AgentsSection /> : null}
-              {activeSection === "skills" ? <SkillsSection /> : null}
+                    <SectionIcon id={activeMeta.id} />
+                  </span>
+                  <span className="ttyd-settings__panel-head-text">
+                    <span className="ttyd-settings__panel-title">
+                      {activeMeta.label}
+                    </span>
+                    <span className="ttyd-settings__panel-description">
+                      {activeMeta.description}
+                    </span>
+                  </span>
+                </div>
+              )}
+              <div
+                className="ttyd-settings__panel"
+                id={panelId}
+                role="tabpanel"
+                aria-labelledby={tabId}
+              >
+                {activeSection === "appearance" ? <AppearanceSection /> : null}
+                {activeSection === "features" ? (
+                  <FeaturesSection
+                    railSurfaces={railSurfaces}
+                    railHoverPreview={railHoverPreview}
+                  />
+                ) : null}
+                {activeSection === "server" ? <ServerSection /> : null}
+                {activeSection === "hotkeys" ? <HotkeysSection /> : null}
+                {activeSection === "files" ? <FilesSection /> : null}
+                {activeSection === "lsp" ? <LspSection /> : null}
+                {activeSection === "agents" ? <AgentsSection /> : null}
+                {activeSection === "skills" ? <SkillsSection /> : null}
+              </div>
             </div>
           </div>
         </DialogContent>

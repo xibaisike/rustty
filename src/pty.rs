@@ -37,6 +37,46 @@ impl PtyHandle {
     }
 }
 
+/// The shell spawned when a session carries no explicit command: zsh when
+/// installed, then `$SHELL`, then the platform's last-resort shell. A
+/// GUI-launched desktop app often has no `$SHELL` in its environment, so
+/// relying on it alone drops sessions into `/bin/sh`.
+fn default_shell() -> String {
+    #[cfg(windows)]
+    {
+        std::env::var("SHELL").unwrap_or_else(|_| "cmd".to_string())
+    }
+    #[cfg(not(windows))]
+    {
+        if let Some(zsh) = find_zsh() {
+            return zsh;
+        }
+        std::env::var("SHELL").unwrap_or_else(|_| "/bin/sh".to_string())
+    }
+}
+
+/// First installed zsh among the standard locations and `$PATH` entries.
+/// The fixed candidates cover Homebrew and system installs even when a
+/// GUI-launched process inherits a minimal `$PATH`.
+#[cfg(not(windows))]
+fn find_zsh() -> Option<String> {
+    const STANDARD: [&str; 4] = [
+        "/bin/zsh",
+        "/usr/bin/zsh",
+        "/usr/local/bin/zsh",
+        "/opt/homebrew/bin/zsh",
+    ];
+    let from_path = std::env::var_os("PATH")
+        .map(|path| std::env::split_paths(&path).collect::<Vec<_>>())
+        .unwrap_or_default();
+    STANDARD
+        .iter()
+        .map(std::path::PathBuf::from)
+        .chain(from_path.into_iter().map(|dir| dir.join("zsh")))
+        .find(|candidate| candidate.is_file())
+        .map(|candidate| candidate.to_string_lossy().into_owned())
+}
+
 /// Spawn a PTY for `session_name`, feed its output into the session manager,
 /// and notify connections when the process exits.
 #[allow(clippy::too_many_arguments)]
@@ -51,17 +91,7 @@ pub fn spawn(
     _exit_signal: i32,
 ) -> anyhow::Result<PtyHandle> {
     let (program, args) = if argv.is_empty() {
-        let shell = std::env::var("SHELL").unwrap_or_else(|_| {
-            #[cfg(windows)]
-            {
-                "cmd".to_string()
-            }
-            #[cfg(not(windows))]
-            {
-                "/bin/sh".to_string()
-            }
-        });
-        (shell, Vec::new())
+        (default_shell(), Vec::new())
     } else {
         (argv[0].clone(), argv.iter().skip(1).cloned().collect())
     };
@@ -144,6 +174,25 @@ pub fn spawn(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// With no explicit command, an installed zsh wins over `$SHELL`; without
+    /// zsh the `$SHELL`/platform fallback holds.
+    #[cfg(unix)]
+    #[test]
+    fn default_shell_prefers_installed_zsh() {
+        let shell = default_shell();
+        match find_zsh() {
+            Some(zsh) => {
+                assert_eq!(shell, zsh);
+                assert!(shell.ends_with("zsh"));
+            }
+            None => {
+                let expected =
+                    std::env::var("SHELL").unwrap_or_else(|_| "/bin/sh".to_string());
+                assert_eq!(shell, expected);
+            }
+        }
+    }
 
     /// Spawning seeds the session metadata with the resolved program, which
     /// is the value the attach-time `;` metadata frame carries to clients.

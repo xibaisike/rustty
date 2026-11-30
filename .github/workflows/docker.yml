@@ -71,6 +71,6 @@ jobs:
           context: .
           file: Dockerfile.runtime
           push: ${{ github.event_name == 'push' }}
-          tags: docker.io/${{ steps.runtime-tag.outputs.namespace }}/ttyx:${{ steps.runtime-tag.outputs.tag }}
+          tags: docker.io/${{ steps.runtime-tag.outputs.namespace }}/rustty:${{ steps.runtime-tag.outputs.tag }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
