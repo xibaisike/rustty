@@ -15,6 +15,26 @@ fn repo_path(relative: &str) -> PathBuf {
         .join(relative)
 }
 
+/// Resolve a bundled resource, preferring the Tauri resource dir populated by
+/// `tauri dev`/`tauri build`. Plain `cargo run` leaves that dir empty, so dev
+/// builds fall back to the repo checkout; release builds never do, because the
+/// fallback is anchored at the compile-time `CARGO_MANIFEST_DIR`, which is
+/// meaningless on any other machine. `None` when neither location exists, so
+/// the server keeps its defaults instead of a dangling path.
+fn bundled_path(app: &tauri::AppHandle, name: &str, repo_relative: &str) -> Option<PathBuf> {
+    if let Ok(dir) = app.path().resource_dir() {
+        let candidate = dir.join(name);
+        if candidate.exists() {
+            return Some(candidate);
+        }
+    }
+    if !cfg!(dev) {
+        return None;
+    }
+    let repo = repo_path(repo_relative);
+    repo.exists().then_some(repo)
+}
+
 /// The `--log` value the desktop server logs with: `info` level, written to a
 /// file under the system temp directory. A packaged app has no terminal to
 /// print to, so the file is the only durable trace of a server run.
@@ -38,11 +58,13 @@ fn desktop_log_option() -> String {
     }
 }
 
-/// The server the desktop shell starts. Paths are dev-time anchored at the
-/// repository root: the catalog is loaded from `build-in/catalog` and the
-/// static dir keeps the same server usable from a browser tab. A missing
-/// catalog or build never blocks startup — the appearance routes answer 503
-/// `theme_catalog_unavailable` and the index falls back to the built-in shell.
+/// The server the desktop shell starts. The appearance catalog and the LSP
+/// preset registry come from bundled resources (`catalog/` and
+/// `config.json`), falling back to the repository copies when running
+/// unpackaged; the static dir keeps the same server usable from a browser
+/// tab. A missing catalog or build never blocks startup — the appearance
+/// routes answer 503 `theme_catalog_unavailable` and the index falls back to
+/// the built-in shell.
 fn desktop_config(app: &tauri::AppHandle, port: u16) -> tty_rust::Config {
     tty_rust::Config {
         port,
@@ -91,19 +113,20 @@ fn desktop_config(app: &tauri::AppHandle, port: u16) -> tty_rust::Config {
         log: Some(desktop_log_option()),
         // None = platform default ($XDG_DATA_HOME/ttyx/snapshots layout).
         snapshot_dir: None,
-        // Desktop ships without an engines registry file for now:
-        // None = empty registry (agent-run endpoints stay mounted and reject
-        // every engine name).
+        // Desktop ships without an engines registry file: None = empty
+        // registry (agent-run endpoints stay mounted and reject every engine
+        // name).
         engines_config: None,
-        // Desktop ships without an LSP preset registry for now: None = empty
-        // registry (LSP routes stay mounted, catalog empty, spawns rejected).
-        lsp_config: None,
+        // The bundled `config.json` supplies the LSP preset registry (its `lsp`
+        // key); the loader ignores the document's other keys.
+        lsp_config: bundled_path(app, "config.json", "config.json"),
         // Test-only seam (`--arg(skip)` in the server crate); the desktop shell
         // always uses the real PATH.
         lsp_detect_path: None,
         // None = platform default ($XDG_DATA_HOME/ttyx/agent-runs).
         agent_log_dir: None,
-        themes_dir: Some(repo_path("build-in/catalog")),
+        // Bundled appearance catalog; the repo copy keeps `cargo run` working.
+        themes_dir: bundled_path(app, "catalog", "build-in/catalog"),
         command: vec![],
     }
 }

@@ -323,10 +323,8 @@ impl GitService {
             commits.push(CommitEntry {
                 id: info.id.to_string(),
                 summary: message.summary().to_string(),
-                author: String::from_utf8_lossy(
-                    commit.author().map_err(|_| commits_error())?.name,
-                )
-                .into_owned(),
+                author: String::from_utf8_lossy(commit.author().map_err(|_| commits_error())?.name)
+                    .into_owned(),
                 committed_at: commit.time().ok().map(|time| time.seconds.to_string()),
             });
         }
@@ -386,10 +384,9 @@ impl GitService {
         let mut index = 0;
         while index < files.len() {
             if files[index].status == "A" {
-                if let Some(deleted) = files
-                    .iter()
-                    .position(|entry| entry.status == "D" && entry.old_blob == files[index].new_blob)
-                {
+                if let Some(deleted) = files.iter().position(|entry| {
+                    entry.status == "D" && entry.old_blob == files[index].new_blob
+                }) {
                     let was_before = deleted < index;
                     let deleted = files.remove(deleted);
                     if was_before {
@@ -645,9 +642,7 @@ impl GitService {
         let id = stash_id.ok_or_else(invalid_stash_id)?;
         let new_message = match message {
             Some(message)
-                if !message.is_empty()
-                    && message.len() <= 1024
-                    && !message.contains('\0') =>
+                if !message.is_empty() && message.len() <= 1024 && !message.contains('\0') =>
             {
                 message
             }
@@ -870,15 +865,7 @@ impl GitService {
         if !matches!(
             arguments.first().and_then(|value| value.to_str()),
             Some(
-                "stash"
-                    | "switch"
-                    | "branch"
-                    | "tag"
-                    | "pull"
-                    | "push"
-                    | "add"
-                    | "reset"
-                    | "clean",
+                "stash" | "switch" | "branch" | "tag" | "pull" | "push" | "add" | "reset" | "clean",
             )
         ) {
             return Err(GitError::new(
@@ -1408,9 +1395,9 @@ fn invalid_ref_component(name: &str) -> bool {
         || name.ends_with(".lock")
         || name.contains("..")
         || name.contains("@{")
-        || name.bytes().any(|byte| {
-            byte < 0x20 || byte == 0x7f || b" ~^:?*[\\".contains(&byte)
-        })
+        || name
+            .bytes()
+            .any(|byte| byte < 0x20 || byte == 0x7f || b" ~^:?*[\\".contains(&byte))
 }
 
 /// The operation's branch, present and ref-shaped; anything else fails the
@@ -2343,7 +2330,14 @@ mod tests {
             .unwrap();
         git(&repository, &["add", "tracked.txt"]);
         let staged = service
-            .file_diff(&repository, "tracked.txt", None, DiffSource::Staged, None, None)
+            .file_diff(
+                &repository,
+                "tracked.txt",
+                None,
+                DiffSource::Staged,
+                None,
+                None,
+            )
             .await
             .unwrap();
         assert_eq!(staged.availability, DiffAvailability::Text);
@@ -2357,7 +2351,14 @@ mod tests {
             .await
             .unwrap();
         let unstaged = service
-            .file_diff(&repository, "tracked.txt", None, DiffSource::Unstaged, None, None)
+            .file_diff(
+                &repository,
+                "tracked.txt",
+                None,
+                DiffSource::Unstaged,
+                None,
+                None,
+            )
             .await
             .unwrap();
         let addition = unstaged
@@ -2436,10 +2437,12 @@ mod tests {
         assert_eq!(unstaged.availability, DiffAvailability::Text);
         let lines: Vec<_> = unstaged.hunks.iter().flat_map(|hunk| &hunk.lines).collect();
         assert!(lines.iter().any(|line| {
-            line.kind == DiffLineKind::Deletion && line.content == format!("Subproject commit {first}")
+            line.kind == DiffLineKind::Deletion
+                && line.content == format!("Subproject commit {first}")
         }));
         assert!(lines.iter().any(|line| {
-            line.kind == DiffLineKind::Addition && line.content == format!("Subproject commit {second}")
+            line.kind == DiffLineKind::Addition
+                && line.content == format!("Subproject commit {second}")
         }));
 
         // Staged: the superproject records the new commit.
@@ -2451,10 +2454,12 @@ mod tests {
         assert_eq!(staged.availability, DiffAvailability::Text);
         let lines: Vec<_> = staged.hunks.iter().flat_map(|hunk| &hunk.lines).collect();
         assert!(lines.iter().any(|line| {
-            line.kind == DiffLineKind::Deletion && line.content == format!("Subproject commit {first}")
+            line.kind == DiffLineKind::Deletion
+                && line.content == format!("Subproject commit {first}")
         }));
         assert!(lines.iter().any(|line| {
-            line.kind == DiffLineKind::Addition && line.content == format!("Subproject commit {second}")
+            line.kind == DiffLineKind::Addition
+                && line.content == format!("Subproject commit {second}")
         }));
 
         // Dirty submodule content keeps the same commit and earns `-dirty`.
@@ -2553,7 +2558,14 @@ mod tests {
             .await
             .unwrap();
         let binary = service
-            .file_diff(&repository, "binary.bin", None, DiffSource::Untracked, None, None)
+            .file_diff(
+                &repository,
+                "binary.bin",
+                None,
+                DiffSource::Untracked,
+                None,
+                None,
+            )
             .await
             .unwrap();
         assert_eq!(binary.availability, DiffAvailability::Binary);
@@ -2759,12 +2771,27 @@ mod tests {
         let root = temp_root().await;
         let repository = repository_with_commit(&root).await;
         let service = GitService::new(&root).await.unwrap();
-        let second = commit_file_at(&repository, "second.txt", "2\n", "second", "@1717236100 +0000")
-            .await;
-        let third = commit_file_at(&repository, "third.txt", "3\n", "third", "@1717236200 +0000")
-            .await;
+        let second = commit_file_at(
+            &repository,
+            "second.txt",
+            "2\n",
+            "second",
+            "@1717236100 +0000",
+        )
+        .await;
+        let third = commit_file_at(
+            &repository,
+            "third.txt",
+            "3\n",
+            "third",
+            "@1717236200 +0000",
+        )
+        .await;
 
-        let page = service.commits(&repository, "main", Some(2), None).await.unwrap();
+        let page = service
+            .commits(&repository, "main", Some(2), None)
+            .await
+            .unwrap();
         assert!(page.truncated);
         assert_eq!(page.commits.len(), 2);
         assert_eq!(page.commits[0].id, third);
@@ -2776,7 +2803,14 @@ mod tests {
         let cursor = page.commits.last().unwrap().id.clone();
         // Commits appended to the ref between pages never shift or repeat
         // entries: the walk resumes at the cursor's parents.
-        commit_file_at(&repository, "fourth.txt", "4\n", "fourth", "@1717236300 +0000").await;
+        commit_file_at(
+            &repository,
+            "fourth.txt",
+            "4\n",
+            "fourth",
+            "@1717236300 +0000",
+        )
+        .await;
         let page = service
             .commits(&repository, "main", Some(2), Some(&cursor))
             .await
@@ -2824,9 +2858,23 @@ mod tests {
         let repository = repository_with_commit(&root).await;
         let service = GitService::new(&root).await.unwrap();
         git(&repository, &["switch", "-c", "side"]);
-        commit_file_at(&repository, "side.txt", "s\n", "side change", "@1717236100 +0000").await;
+        commit_file_at(
+            &repository,
+            "side.txt",
+            "s\n",
+            "side change",
+            "@1717236100 +0000",
+        )
+        .await;
         git(&repository, &["switch", "main"]);
-        commit_file_at(&repository, "main.txt", "m\n", "main change", "@1717236200 +0000").await;
+        commit_file_at(
+            &repository,
+            "main.txt",
+            "m\n",
+            "main change",
+            "@1717236200 +0000",
+        )
+        .await;
         git_with_env(
             &repository,
             &["merge", "--no-ff", "-m", "merge side", "side"],
@@ -2837,7 +2885,10 @@ mod tests {
         );
         let merge = rev_parse(&repository, "HEAD");
 
-        let page = service.commits(&repository, "main", Some(1), None).await.unwrap();
+        let page = service
+            .commits(&repository, "main", Some(1), None)
+            .await
+            .unwrap();
         assert!(page.truncated);
         assert_eq!(page.commits.len(), 1);
         assert_eq!(page.commits[0].id, merge);
@@ -2883,7 +2934,10 @@ mod tests {
         git(&repository, &["commit", "-m", "mixed changes"]);
         let mixed = rev_parse(&repository, "HEAD");
 
-        let files = service.commit_files(&repository, &mixed, None).await.unwrap();
+        let files = service
+            .commit_files(&repository, &mixed, None)
+            .await
+            .unwrap();
         assert!(!files.truncated);
         let by_path = |path: &str| {
             files
@@ -2923,9 +2977,15 @@ mod tests {
         git(&repository, &["switch", "-c", "side", &initial]);
         commit_file(&repository, "side.txt", "s\n", "side change").await;
         git(&repository, &["switch", "main"]);
-        git(&repository, &["merge", "--no-ff", "-m", "merge side", "side"]);
+        git(
+            &repository,
+            &["merge", "--no-ff", "-m", "merge side", "side"],
+        );
         let merge = rev_parse(&repository, "HEAD");
-        let files = service.commit_files(&repository, &merge, None).await.unwrap();
+        let files = service
+            .commit_files(&repository, &merge, None)
+            .await
+            .unwrap();
         assert_eq!(files.files.len(), 1);
         assert_eq!(files.files[0].status, "A");
         assert_eq!(files.files[0].path, "side.txt");
@@ -3098,7 +3158,13 @@ mod tests {
         // Creating a branch checks it out, like `git switch -c` and the
         // GitLens-style create-branch flow it mirrors.
         service
-            .branch_operation(&repository, BranchOperation::Create, Some("side"), None, None)
+            .branch_operation(
+                &repository,
+                BranchOperation::Create,
+                Some("side"),
+                None,
+                None,
+            )
             .await
             .unwrap();
         let context = service.repository_context(&repository).await.unwrap();
@@ -3159,15 +3225,17 @@ mod tests {
             .await
             .unwrap();
         let error = service
-            .branch_operation(&repository, BranchOperation::Switch, Some("pinned"), None, None)
+            .branch_operation(
+                &repository,
+                BranchOperation::Switch,
+                Some("pinned"),
+                None,
+                None,
+            )
             .await
             .unwrap_err();
         assert_eq!(error.code, GitErrorCode::ProcessFailed);
-        assert!(
-            error.message.contains("tracked.txt"),
-            "{}",
-            error.message
-        );
+        assert!(error.message.contains("tracked.txt"), "{}", error.message);
         let context = service.repository_context(&repository).await.unwrap();
         let RepositoryContext::Ready { head, .. } = context else {
             panic!("expected a repository context");
@@ -3185,7 +3253,13 @@ mod tests {
         // Once the conflict is gone the same switch succeeds.
         git(&repository, &["checkout", "--", "tracked.txt"]);
         service
-            .branch_operation(&repository, BranchOperation::Switch, Some("pinned"), None, None)
+            .branch_operation(
+                &repository,
+                BranchOperation::Switch,
+                Some("pinned"),
+                None,
+                None,
+            )
             .await
             .unwrap();
         let context = service.repository_context(&repository).await.unwrap();
@@ -3233,16 +3307,7 @@ mod tests {
             .unwrap()
             .with_process_config(root.join("missing-git"), Duration::from_secs(1));
         for name in [
-            "",
-            "-bad",
-            "a..b",
-            "a b",
-            "a\\b",
-            ".hidden",
-            "a.lock",
-            "a~b",
-            "a@{",
-            "@",
+            "", "-bad", "a..b", "a b", "a\\b", ".hidden", "a.lock", "a~b", "a@{", "@",
         ] {
             let error = service
                 .branch_operation(&repository, BranchOperation::Create, Some(name), None, None)
@@ -3312,7 +3377,13 @@ mod tests {
         // A merged branch deletes once it is not checked out; the
         // checked-out one refuses verbatim.
         service
-            .branch_operation(&repository, BranchOperation::Switch, Some("main"), None, None)
+            .branch_operation(
+                &repository,
+                BranchOperation::Switch,
+                Some("main"),
+                None,
+                None,
+            )
             .await
             .unwrap();
         service
@@ -3467,7 +3538,12 @@ mod tests {
             .unwrap();
 
         service
-            .stash_operation(&repository, StashOperation::PushStaged, None, Some("only the index"))
+            .stash_operation(
+                &repository,
+                StashOperation::PushStaged,
+                None,
+                Some("only the index"),
+            )
             .await
             .unwrap();
         let stashes = service.stashes(&repository, None).await.unwrap();
@@ -3480,7 +3556,12 @@ mod tests {
 
         let id = stashes.entries[0].id.clone();
         service
-            .stash_operation(&repository, StashOperation::Rename, Some(&id), Some("better name"))
+            .stash_operation(
+                &repository,
+                StashOperation::Rename,
+                Some(&id),
+                Some("better name"),
+            )
             .await
             .unwrap();
         let stashes = service.stashes(&repository, None).await.unwrap();
@@ -3503,7 +3584,27 @@ mod tests {
         for name in ["main", "feature/x", "x.y-v1", "UP-SNAKE"] {
             validate_branch_name(name).unwrap();
         }
-        for name in ["", "-x", "a..b", "a b", "a~b", "a^b", "a:b", "a?b", "a*b", "a[b", "a\\b", "x.lock", ".x", "x.", "x/", "/x", "@", "a@{b", "\u{0007}x"] {
+        for name in [
+            "",
+            "-x",
+            "a..b",
+            "a b",
+            "a~b",
+            "a^b",
+            "a:b",
+            "a?b",
+            "a*b",
+            "a[b",
+            "a\\b",
+            "x.lock",
+            ".x",
+            "x.",
+            "x/",
+            "/x",
+            "@",
+            "a@{b",
+            "\u{0007}x",
+        ] {
             assert!(
                 validate_branch_name(name).is_err(),
                 "{name:?} must be rejected"

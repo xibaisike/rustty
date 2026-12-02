@@ -79,6 +79,11 @@ the offline state. Server-backed HTTP calls go cross-origin to the loopback
 server, which answers with a CORS allow-list for the Tauri asset origin
 (`tauri://localhost`); WebSockets are unchanged.
 
+The shell bundles the generated appearance catalog (`catalog/`) and the
+repository `config.json` as Tauri resources, so a packaged desktop build serves
+themes and the `lsp` preset registry without extra flags. An unpackaged
+`cargo run` falls back to the repository copies.
+
 Build the UI first — the window serves `packages/app/dist` — then run the shell:
 
 ```bash

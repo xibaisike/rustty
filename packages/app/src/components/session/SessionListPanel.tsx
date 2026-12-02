@@ -60,10 +60,9 @@ export function SessionListPanel({ config }: Props) {
   return (
     <section aria-label="Sessions" className="flex h-full min-h-0 flex-col">
       <header className="flex h-9 shrink-0 items-center justify-end border-b px-2">
-        <div className="new-session-form flex items-center gap-1">
+        <div className="new-session-form flex grow items-center gap-1">
           <Input
             inputSize="compact"
-            className="w-[104px]"
             placeholder="Session name"
             aria-label="Session name"
             maxLength={63}
@@ -73,7 +72,7 @@ export function SessionListPanel({ config }: Props) {
             onKeyDown={(e) => e.key === "Enter" && submitCreate()}
           />
           <Button
-            size="sm"
+            size="xs"
             onClick={submitCreate}
             disabled={offline || !newName.trim()}
           >

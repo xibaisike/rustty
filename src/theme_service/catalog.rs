@@ -31,14 +31,11 @@ impl ThemeCatalog {
     /// as a whole with a [`CatalogError`] naming the offending record.
     pub async fn load(dir: &Path) -> Result<Self, CatalogError> {
         let themes_text = read_document(dir, "themes.json").await?;
-        let themes: ThemesDocument = serde_json::from_str(&themes_text).map_err(|error| {
-            CatalogError::themes(None, format!("invalid JSON: {error}"))
-        })?;
+        let themes: ThemesDocument = serde_json::from_str(&themes_text)
+            .map_err(|error| CatalogError::themes(None, format!("invalid JSON: {error}")))?;
         let icon_themes_text = read_document(dir, "icon-themes.json").await?;
-        let icon_themes: IconThemesDocument =
-            serde_json::from_str(&icon_themes_text).map_err(|error| {
-                CatalogError::icon_themes(None, format!("invalid JSON: {error}"))
-            })?;
+        let icon_themes: IconThemesDocument = serde_json::from_str(&icon_themes_text)
+            .map_err(|error| CatalogError::icon_themes(None, format!("invalid JSON: {error}")))?;
 
         validate_themes(&themes)?;
         let assets = validate_icon_themes(dir, &icon_themes).await?;
@@ -124,7 +121,11 @@ fn validate_themes(document: &ThemesDocument) -> Result<(), CatalogError> {
     Ok(())
 }
 
-fn validate_variant(theme_id: &str, mode: &str, variant: &ThemeVariant) -> Result<(), CatalogError> {
+fn validate_variant(
+    theme_id: &str,
+    mode: &str,
+    variant: &ThemeVariant,
+) -> Result<(), CatalogError> {
     let fail = |message: String| CatalogError::themes(Some(theme_id.to_string()), message);
     if variant.inherits_defaults && variant.tokens.is_some() {
         return Err(fail(format!(
@@ -193,7 +194,8 @@ async fn validate_icon_themes(
     let mut seen = std::collections::HashSet::new();
     let mut assets = HashMap::new();
     for icon_theme in &document.icon_themes {
-        let fail = |message: String| CatalogError::icon_themes(Some(icon_theme.id.clone()), message);
+        let fail =
+            |message: String| CatalogError::icon_themes(Some(icon_theme.id.clone()), message);
         if icon_theme.id.trim().is_empty() {
             return Err(CatalogError::icon_themes(
                 None,
@@ -214,7 +216,10 @@ async fn validate_icon_themes(
         for (glyph_id, definition) in &icon_theme.glyphs {
             check_plain_name(&icon_theme.id, "glyph id", glyph_id)?;
             check_plain_name(&icon_theme.id, "asset file name", &definition.asset)?;
-            let path = dir.join("icons").join(&icon_theme.id).join(&definition.asset);
+            let path = dir
+                .join("icons")
+                .join(&icon_theme.id)
+                .join(&definition.asset);
             let is_file = tokio::fs::metadata(&path)
                 .await
                 .map(|metadata| metadata.is_file())
@@ -246,7 +251,10 @@ async fn validate_icon_themes(
         for (field, target) in [
             ("defaults.file", &icon_theme.defaults.file),
             ("defaults.folder", &icon_theme.defaults.folder),
-            ("defaults.folderExpanded", &icon_theme.defaults.folder_expanded),
+            (
+                "defaults.folderExpanded",
+                &icon_theme.defaults.folder_expanded,
+            ),
             ("defaults.rootFolder", &icon_theme.defaults.root_folder),
             (
                 "defaults.rootFolderExpanded",
@@ -378,8 +386,7 @@ pub(crate) fn fixture_icon_themes_json() -> serde_json::Value {
 /// The fixture glyph artwork: two SVGs and one PNG so both content types
 /// are exercised.
 #[cfg(test)]
-pub(crate) const FIXTURE_SVG: &str =
-    r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><path fill="#64748B" d="M0 0h16v16H0z"/></svg>"##;
+pub(crate) const FIXTURE_SVG: &str = r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><path fill="#64748B" d="M0 0h16v16H0z"/></svg>"##;
 
 #[cfg(test)]
 pub(crate) const FIXTURE_PNG: &[u8] = b"\x89PNG\r\n\x1a\nfixture-png";
@@ -488,11 +495,16 @@ mod tests {
         let asset = catalog
             .asset_path("fixture-icons", "rust")
             .expect("known glyph resolves");
-        assert_eq!(asset, dir.join("icons").join("fixture-icons").join("rust.png"));
+        assert_eq!(
+            asset,
+            dir.join("icons").join("fixture-icons").join("rust.png")
+        );
         assert!(catalog.asset_path("fixture-icons", "ghost").is_none());
         assert!(catalog.asset_path("ghost-theme", "rust").is_none());
         // A traversal payload is a plain map miss, never a filesystem escape.
-        assert!(catalog.asset_path("fixture-icons", "..%2f..%2fetc").is_none());
+        assert!(catalog
+            .asset_path("fixture-icons", "..%2f..%2fetc")
+            .is_none());
         assert!(catalog.asset_path("..", "rust").is_none());
 
         let _ = tokio::fs::remove_dir_all(&dir).await;
@@ -549,10 +561,24 @@ mod tests {
 
     #[tokio::test]
     async fn color_shape_validation_accepts_hex_and_rgb_forms() {
-        for valid in ["#fff", "#FFFFFF", "#12121280", "rgb(1,2,3)", "rgba(1,2,3,0.5)"] {
+        for valid in [
+            "#fff",
+            "#FFFFFF",
+            "#12121280",
+            "rgb(1,2,3)",
+            "rgba(1,2,3,0.5)",
+        ] {
             assert!(is_valid_color(valid), "{valid}");
         }
-        for invalid in ["red", "#12", "#12345", "#1234567", "hsl(0,0%,0%)", "", "#gggggg"] {
+        for invalid in [
+            "red",
+            "#12",
+            "#12345",
+            "#1234567",
+            "hsl(0,0%,0%)",
+            "",
+            "#gggggg",
+        ] {
             assert!(!is_valid_color(invalid), "{invalid}");
         }
     }
@@ -583,13 +609,15 @@ mod tests {
         let dir = temp_dir().await;
         let mut themes = fixture_themes_json();
         themes["themes"][0]["variants"]["light"]["inheritsDefaults"] = serde_json::json!(false);
-        let error = expect_rejection(&dir, themes, fixture_icon_themes_json(), "no tokens map").await;
+        let error =
+            expect_rejection(&dir, themes, fixture_icon_themes_json(), "no tokens map").await;
         assert_eq!(error.record.as_deref(), Some("fixture-default"));
 
         // inheritsDefaults: true with a non-null tokens map.
         let dir = temp_dir().await;
         let mut themes = fixture_themes_json();
-        themes["themes"][0]["variants"]["light"]["tokens"] = serde_json::json!({"--background": "#ffffff"});
+        themes["themes"][0]["variants"]["light"]["tokens"] =
+            serde_json::json!({"--background": "#ffffff"});
         let error = expect_rejection(
             &dir,
             themes,
@@ -624,14 +652,16 @@ mod tests {
         let dir = temp_dir().await;
         let mut icon_themes = fixture_icon_themes_json();
         icon_themes["iconThemes"][0]["fileExtensions"]["rs"] = serde_json::json!("ghost-glyph");
-        let error = expect_rejection(&dir, fixture_themes_json(), icon_themes, "undefined glyph").await;
+        let error =
+            expect_rejection(&dir, fixture_themes_json(), icon_themes, "undefined glyph").await;
         assert_eq!(error.record.as_deref(), Some("fixture-icons"));
 
         // Same for a defaults target.
         let dir = temp_dir().await;
         let mut icon_themes = fixture_icon_themes_json();
         icon_themes["iconThemes"][0]["defaults"]["folder"] = serde_json::json!("ghost-glyph");
-        let error = expect_rejection(&dir, fixture_themes_json(), icon_themes, "undefined glyph").await;
+        let error =
+            expect_rejection(&dir, fixture_themes_json(), icon_themes, "undefined glyph").await;
         assert_eq!(error.record.as_deref(), Some("fixture-icons"));
 
         let _ = tokio::fs::remove_dir_all(&dir).await;
@@ -648,7 +678,11 @@ mod tests {
             .await
             .expect_err("missing asset must reject the catalog");
         assert_eq!(error.record.as_deref(), Some("fixture-icons"));
-        assert!(error.message.contains("does not exist"), "{}", error.message);
+        assert!(
+            error.message.contains("does not exist"),
+            "{}",
+            error.message
+        );
 
         let _ = tokio::fs::remove_dir_all(&dir).await;
     }
@@ -657,7 +691,8 @@ mod tests {
     async fn parent_reference_in_glyph_id_is_rejected() {
         let dir = temp_dir().await;
         let mut icon_themes = fixture_icon_themes_json();
-        icon_themes["iconThemes"][0]["glyphs"]["../escape"] = serde_json::json!({"asset": "file.svg"});
+        icon_themes["iconThemes"][0]["glyphs"]["../escape"] =
+            serde_json::json!({"asset": "file.svg"});
         let error = expect_rejection(
             &dir,
             fixture_themes_json(),

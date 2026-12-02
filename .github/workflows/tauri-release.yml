@@ -3,7 +3,7 @@ name: Tauri Release
 on:
   push:
     tags:
-      - release/*
+      - v*
 
 permissions:
   contents: read
@@ -42,6 +42,7 @@ jobs:
           cache: pnpm
           cache-dependency-path: |
             packages/app/pnpm-lock.yaml
+            packages/ui-kit/pnpm-lock.yaml
             packages/xterm-kit/pnpm-lock.yaml
 
       - name: Install Linux dependencies
@@ -69,6 +70,9 @@ jobs:
       - name: Install Monaco build dependencies
         run: npm ci --prefix deps/monaco-editor
 
+      - name: Install UI kit dependencies
+        run: pnpm --dir packages/ui-kit install --frozen-lockfile
+
       - name: Install xterm kit production dependencies
         run: pnpm --dir packages/xterm-kit install --prod --frozen-lockfile
 
@@ -85,9 +89,13 @@ jobs:
         id: release-tag
         shell: bash
         run: |
-          tag="${GITHUB_REF_NAME#release/}"
-          if [[ "$tag" == "$GITHUB_REF_NAME" || -z "$tag" ]]; then
-            echo "Expected a release/<tag> ref, got: $GITHUB_REF_NAME" >&2
+          if [[ "$GITHUB_REF_NAME" != v?* ]]; then
+            echo "Expected a v<tag> ref, got: $GITHUB_REF_NAME" >&2
+            exit 1
+          fi
+          tag="${GITHUB_REF_NAME#v}"
+          if [[ -z "$tag" ]]; then
+            echo "Expected a v<tag> ref, got: $GITHUB_REF_NAME" >&2
             exit 1
           fi
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
@@ -97,13 +105,15 @@ jobs:
         env:
           RELEASE_TAG: ${{ steps.release-tag.outputs.tag }}
         run: |
-          config="$(node -e 'process.stdout.write(JSON.stringify({ productName: `ttyd Desktop ${process.env.RELEASE_TAG}` }))')"
+          config="$(node -e 'process.stdout.write(JSON.stringify({ productName: `rustty` }))')"
           cargo tauri build --target "${{ matrix.target }}" --bundles "${{ matrix.bundles }}" --config "$config"
 
       - uses: actions/upload-artifact@v4
         with:
           name: ${{ matrix.artifact }}
-          path: src-tauri/target/${{ matrix.target }}/release/bundle
+          path: |
+            src-tauri/target/${{ matrix.target }}/release/bundle/**/*.dmg
+            src-tauri/target/${{ matrix.target }}/release/bundle/**/*.deb
           if-no-files-found: error
 
   release:
@@ -121,4 +131,6 @@ jobs:
         with:
           tag_name: ${{ github.ref_name }}
           generate_release_notes: true
-          files: release-artifacts/**/*
+          files: |
+            release-artifacts/**/*.dmg
+            release-artifacts/**/*.deb

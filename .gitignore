@@ -1,19 +1,8 @@
 .DS_Store
 .agents
-.omc
 target*
 test-results
-.pi
-.claude
 .vscode
-.cursor
-.github
-!.github/
-.github/*
-!.github/workflows/
-.github/workflows/*
-!.github/workflows/*.yml
-.opencode
 
 # frontend
 node_modules

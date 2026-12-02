@@ -3,7 +3,7 @@ name: Docker
 on:
   push:
     tags:
-      - release/*
+      - v*
 
 permissions:
   contents: read
@@ -53,8 +53,8 @@ jobs:
         run: |
           tag=latest
           namespace="${DOCKERHUB_USERNAME:-$GITHUB_REPOSITORY_OWNER}"
-          if [[ "$GITHUB_REF_NAME" == release/* ]]; then
-            tag="${GITHUB_REF_NAME#release/}"
+          if [[ "$GITHUB_REF_NAME" == v* ]]; then
+            tag="${GITHUB_REF_NAME#v}"
           fi
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
           echo "namespace=$namespace" >> "$GITHUB_OUTPUT"
@@ -71,6 +71,6 @@ jobs:
           context: .
           file: Dockerfile.runtime
           push: ${{ github.event_name == 'push' }}
-          tags: docker.io/${{ steps.runtime-tag.outputs.namespace }}/ttyx:${{ steps.runtime-tag.outputs.tag }}
+          tags: docker.io/${{ steps.runtime-tag.outputs.namespace }}/rustty:${{ steps.runtime-tag.outputs.tag }}
           cache-from: type=gha
           cache-to: type=gha,mode=max

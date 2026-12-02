@@ -214,6 +214,87 @@ describe("LspSection", () => {
     expect(isLspEnabled("rust-analyzer")).toBe(true);
   });
 
+  it("keeps an undetected server's switch off and disabled", async () => {
+    h.loader.mockResolvedValueOnce([rust, pyright]);
+    render(<LspSection />);
+    await screen.findByText("Rust");
+
+    const off = screen.getByRole("switch", { name: "Enable Pyright" });
+    expect(off.getAttribute("aria-checked")).toBe("false");
+    expect(off.getAttribute("aria-disabled")).toBe("true");
+    // The status line explains why, and the switch points at it.
+    expect(
+      screen.getByText("Stays off until the server is detected."),
+    ).toBeTruthy();
+    expect(off.getAttribute("aria-describedby")).toBe("lsp-status-pyright");
+    // The store keeps its default (no override was written).
+    expect(isLspEnabled("pyright")).toBe(true);
+    expect(window.localStorage.getItem("ttyd-lsp-enabled")).toBeNull();
+
+    // The detected server is unaffected: on and interactive.
+    const on = screen.getByRole("switch", { name: "Enable Rust" });
+    expect(on.getAttribute("aria-checked")).toBe("true");
+    expect(on.getAttribute("aria-disabled")).not.toBe("true");
+    expect(on.getAttribute("aria-describedby")).toBeNull();
+  });
+
+  it("re-enables the switch when a refresh detects the server", async () => {
+    h.loader.mockResolvedValueOnce([pyright]);
+    render(<LspSection />);
+    await screen.findByText("Pyright");
+    const toggle = screen.getByRole("switch", { name: "Enable Pyright" });
+    expect(toggle.getAttribute("aria-checked")).toBe("false");
+    expect(toggle.getAttribute("aria-disabled")).toBe("true");
+
+    const next = deferred<LspServer[]>();
+    h.loader.mockResolvedValueOnce(next.promise);
+    act(() => {
+      void lspCatalogModel.refresh();
+    });
+    // Stale row while checking: still off and disabled, no flicker on.
+    expect(toggle.getAttribute("aria-checked")).toBe("false");
+    expect(toggle.getAttribute("aria-disabled")).toBe("true");
+
+    await act(async () => {
+      next.resolve([{ ...pyright, detected: "/usr/local/bin/pyright" }]);
+    });
+    expect(toggle.getAttribute("aria-checked")).toBe("true");
+    expect(toggle.getAttribute("aria-disabled")).not.toBe("true");
+    // Default-on comes from the store default, not a written override.
+    expect(window.localStorage.getItem("ttyd-lsp-enabled")).toBeNull();
+    expect(
+      screen.queryByText("Stays off until the server is detected."),
+    ).toBeNull();
+  });
+
+  it("turns a stored-enabled server off when detection is lost, keeping the preference", async () => {
+    h.loader.mockResolvedValueOnce([rust]);
+    render(<LspSection />);
+    await screen.findByText("Rust");
+    fireEvent.click(screen.getByRole("switch", { name: "Enable Rust" }));
+    expect(isLspEnabled("rust-analyzer")).toBe(false);
+
+    h.loader.mockResolvedValueOnce([{ ...rust, detected: null }]);
+    await act(async () => {
+      await lspCatalogModel.refresh();
+    });
+    const toggle = screen.getByRole("switch", { name: "Enable Rust" });
+    expect(toggle.getAttribute("aria-checked")).toBe("false");
+    expect(toggle.getAttribute("aria-disabled")).toBe("true");
+    // The stored override survives the detection loss untouched.
+    expect(window.localStorage.getItem("ttyd-lsp-enabled")).toBe(
+      '{"v":1,"data":{"rust-analyzer":false}}',
+    );
+
+    // Re-detection restores the stored preference (still off), now editable.
+    h.loader.mockResolvedValueOnce([rust]);
+    await act(async () => {
+      await lspCatalogModel.refresh();
+    });
+    expect(toggle.getAttribute("aria-checked")).toBe("false");
+    expect(toggle.getAttribute("aria-disabled")).not.toBe("true");
+  });
+
   it("the reset control only exists to restore the enabled defaults", async () => {
     h.loader.mockResolvedValueOnce([rust]);
     render(<LspSection />);

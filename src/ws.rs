@@ -7,7 +7,7 @@ use tracing::{info, warn};
 
 use crate::config::Config;
 use crate::pty;
-use crate::session::{ServerMsg, SessionMetadata, SessionManager};
+use crate::session::{ServerMsg, SessionManager, SessionMetadata};
 use crate::term::{
     ClientMode, HistoryMetadata, HistoryPage, HistoryRequest, ScreenDiff, ScreenSnapshot,
     SearchRequest,
@@ -147,11 +147,7 @@ pub async fn handle(mut socket: WebSocket, ctx: WsContext) {
         return;
     }
     let prefs = preferences_payload(config);
-    if socket
-        .send(Message::Binary(prefs))
-        .await
-        .is_err()
-    {
+    if socket.send(Message::Binary(prefs)).await.is_err() {
         return;
     }
 
@@ -418,7 +414,10 @@ fn preferences_payload_with(prefs_json: &str, ping_interval: u64) -> Vec<u8> {
     let mut prefs: serde_json::Map<String, serde_json::Value> =
         serde_json::from_str(prefs_json).unwrap_or_default();
     if ping_interval != 0 {
-        prefs.insert("pingInterval".into(), serde_json::Value::from(ping_interval));
+        prefs.insert(
+            "pingInterval".into(),
+            serde_json::Value::from(ping_interval),
+        );
     }
     let mut frame = vec![ServerOpcode::Preferences as u8];
     frame.extend_from_slice(serde_json::Value::Object(prefs).to_string().as_bytes());
@@ -721,10 +720,7 @@ mod tests {
         let mut config = Config::test_default();
         config.command = command;
         config.scrollback_lines = 1000;
-        (
-            Arc::new(config),
-            SessionManager::new(1000, None, None),
-        )
+        (Arc::new(config), SessionManager::new(1000, None, None))
     }
 
     fn test_ws_context(config: Arc<Config>, sessions: Arc<SessionManager>) -> WsContext {
@@ -758,13 +754,20 @@ mod tests {
 
     #[tokio::test]
     async fn ensure_pty_spawns_the_sessions_own_argv() {
-        let (config, sessions) =
-            pty_test_context(vec!["/bin/sh".into(), "-c".into(), "printf 'DEFAULT\\n'".into()]);
+        let (config, sessions) = pty_test_context(vec![
+            "/bin/sh".into(),
+            "-c".into(),
+            "printf 'DEFAULT\\n'".into(),
+        ]);
         assert!(sessions.create_with_argv(
             "vim-file",
             80,
             24,
-            Some(vec!["/bin/sh".into(), "-c".into(), "printf 'CUSTOM-ARGV\\n'".into()])
+            Some(vec![
+                "/bin/sh".into(),
+                "-c".into(),
+                "printf 'CUSTOM-ARGV\\n'".into()
+            ])
         ));
         let ctx = test_ws_context(config, sessions.clone());
 
@@ -776,8 +779,11 @@ mod tests {
 
     #[tokio::test]
     async fn ensure_pty_falls_back_to_the_configured_command() {
-        let (config, sessions) =
-            pty_test_context(vec!["/bin/sh".into(), "-c".into(), "printf 'CONFIG-COMMAND\\n'".into()]);
+        let (config, sessions) = pty_test_context(vec![
+            "/bin/sh".into(),
+            "-c".into(),
+            "printf 'CONFIG-COMMAND\\n'".into(),
+        ]);
         assert!(sessions.create("plain", 80, 24));
         let ctx = test_ws_context(config, sessions.clone());
 
@@ -805,8 +811,11 @@ mod tests {
         // The PTY reports the canonicalized working directory.
         let canonical = std::fs::canonicalize(&dir).unwrap();
 
-        let (config, sessions) =
-            pty_test_context(vec!["/bin/sh".into(), "-c".into(), "printf 'IGNORED\\n'".into()]);
+        let (config, sessions) = pty_test_context(vec![
+            "/bin/sh".into(),
+            "-c".into(),
+            "printf 'IGNORED\\n'".into(),
+        ]);
         assert!(sessions.create_with_argv_and_cwd(
             "cwd-session",
             80,

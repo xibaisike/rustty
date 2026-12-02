@@ -261,9 +261,7 @@ fn validate_preset(id: &str, preset: &LspPreset) -> Result<(), String> {
             return Err(at("name must not contain NUL bytes"));
         }
         if name.len() > MAX_NAME_LEN {
-            return Err(at(&format!(
-                "name is limited to {MAX_NAME_LEN} bytes"
-            )));
+            return Err(at(&format!("name is limited to {MAX_NAME_LEN} bytes")));
         }
     }
     if preset.cmd.trim().is_empty() {
@@ -313,7 +311,9 @@ fn validate_preset(id: &str, preset: &LspPreset) -> Result<(), String> {
         // Syntax only: the secret must not need to exist yet, so an operator
         // can add the reference before the deployment sets the variable.
         if let Err(error) = resolve_secret_refs(value, &|_| Some(String::new())) {
-            return Err(at(&format!("env.{key}: malformed secret reference: {error}")));
+            return Err(at(&format!(
+                "env.{key}: malformed secret reference: {error}"
+            )));
         }
     }
     if preset.languages.is_empty() {
@@ -469,7 +469,8 @@ mod tests {
         // (spec "Newer document keeps loading").
         document["rust-analyzer"]["future_field"] = serde_json::json!({ "nested": true });
         // A minimal preset keeps every optional field defaulted.
-        document["minimal"] = serde_json::json!({ "cmd": "true", "languages": { "txt": "plaintext" } });
+        document["minimal"] =
+            serde_json::json!({ "cmd": "true", "languages": { "txt": "plaintext" } });
 
         let registry = registry(serde_json::json!({ "lsp": document })).expect("registry parses");
         assert_eq!(registry.len(), 2);
@@ -537,7 +538,10 @@ mod tests {
     #[test]
     fn invalid_documents_are_rejected_with_the_offending_preset_named() {
         let cases: Vec<(&str, serde_json::Value)> = vec![
-            ("empty cmd", serde_json::json!({ "cmd": "  ", "languages": { "a": "b" } })),
+            (
+                "empty cmd",
+                serde_json::json!({ "cmd": "  ", "languages": { "a": "b" } }),
+            ),
             (
                 "empty languages",
                 serde_json::json!({ "cmd": "x", "languages": {} }),
@@ -592,7 +596,10 @@ mod tests {
             serde_json::json!({ "cmd": "x", "languages": { "a": "b" } }),
         );
         let error = registry(serde_json::json!({ "lsp": presets })).expect_err("bad id");
-        assert!(error.contains("`bad id`") && error.contains("invalid"), "{error}");
+        assert!(
+            error.contains("`bad id`") && error.contains("invalid"),
+            "{error}"
+        );
 
         // Structurally invalid shapes never reach validation.
         for text in [
@@ -606,7 +613,10 @@ mod tests {
             r#"{"lsp": {"candidate": {"cmd": "x"}}}"#,
             r#"{"lsp": {"candidate": {"cmd": "x", "languages": {"a": "b"}, "install": {"command": "i"}}}}"#,
         ] {
-            assert!(LspRegistry::from_config_json(text).is_err(), "must reject: {text}");
+            assert!(
+                LspRegistry::from_config_json(text).is_err(),
+                "must reject: {text}"
+            );
         }
     }
 
@@ -656,7 +666,8 @@ mod tests {
         let error = registry(document).expect_err("long arg");
         assert!(error.contains("args.0"), "{error}");
 
-        let too_many_markers: Vec<String> = (0..=MAX_ROOT_MARKERS).map(|i| format!("m{i}")).collect();
+        let too_many_markers: Vec<String> =
+            (0..=MAX_ROOT_MARKERS).map(|i| format!("m{i}")).collect();
         let document = serde_json::json!({
             "lsp": {
                 "candidate": {
@@ -759,20 +770,31 @@ mod tests {
             .expect("rust-analyzer preset registered");
         assert_eq!(rust_analyzer.cmd, "rust-analyzer");
         assert_eq!(
-            rust_analyzer.env.get("CARGO_BUILD_JOBS").map(String::as_str),
+            rust_analyzer
+                .env
+                .get("CARGO_BUILD_JOBS")
+                .map(String::as_str),
             Some("2")
         );
         assert!(
             rust_analyzer.initialization_options.is_some(),
             "rust-analyzer must keep its slimming initializationOptions"
         );
-        assert_eq!(rust_analyzer.languages.get("rs").map(String::as_str), Some("rust"));
         assert_eq!(
-            rust_analyzer.install.as_ref().map(|install| install.command.as_str()),
+            rust_analyzer.languages.get("rs").map(String::as_str),
+            Some("rust")
+        );
+        assert_eq!(
+            rust_analyzer
+                .install
+                .as_ref()
+                .map(|install| install.command.as_str()),
             Some("rustup component add rust-analyzer")
         );
 
-        let typescript = registry.get("typescript").expect("typescript preset registered");
+        let typescript = registry
+            .get("typescript")
+            .expect("typescript preset registered");
         assert_eq!(
             typescript.languages.get("ts").map(String::as_str),
             Some("typescript")

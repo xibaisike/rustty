@@ -552,8 +552,7 @@ impl SearchMatcher {
                 spans
             }
             SearchMatcher::Regex(re) => {
-                let byte_starts: Vec<usize> =
-                    text.char_indices().map(|(byte, _)| byte).collect();
+                let byte_starts: Vec<usize> = text.char_indices().map(|(byte, _)| byte).collect();
                 let mut spans = Vec::new();
                 for m in re.find_iter(text) {
                     if m.is_empty() {
@@ -948,10 +947,7 @@ mod tests {
         };
         let bytes = snapshot.to_binary();
         let decoded = ScreenSnapshot::from_binary(&bytes).unwrap();
-        assert_eq!(
-            decoded.screen[0].cells[0].bg,
-            TerminalColor::Indexed(17)
-        );
+        assert_eq!(decoded.screen[0].cells[0].bg, TerminalColor::Indexed(17));
         assert!(bytes.windows(2).any(|w| w == [1, 17]), "{bytes:?}");
 
         // Reconnect re-serialization keeps it (via `48;5;17`, since 17 >= 16

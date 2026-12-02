@@ -368,9 +368,15 @@ pub enum PlanError {
 impl std::fmt::Display for PlanError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            PlanError::UnknownModel(model) => write!(f, "model `{model}` is not offered by this engine"),
-            PlanError::MissingModel => write!(f, "the engine uses `{{model}}` but provides no models"),
-            PlanError::MissingBaseUrl => write!(f, "the engine uses `{{baseUrl}}` but has no base URL"),
+            PlanError::UnknownModel(model) => {
+                write!(f, "model `{model}` is not offered by this engine")
+            }
+            PlanError::MissingModel => {
+                write!(f, "the engine uses `{{model}}` but provides no models")
+            }
+            PlanError::MissingBaseUrl => {
+                write!(f, "the engine uses `{{baseUrl}}` but has no base URL")
+            }
             PlanError::Secret(error) => write!(f, "{error}"),
         }
     }
@@ -536,8 +542,12 @@ pub enum SecretError {
 impl std::fmt::Display for SecretError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            SecretError::Missing(name) => write!(f, "secret `{name}` is not set in the server environment"),
-            SecretError::Malformed(reference) => write!(f, "malformed secret reference in `{reference}`"),
+            SecretError::Missing(name) => {
+                write!(f, "secret `{name}` is not set in the server environment")
+            }
+            SecretError::Malformed(reference) => {
+                write!(f, "malformed secret reference in `{reference}`")
+            }
         }
     }
 }
@@ -631,13 +641,15 @@ impl EngineTemplate {
             prompt_via: self.prompt_via,
             resume_flag: self.resume_flag.clone(),
             env_names: self.env.keys().cloned().collect(),
-            env_set: self.env.keys().map(|key| (key.clone(), is_set(key))).collect(),
+            env_set: self
+                .env
+                .keys()
+                .map(|key| (key.clone(), is_set(key)))
+                .collect(),
             models: self.models.clone(),
             base_url: self.base_url.clone(),
             api_key_env: api_key.map(|(key, _)| key.to_string()),
-            api_key_set: api_key
-                .map(|(_, secret)| is_set(secret))
-                .unwrap_or(false),
+            api_key_set: api_key.map(|(_, secret)| is_set(secret)).unwrap_or(false),
         }
     }
 }
@@ -688,8 +700,9 @@ impl EngineRegistry {
         match document.get("engines") {
             None | Some(serde_json::Value::Null) => Ok(Self::default()),
             Some(value) => {
-                let engines: BTreeMap<String, EngineTemplate> = serde_json::from_value(value.clone())
-                    .map_err(|e| format!("invalid `engines` map: {e}"))?;
+                let engines: BTreeMap<String, EngineTemplate> =
+                    serde_json::from_value(value.clone())
+                        .map_err(|e| format!("invalid `engines` map: {e}"))?;
                 for (name, template) in &engines {
                     if name.trim().is_empty() {
                         return Err("engine name must not be empty".to_string());
@@ -811,7 +824,11 @@ fn default_data_dir_from(xdg_data_home: Option<&str>, home: Option<&str>, leaf: 
         return PathBuf::from(xdg).join("ttyx").join(leaf);
     }
     if let Some(home) = home.filter(|path| !path.is_empty()) {
-        return PathBuf::from(home).join(".local").join("share").join("ttyx").join(leaf);
+        return PathBuf::from(home)
+            .join(".local")
+            .join("share")
+            .join("ttyx")
+            .join(leaf);
     }
     std::env::temp_dir().join("ttyx").join(leaf)
 }
@@ -933,15 +950,15 @@ mod tests {
         config.apply_runtime_defaults();
         assert_eq!(config.file_root, Some(default_file_root()));
 
-        let config = Config::try_parse_from(["ttyd", "--file-root", "/srv/workspace"])
-            .expect("parse");
+        let config =
+            Config::try_parse_from(["ttyd", "--file-root", "/srv/workspace"]).expect("parse");
         assert_eq!(config.file_root, Some(PathBuf::from("/srv/workspace")));
     }
 
     #[test]
     fn explicit_snapshot_dir_wins_over_the_default() {
-        let config = Config::try_parse_from(["ttyd", "--snapshot-dir", "/var/tmp/snaps"])
-            .expect("parse");
+        let config =
+            Config::try_parse_from(["ttyd", "--snapshot-dir", "/var/tmp/snaps"]).expect("parse");
         assert_eq!(config.snapshot_dir(), PathBuf::from("/var/tmp/snaps"));
     }
 
@@ -1007,8 +1024,8 @@ mod tests {
     /// wins; absent, the default is `catalog` beside the current executable.
     #[test]
     fn explicit_themes_dir_wins_over_the_default() {
-        let config = Config::try_parse_from(["ttyd", "--themes-dir", "/srv/catalog"])
-            .expect("parse");
+        let config =
+            Config::try_parse_from(["ttyd", "--themes-dir", "/srv/catalog"]).expect("parse");
         assert_eq!(config.themes_dir(), Some(PathBuf::from("/srv/catalog")));
     }
 
@@ -1051,7 +1068,10 @@ mod tests {
             "/srv/agent-runs",
         ])
         .expect("parse");
-        assert_eq!(config.engines_config, Some(PathBuf::from("/srv/config.json")));
+        assert_eq!(
+            config.engines_config,
+            Some(PathBuf::from("/srv/config.json"))
+        );
         assert_eq!(config.agent_log_dir(), PathBuf::from("/srv/agent-runs"));
     }
 
@@ -1060,8 +1080,8 @@ mod tests {
     /// PATH-detection seam is not a CLI flag.
     #[test]
     fn lsp_config_flag_parses_into_the_config() {
-        let config = Config::try_parse_from(["ttyd", "--lsp-config", "/srv/config.json"])
-            .expect("parse");
+        let config =
+            Config::try_parse_from(["ttyd", "--lsp-config", "/srv/config.json"]).expect("parse");
         assert_eq!(config.lsp_config, Some(PathBuf::from("/srv/config.json")));
 
         let config = Config::try_parse_from(["ttyd"]).expect("parse");
@@ -1270,7 +1290,12 @@ mod tests {
             Err(SecretError::Missing("OTHER_KEY".to_string()))
         );
         // Malformed references never pass through literally.
-        for malformed in ["${secret:}", "${secret:9BAD}", "${secret:UNTERMINATED", "${secret:a b}"] {
+        for malformed in [
+            "${secret:}",
+            "${secret:9BAD}",
+            "${secret:UNTERMINATED",
+            "${secret:a b}",
+        ] {
             assert!(
                 matches!(
                     resolve_secret_refs(malformed, &lookup),
@@ -1286,7 +1311,10 @@ mod tests {
         let template = EngineTemplate {
             cmd: "dsh".to_string(),
             args: vec![],
-            env: BTreeMap::from([("DEEPSEEK_API_KEY".to_string(), "${secret:ABSENT_XYZZY}".to_string())]),
+            env: BTreeMap::from([(
+                "DEEPSEEK_API_KEY".to_string(),
+                "${secret:ABSENT_XYZZY}".to_string(),
+            )]),
             prompt_via: PromptVia::Stdin,
             resume_flag: vec![],
             models: vec![],
@@ -1334,7 +1362,14 @@ mod tests {
         argv_last.prompt_via = PromptVia::ArgvLast;
         assert_eq!(
             argv_last.build_argv(Some("session-42"), "do the thing"),
-            vec!["dsh", "headless", "--json", "--session-id", "session-42", "do the thing"]
+            vec![
+                "dsh",
+                "headless",
+                "--json",
+                "--session-id",
+                "session-42",
+                "do the thing"
+            ]
         );
         assert_eq!(
             argv_last.build_argv(None, "do the thing"),

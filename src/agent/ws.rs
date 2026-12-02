@@ -94,7 +94,12 @@ struct AttachMessage {
     /// Bytes the client has already persisted; omitted = 0 (full replay).
     #[serde(default, alias = "sinceBytes")]
     since_bytes: u64,
-    #[serde(default, rename = "AuthToken", alias = "auth_token", alias = "authToken")]
+    #[serde(
+        default,
+        rename = "AuthToken",
+        alias = "auth_token",
+        alias = "authToken"
+    )]
     auth_token: Option<String>,
 }
 
@@ -106,8 +111,12 @@ pub async fn handle(mut socket: WebSocket, config: Arc<Config>, agents: Arc<Agen
             Some(Ok(Message::Text(text))) => match serde_json::from_str::<AttachMessage>(&text) {
                 Ok(attach) => break attach,
                 Err(e) => {
-                    send_error(&mut socket, "bad_attach", &format!("invalid attach JSON: {e}"))
-                        .await;
+                    send_error(
+                        &mut socket,
+                        "bad_attach",
+                        &format!("invalid attach JSON: {e}"),
+                    )
+                    .await;
                     return;
                 }
             },
@@ -360,10 +369,7 @@ mod tests {
 
     /// Boot a REAL server on an ephemeral port (spec rule: never a fixed
     /// port) and return the port plus the agent log dir.
-    async fn start_server(
-        engines: Value,
-        credential: Option<&str>,
-    ) -> (u16, PathBuf) {
+    async fn start_server(engines: Value, credential: Option<&str>) -> (u16, PathBuf) {
         let dir = temp_dir("server").await;
         let engines_path = dir.join("engines.json");
         tokio::fs::write(&engines_path, json!({ "engines": engines }).to_string())
@@ -425,7 +431,10 @@ mod tests {
             .expect("status code")
             .parse()
             .expect("numeric status");
-        (status, serde_json::from_str(rest.trim()).unwrap_or(Value::Null))
+        (
+            status,
+            serde_json::from_str(rest.trim()).unwrap_or(Value::Null),
+        )
     }
 
     async fn create_run(port: u16, token: Option<&str>, engine: &str, prompt: &str) -> String {
@@ -479,10 +488,9 @@ mod tests {
             .into_client_request()
             .unwrap();
         if let Some(token) = token {
-            request.headers_mut().insert(
-                "authorization",
-                format!("Basic {token}").parse().unwrap(),
-            );
+            request
+                .headers_mut()
+                .insert("authorization", format!("Basic {token}").parse().unwrap());
         }
         let (mut client, response) = connect_async(request).await.expect("ws handshake");
         assert_eq!(response.status(), 101);
@@ -629,8 +637,14 @@ mod tests {
         let run_id = create_run(port, None, "quick", "").await;
         // Let the run finish so logLen is final (5 bytes).
         let detail = loop {
-            let (_, detail) =
-                http_json(port, "GET", &format!("/api/agent/runs/{run_id}"), None, None).await;
+            let (_, detail) = http_json(
+                port,
+                "GET",
+                &format!("/api/agent/runs/{run_id}"),
+                None,
+                None,
+            )
+            .await;
             if detail["state"] == "exited" {
                 break detail;
             }
@@ -663,7 +677,14 @@ mod tests {
         .await;
         let error = expect_error(&mut client).await;
         assert_eq!(error["error"], "invalid_offset");
-        assert!(client.next().await.map(|m| matches!(m, Ok(WsMessage::Close(_)) | Err(_))).unwrap_or(true), "socket closed after error");
+        assert!(
+            client
+                .next()
+                .await
+                .map(|m| matches!(m, Ok(WsMessage::Close(_)) | Err(_)))
+                .unwrap_or(true),
+            "socket closed after error"
+        );
 
         // Unknown run (e.g. an id from before a server restart).
         let mut client = attach(
@@ -860,10 +881,8 @@ mod tests {
         assert_eq!(canonical.since_bytes, 7);
         assert!(canonical.auth_token.is_none());
 
-        let aliases: AttachMessage = serde_json::from_str(
-            r#"{"run_id":"r2","sinceBytes":0,"AuthToken":"tok"}"#,
-        )
-        .unwrap();
+        let aliases: AttachMessage =
+            serde_json::from_str(r#"{"run_id":"r2","sinceBytes":0,"AuthToken":"tok"}"#).unwrap();
         assert_eq!(aliases.run_id, "r2");
         assert_eq!(aliases.auth_token.as_deref(), Some("tok"));
 

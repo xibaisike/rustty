@@ -1,3 +1,4 @@
+import { Button } from "@ttyx/ui-kit";
 import { useEffect, useState } from "react";
 
 import {
@@ -132,23 +133,25 @@ export function HotkeysSection() {
                   </td>
                   <td>
                     <div className="ttyd-settings__actions">
-                      <button
-                        type="button"
+                      <Button
+                        size="sm"
+                        variant="ghost"
                         className="ttyd-settings__button"
                         aria-label={`Change ${action.label}`}
                         onClick={() => startRecording(action.id)}
                       >
                         {activeId === action.id ? "Cancel" : "Change"}
-                      </button>
-                      <button
-                        type="button"
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="ghost"
                         className="ttyd-settings__button"
                         aria-label={`Reset ${action.label}`}
                         disabled={!isOverridden(action.id)}
                         onClick={() => resetChord(action.id)}
                       >
                         Reset
-                      </button>
+                      </Button>
                     </div>
                   </td>
                 </tr>
@@ -158,8 +161,9 @@ export function HotkeysSection() {
         ))}
       </table>
       <div className="ttyd-settings__actions">
-        <button
-          type="button"
+        <Button
+          size="sm"
+          variant="ghost"
           className="ttyd-settings__button"
           onClick={() => {
             resetAllChords();
@@ -168,7 +172,7 @@ export function HotkeysSection() {
           }}
         >
           Reset all shortcuts
-        </button>
+        </Button>
       </div>
     </div>
   );
