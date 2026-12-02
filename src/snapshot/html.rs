@@ -31,12 +31,7 @@ impl SnapshotKind {
 /// Render a session's visible grid (normal or alternate screen) as a
 /// standalone HTML document.
 pub fn render_snapshot(snapshot: &ScreenSnapshot, session: &str, kind: SnapshotKind) -> String {
-    render_document(
-        &snapshot.screen,
-        session,
-        snapshot.title.as_deref(),
-        kind,
-    )
+    render_document(&snapshot.screen, session, snapshot.title.as_deref(), kind)
 }
 
 /// Render an arbitrary grid (already stitched for deep captures) as a
@@ -134,9 +129,7 @@ fn css_color(color: &TerminalColor) -> CssColor {
     match color {
         // vt100 reports the terminal default as Named(0); named entries
         // outside the 16-color palette are treated as default.
-        TerminalColor::Named(value) if *value >= 1 && *value < 16 => {
-            CssColor::Palette(*value)
-        }
+        TerminalColor::Named(value) if *value >= 1 && *value < 16 => CssColor::Palette(*value),
         TerminalColor::Named(_) => CssColor::Default,
         TerminalColor::Indexed(value) => {
             let (r, g, b) = xterm256(*value);
@@ -351,7 +344,16 @@ mod tests {
 
     #[test]
     fn meta_tag_marks_the_snapshot_type() {
-        let full = render_document(&[row(vec![cell("x", TerminalColor::Named(0), TerminalColor::Named(0))])], "s", None, SnapshotKind::Full);
+        let full = render_document(
+            &[row(vec![cell(
+                "x",
+                TerminalColor::Named(0),
+                TerminalColor::Named(0),
+            )])],
+            "s",
+            None,
+            SnapshotKind::Full,
+        );
         assert!(full.contains(r#"<meta name="ttyx-snapshot:type" content="full">"#));
         let deep = render_document(&[row(vec![])], "s", None, SnapshotKind::Deep);
         assert!(deep.contains(r#"<meta name="ttyx-snapshot:type" content="deep">"#));
@@ -360,7 +362,11 @@ mod tests {
     #[test]
     fn document_has_stylesheet_title_session_and_kind_header() {
         let html = render_document(
-            &[row(vec![cell("hi", TerminalColor::Named(0), TerminalColor::Named(0))])],
+            &[row(vec![cell(
+                "hi",
+                TerminalColor::Named(0),
+                TerminalColor::Named(0),
+            )])],
             "web-1",
             Some("man: ls(1)"),
             SnapshotKind::Deep,
@@ -378,12 +384,19 @@ mod tests {
     #[test]
     fn named_colors_become_palette_classes() {
         let html = render_document(
-            &[row(vec![cell("R", TerminalColor::Named(1), TerminalColor::Named(4))])],
+            &[row(vec![cell(
+                "R",
+                TerminalColor::Named(1),
+                TerminalColor::Named(4),
+            )])],
             "s",
             None,
             SnapshotKind::Full,
         );
-        assert!(html.contains(r#"<span class="s-f1 s-b4">R</span>"#), "{html}");
+        assert!(
+            html.contains(r#"<span class="s-f1 s-b4">R</span>"#),
+            "{html}"
+        );
         // Palette classes resolve through the embedded 16-color palette.
         assert!(html.contains(".s-f1{color:var(--snap-p1);}"));
         assert!(html.contains("--snap-p1:#b42318")); // light red
@@ -393,15 +406,26 @@ mod tests {
     #[test]
     fn indexed_colors_use_the_xterm_256_table() {
         let html = render_document(
-            &[row(vec![cell("X", TerminalColor::Indexed(242), TerminalColor::Indexed(196))])],
+            &[row(vec![cell(
+                "X",
+                TerminalColor::Indexed(242),
+                TerminalColor::Indexed(196),
+            )])],
             "s",
             None,
             SnapshotKind::Full,
         );
-        assert!(html.contains("color:#6c6c6c;background-color:#ff0000"), "{html}");
+        assert!(
+            html.contains("color:#6c6c6c;background-color:#ff0000"),
+            "{html}"
+        );
         // Basic 16 entries of the xterm table are honored as well.
         let html = render_document(
-            &[row(vec![cell("Y", TerminalColor::Indexed(1), TerminalColor::Named(0))])],
+            &[row(vec![cell(
+                "Y",
+                TerminalColor::Indexed(1),
+                TerminalColor::Named(0),
+            )])],
             "s",
             None,
             SnapshotKind::Full,
@@ -412,7 +436,11 @@ mod tests {
     #[test]
     fn rgb_colors_render_inline() {
         let html = render_document(
-            &[row(vec![cell("G", TerminalColor::Rgb(18, 52, 86), TerminalColor::Named(0))])],
+            &[row(vec![cell(
+                "G",
+                TerminalColor::Rgb(18, 52, 86),
+                TerminalColor::Named(0),
+            )])],
             "s",
             None,
             SnapshotKind::Full,
@@ -436,13 +464,20 @@ mod tests {
         let mut inverse = cell("I", TerminalColor::Named(1), TerminalColor::Named(2));
         inverse.inverse = true;
         let html = render_document(&[row(vec![inverse])], "s", None, SnapshotKind::Full);
-        assert!(html.contains(r#"<span class="s-f2 s-b1">I</span>"#), "{html}");
+        assert!(
+            html.contains(r#"<span class="s-f2 s-b1">I</span>"#),
+            "{html}"
+        );
     }
 
     #[test]
     fn cell_text_is_escaped() {
         let html = render_document(
-            &[row(vec![cell("<a & \"b\">", TerminalColor::Named(0), TerminalColor::Named(0))])],
+            &[row(vec![cell(
+                "<a & \"b\">",
+                TerminalColor::Named(0),
+                TerminalColor::Named(0),
+            )])],
             "s",
             Some("t<"),
             SnapshotKind::Full,
@@ -458,7 +493,13 @@ mod tests {
         let styled_b = cell("B", TerminalColor::Named(1), TerminalColor::Named(0));
         let plain = cell(" ", TerminalColor::Named(0), TerminalColor::Named(0));
         let html = render_document(
-            &[row(vec![styled_a, styled_b, plain.clone(), plain.clone(), plain])],
+            &[row(vec![
+                styled_a,
+                styled_b,
+                plain.clone(),
+                plain.clone(),
+                plain,
+            ])],
             "s",
             None,
             SnapshotKind::Full,

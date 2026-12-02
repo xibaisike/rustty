@@ -46,8 +46,7 @@ pub const MAX_INDEX_ENTRIES: usize = 20;
 pub const MAX_INDEX_BYTES: usize = 4096;
 
 const INDEX_TITLE: &str = "## Available skills";
-const INDEX_INTRO_LINE: &str =
-    "Load a skill's SKILL.md when its description matches the task.";
+const INDEX_INTRO_LINE: &str = "Load a skill's SKILL.md when its description matches the task.";
 
 /// One discovered skill, server-side only (the manifest path never leaves).
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -191,9 +190,7 @@ impl SkillService {
             let mut names: Vec<String> = match std::fs::read_dir(&root) {
                 Ok(entries) => entries
                     .filter_map(Result::ok)
-                    .filter(|entry| {
-                        entry.file_type().map(|kind| kind.is_dir()).unwrap_or(false)
-                    })
+                    .filter(|entry| entry.file_type().map(|kind| kind.is_dir()).unwrap_or(false))
                     .filter_map(|entry| entry.file_name().into_string().ok())
                     .collect(),
                 Err(_) => continue,
@@ -213,7 +210,10 @@ impl SkillService {
                 skills.push(Skill {
                     id,
                     name: display_name(frontmatter.name.as_deref(), &name),
-                    description: sanitize(frontmatter.description.as_deref(), MAX_DESCRIPTION_CHARS),
+                    description: sanitize(
+                        frontmatter.description.as_deref(),
+                        MAX_DESCRIPTION_CHARS,
+                    ),
                     source: spec.source,
                     root_label: spec.label.to_string(),
                     manifest_path,
@@ -538,12 +538,11 @@ mod tests {
     fn frontmatter_fallbacks_and_sanitization() {
         let fixture = fixture("sanitize");
         let root = project(&fixture).join(".pi/skills");
-        write_skill(
-            &root,
-            "fallback-name",
-            "no frontmatter at all\n# heading\n",
+        write_skill(&root, "fallback-name", "no frontmatter at all\n# heading\n");
+        let long_description = format!(
+            "---\nname: \"Long\"\ndescription: '{}'\n---\n",
+            "d".repeat(400)
         );
-        let long_description = format!("---\nname: \"Long\"\ndescription: '{}'\n---\n", "d".repeat(400));
         write_skill(&root, "long-description", &long_description);
         write_skill(
             &root,
@@ -670,8 +669,15 @@ mod tests {
             assert!(line.starts_with("- "), "{line}");
             assert!(line.ends_with(')'), "{line}");
         }
-        assert!(lines.len() > 2 && lines.len() <= MAX_INDEX_ENTRIES + 2, "{index}");
-        assert!(index.len() > MAX_INDEX_BYTES - 500, "budget used: {}", index.len());
+        assert!(
+            lines.len() > 2 && lines.len() <= MAX_INDEX_ENTRIES + 2,
+            "{index}"
+        );
+        assert!(
+            index.len() > MAX_INDEX_BYTES - 500,
+            "budget used: {}",
+            index.len()
+        );
     }
 
     #[test]
@@ -680,7 +686,10 @@ mod tests {
         entry.name = "Multi\nline".to_string();
         entry.description = "first\nsecond\r\nthird".to_string();
         let index = build_index(std::slice::from_ref(&entry));
-        assert!(index.contains("- Multi line — first second third (manifest: "), "{index}");
+        assert!(
+            index.contains("- Multi line — first second third (manifest: "),
+            "{index}"
+        );
         assert_eq!(index.lines().count(), 3, "{index}");
 
         let prompt = "do the thing\nkeep this\n";

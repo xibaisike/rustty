@@ -42,7 +42,10 @@ struct CommitsQuery {
 pub(crate) fn router() -> Router<AppState> {
     Router::new()
         .route("/context", get(context_handler))
-        .route("/changes", get(changes_handler).post(changes_operation_handler))
+        .route(
+            "/changes",
+            get(changes_handler).post(changes_operation_handler),
+        )
         .route("/branches", get(branches_handler))
         .route("/stashes", get(stashes_handler))
         .route("/stashes/:id", get(stash_detail_handler))
@@ -516,13 +519,26 @@ mod tests {
         // A second ref pointing at the second commit, an annotated tag on it
         // too: tags and non-head branches prove the walk resolves any ref.
         git(&root, &["branch", "feature", &commits[1]]);
-        git(&root, &["tag", "-a", "v1.0", "-m", "first stable", &commits[1]]);
+        git(
+            &root,
+            &["tag", "-a", "v1.0", "-m", "first stable", &commits[1]],
+        );
 
         let mut config = Config::test_default();
         config.file_root = Some(root.clone());
         let git_service = Some(Arc::new(GitService::new(&root).await.unwrap()));
-        let sessions = SessionManager::new(1000, Some(root.to_string_lossy().into_owned()), git_service.clone());
-        assert!(sessions.create_with_argv_and_cwd("e2e", 80, 24, None, Some(root.to_string_lossy().into_owned())));
+        let sessions = SessionManager::new(
+            1000,
+            Some(root.to_string_lossy().into_owned()),
+            git_service.clone(),
+        );
+        assert!(sessions.create_with_argv_and_cwd(
+            "e2e",
+            80,
+            24,
+            None,
+            Some(root.to_string_lossy().into_owned())
+        ));
         let state = AppState {
             snapshot_dir: root.join("snapshots"),
             config: Arc::new(config.clone()),
@@ -545,7 +561,12 @@ mod tests {
         Fixture {
             app: crate::app_router(Arc::new(config), state),
             root,
-            commits: [commits[0].clone(), commits[1].clone(), commits[2].clone(), commits[3].clone()],
+            commits: [
+                commits[0].clone(),
+                commits[1].clone(),
+                commits[2].clone(),
+                commits[3].clone(),
+            ],
             _session_manager: sessions,
         }
     }
@@ -631,11 +652,8 @@ mod tests {
         assert!(names.contains(&"alpha"), "{names:?}");
 
         // 3. Ref-scoped commit walks page deterministically from the cursor.
-        let (status, page_one) = get(
-            &app,
-            &format!("/api/git/commits?{query}&ref=alpha&limit=2"),
-        )
-        .await;
+        let (status, page_one) =
+            get(&app, &format!("/api/git/commits?{query}&ref=alpha&limit=2")).await;
         assert_eq!(status, StatusCode::OK, "{page_one}");
         assert_eq!(page_one["truncated"], true);
         assert_eq!(page_one["commits"][0]["id"], *c4);
@@ -658,16 +676,11 @@ mod tests {
         )
         .await;
         assert_eq!(feature_page["commits"][0]["id"], *c2);
-        let (_, tag_page) =
-            get(&app, &format!("/api/git/commits?{query}&ref=v1.0")).await;
+        let (_, tag_page) = get(&app, &format!("/api/git/commits?{query}&ref=v1.0")).await;
         assert_eq!(tag_page["commits"][0]["id"], *c2);
 
         // 4. Commit file lists carry the porcelain-style status letters.
-        let (status, files) = get(
-            &app,
-            &format!("/api/git/commits/{c3}/files?{query}"),
-        )
-        .await;
+        let (status, files) = get(&app, &format!("/api/git/commits/{c3}/files?{query}")).await;
         assert_eq!(status, StatusCode::OK, "{files}");
         assert_eq!(files["files"].as_array().unwrap().len(), 1);
         assert_eq!(files["files"][0]["path"], "c3.txt");
@@ -723,8 +736,7 @@ mod tests {
             "{refusal}"
         );
         // The failed mutation left the repository exactly where it was.
-        let (_, branches_after) =
-            get(&app, &format!("/api/git/branches?{query}")).await;
+        let (_, branches_after) = get(&app, &format!("/api/git/branches?{query}")).await;
         assert_eq!(
             branches_after["branches"]
                 .as_array()

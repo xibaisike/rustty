@@ -283,7 +283,10 @@ mod tests {
             let argv = argv_of(&fixture, "vim-ro").expect("vim argv");
             assert_eq!(argv.len(), 3, "{argv:?}");
             assert_eq!(argv[1], "-R");
-            assert_eq!(strip_read_only(&argv), vec![argv[0].clone(), argv[2].clone()]);
+            assert_eq!(
+                strip_read_only(&argv),
+                vec![argv[0].clone(), argv[2].clone()]
+            );
 
             cleanup(fixture).await;
             cleanup_dir(&vim_dir).await;
@@ -362,7 +365,10 @@ mod tests {
             let fixture = fixture(true, true).await;
             let cases = [
                 (json!({ "name": "a", "editor": "vim" }), "missing_path"),
-                (json!({ "name": "b", "path": "notes/today.md" }), "missing_editor"),
+                (
+                    json!({ "name": "b", "path": "notes/today.md" }),
+                    "missing_editor",
+                ),
                 (
                     json!({ "name": "c", "editor": "nano", "path": "notes/today.md" }),
                     "unsupported_editor",
@@ -405,11 +411,8 @@ mod tests {
             tokio::fs::create_dir_all(fixture.root.join("work/sub"))
                 .await
                 .unwrap();
-            let (status, body) = post(
-                &fixture.app,
-                json!({ "name": "cwd-1", "cwd": "work/sub" }),
-            )
-            .await;
+            let (status, body) =
+                post(&fixture.app, json!({ "name": "cwd-1", "cwd": "work/sub" })).await;
             assert_eq!(status, StatusCode::CREATED, "{body}");
             assert_eq!(body["name"], "cwd-1");
 
@@ -451,8 +454,7 @@ mod tests {
             ];
             for (index, (cwd, expected_status, expected_code)) in cases.iter().enumerate() {
                 let name = format!("cwd-bad-{index}");
-                let (status, body) =
-                    post(&fixture.app, json!({ "name": name, "cwd": cwd })).await;
+                let (status, body) = post(&fixture.app, json!({ "name": name, "cwd": cwd })).await;
                 assert_eq!(status, *expected_status, "{cwd}: {body}");
                 assert_eq!(body["error"], *expected_code, "{cwd}");
                 assert!(!fixture.sessions.exists(&name), "{cwd}");
@@ -562,7 +564,11 @@ mod tests {
                 }
                 None => Body::empty(),
             };
-            let response = app.clone().oneshot(builder.body(body).unwrap()).await.unwrap();
+            let response = app
+                .clone()
+                .oneshot(builder.body(body).unwrap())
+                .await
+                .unwrap();
             let status = response.status();
             let bytes = axum::body::to_bytes(response.into_body(), usize::MAX)
                 .await
@@ -601,12 +607,19 @@ mod tests {
             .await;
             assert_eq!(status, StatusCode::CONFLICT, "{body}");
             assert_eq!(body["error"], "conflict");
-            let (status, body) =
-                send(&fixture.app, "POST", "/api/files/mkdir?path=docs%2Fa.txt", None).await;
+            let (status, body) = send(
+                &fixture.app,
+                "POST",
+                "/api/files/mkdir?path=docs%2Fa.txt",
+                None,
+            )
+            .await;
             assert_eq!(status, StatusCode::CONFLICT, "{body}");
             assert_eq!(body["error"], "conflict");
             assert_eq!(
-                tokio::fs::read(fixture.root.join("docs/a.txt")).await.unwrap(),
+                tokio::fs::read(fixture.root.join("docs/a.txt"))
+                    .await
+                    .unwrap(),
                 b"alpha"
             );
 
@@ -644,7 +657,9 @@ mod tests {
             assert_eq!(body["path"], "docs/b.txt");
             assert!(!fixture.root.join("docs/a.txt").exists());
             assert_eq!(
-                tokio::fs::read(fixture.root.join("docs/b.txt")).await.unwrap(),
+                tokio::fs::read(fixture.root.join("docs/b.txt"))
+                    .await
+                    .unwrap(),
                 b"alpha"
             );
 
@@ -817,9 +832,7 @@ mod tests {
             spawn_shell(&sessions, "beta", vec!["/bin/sh".to_string()]);
             assert!(sessions.create("idle", 80, 24));
 
-            let snapshot = list_session_processes(State(sessions.clone()))
-                .await
-                .0;
+            let snapshot = list_session_processes(State(sessions.clone())).await.0;
             assert_eq!(snapshot.state, "ready");
             assert_eq!(snapshot.sessions.len(), 3);
 
@@ -836,13 +849,31 @@ mod tests {
                 assert!(pids.contains(&root), "{name} owns its root: {pids:?}");
                 assert!(!pids.contains(&own_pid), "server process never leaks");
                 let root_record = group.processes.iter().find(|p| p.pid == root).unwrap();
-                assert!(root_record.command.contains("sh"), "{}", root_record.command);
+                assert!(
+                    root_record.command.contains("sh"),
+                    "{}",
+                    root_record.command
+                );
             }
             // Trees are disjoint across sessions.
-            let alpha: std::collections::HashSet<u32> = snapshot.sessions.iter()
-                .find(|g| g.name == "alpha").unwrap().processes.iter().map(|p| p.pid).collect();
-            let beta: std::collections::HashSet<u32> = snapshot.sessions.iter()
-                .find(|g| g.name == "beta").unwrap().processes.iter().map(|p| p.pid).collect();
+            let alpha: std::collections::HashSet<u32> = snapshot
+                .sessions
+                .iter()
+                .find(|g| g.name == "alpha")
+                .unwrap()
+                .processes
+                .iter()
+                .map(|p| p.pid)
+                .collect();
+            let beta: std::collections::HashSet<u32> = snapshot
+                .sessions
+                .iter()
+                .find(|g| g.name == "beta")
+                .unwrap()
+                .processes
+                .iter()
+                .map(|p| p.pid)
+                .collect();
             assert!(alpha.is_disjoint(&beta));
 
             let idle = snapshot.sessions.iter().find(|g| g.name == "idle").unwrap();
@@ -854,9 +885,7 @@ mod tests {
             // session tree and must not appear in any group.
             let server_listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
             let port = server_listener.local_addr().unwrap().port();
-            let snapshot = list_session_processes(State(sessions.clone()))
-                .await
-                .0;
+            let snapshot = list_session_processes(State(sessions.clone())).await.0;
             for group in &snapshot.sessions {
                 assert!(
                     group.listeners.iter().all(|l| l.local_port != port),
@@ -895,7 +924,11 @@ mod tests {
                 .expect("session-owned listener");
             assert_eq!(listener.protocol, "tcp");
             assert_eq!(listener.local_address, "127.0.0.1");
-            assert!(listener.command.as_deref().unwrap_or("").contains("http.server"));
+            assert!(listener
+                .command
+                .as_deref()
+                .unwrap_or("")
+                .contains("http.server"));
 
             async fn wait_for_listener(sessions: &std::sync::Arc<SessionManager>) {
                 wait_for(|| {
@@ -1008,12 +1041,10 @@ pub async fn create_session(
                     "File editing is disabled on this server.",
                 ));
             };
-            let (absolute, _relative) = files.resolve_openable_file(path).await.map_err(|e| {
-                (
-                    e.status(),
-                    Json(CreateErrorBody::new(e.code, e.message)),
-                )
-            })?;
+            let (absolute, _relative) = files
+                .resolve_openable_file(path)
+                .await
+                .map_err(|e| (e.status(), Json(CreateErrorBody::new(e.code, e.message))))?;
             let path_var = state
                 .config
                 .editor_path
@@ -1026,7 +1057,11 @@ pub async fn create_session(
                     "vim was not found on the server.",
                 ));
             };
-            Some(editor::vim_argv(&program, &absolute, !state.config.writable))
+            Some(editor::vim_argv(
+                &program,
+                &absolute,
+                !state.config.writable,
+            ))
         }
         (Some("vim"), None) => {
             return Err(fail(
@@ -1066,12 +1101,10 @@ pub async fn create_session(
                     "The workspace file API is disabled on this server.",
                 ));
             };
-            let (absolute, _relative) = files.resolve_openable_directory(cwd).await.map_err(|e| {
-                (
-                    e.status(),
-                    Json(CreateErrorBody::new(e.code, e.message)),
-                )
-            })?;
+            let (absolute, _relative) = files
+                .resolve_openable_directory(cwd)
+                .await
+                .map_err(|e| (e.status(), Json(CreateErrorBody::new(e.code, e.message))))?;
             Some(absolute.to_string_lossy().into_owned())
         }
         None => None,

@@ -69,12 +69,7 @@ pub(crate) async fn handle(
 ) {
     // 1. Registry lookup. Unknown ids (including every id when the server runs
     //    without `--lsp-config`) are rejected before anything spawns.
-    let Some(preset) = query
-        .preset
-        .as_deref()
-        .and_then(|id| lsp.get(id))
-        .cloned()
-    else {
+    let Some(preset) = query.preset.as_deref().and_then(|id| lsp.get(id)).cloned() else {
         let id = query.preset.as_deref().unwrap_or("");
         reject(
             &mut socket,
@@ -136,8 +131,7 @@ pub(crate) async fn handle(
     // 4. Spawn from the registry template only. `${secret:NAME}` values
     //    resolve from the server environment at this moment; failures name
     //    the reference, never a value.
-    let spawned = match bridge::spawn(&preset, &workspace_root, &|name| std::env::var(name).ok())
-    {
+    let spawned = match bridge::spawn(&preset, &workspace_root, &|name| std::env::var(name).ok()) {
         Ok(spawned) => spawned,
         Err(error) => {
             reject(&mut socket, "spawn_failed", &error.to_string()).await;
@@ -379,10 +373,8 @@ mod tests {
             .duration_since(UNIX_EPOCH)
             .unwrap()
             .as_nanos();
-        let dir = std::env::temp_dir().join(format!(
-            "ttyx-lsp-ws-{tag}-{}-{unique}",
-            std::process::id()
-        ));
+        let dir =
+            std::env::temp_dir().join(format!("ttyx-lsp-ws-{tag}-{}-{unique}", std::process::id()));
         let _ = tokio::fs::remove_dir_all(&dir).await;
         tokio::fs::create_dir_all(&dir).await.unwrap();
         dir
@@ -463,10 +455,9 @@ mod tests {
         let url = format!("ws://127.0.0.1:{}{}", server.port, path_and_query);
         let mut request = url.into_client_request().unwrap();
         if let Some(token) = token {
-            request.headers_mut().insert(
-                "authorization",
-                format!("Basic {token}").parse().unwrap(),
-            );
+            request
+                .headers_mut()
+                .insert("authorization", format!("Basic {token}").parse().unwrap());
         }
         let (client, response) = connect_async(request).await.expect("ws handshake");
         assert_eq!(response.status(), 101);
@@ -670,12 +661,8 @@ process.exit(3);
         expect_closed(&mut client).await;
 
         // A path-only request names no preset: the same rejection.
-        let mut client = connect(
-            &server,
-            "/ws/lsp?path=src/main.rs",
-            server.token.as_deref(),
-        )
-        .await;
+        let mut client =
+            connect(&server, "/ws/lsp?path=src/main.rs", server.token.as_deref()).await;
         expect_error(&mut client, "unknown_preset").await;
         expect_closed(&mut client).await;
 
@@ -780,12 +767,18 @@ process.exit(3);
 
         // Client frame -> framed stdin -> echoed as exactly one frame.
         let sent = r#"{"jsonrpc":"2.0","id":7,"method":"stub/echo"}"#;
-        client.send(WsMessage::Text(sent.to_string())).await.unwrap();
+        client
+            .send(WsMessage::Text(sent.to_string()))
+            .await
+            .unwrap();
         assert_eq!(next_text(&mut client).await.as_deref(), Some(sent));
 
         // Byte length framing is exact for non-ASCII payloads.
         let sent = r#"{"jsonrpc":"2.0","id":8,"method":"stub/echo","params":{"text":"héllo→"}}"#;
-        client.send(WsMessage::Text(sent.to_string())).await.unwrap();
+        client
+            .send(WsMessage::Text(sent.to_string()))
+            .await
+            .unwrap();
         assert_eq!(next_text(&mut client).await.as_deref(), Some(sent));
 
         drop(client);

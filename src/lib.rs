@@ -598,7 +598,8 @@ pub async fn start_server(mut cfg: Config) -> anyhow::Result<Server> {
     // file-watch events so that log writes do not flood the watcher.
     if let Some(ref log) = cfg.log {
         if let Some(file_path) = log_file_path(Some(log)) {
-            if let Some(relative_dir) = relative_watch_log_dir(cfg.file_root.as_deref(), file_path) {
+            if let Some(relative_dir) = relative_watch_log_dir(cfg.file_root.as_deref(), file_path)
+            {
                 crate::file_service::add_pruned_dir_name(relative_dir);
             }
         }
@@ -2538,9 +2539,11 @@ mod log_option_tests {
             log_file_path(Some(r"C:\logs\ttyx.log")),
             Some(r"C:\logs\ttyx.log")
         );
-        assert_eq!(log_file_path(Some("info:/var/log/ttyx.log")), Some("/var/log/ttyx.log"));
+        assert_eq!(
+            log_file_path(Some("info:/var/log/ttyx.log")),
+            Some("/var/log/ttyx.log")
+        );
         assert_eq!(log_file_path(Some("debug")), None);
         assert_eq!(log_file_path(None), None);
     }
 }
-

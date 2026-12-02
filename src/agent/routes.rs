@@ -26,8 +26,8 @@ use axum::Json;
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 
-use crate::agent::skills::SkillListing;
 use crate::agent::engines::{registry_from, validate_document, EnginesBody, FieldError};
+use crate::agent::skills::SkillListing;
 use crate::agent::spawn::{AgentManager, Run, RunRequest, SpawnError, KILL_GRACE};
 use crate::config::EnginePublicInfo;
 
@@ -136,10 +136,10 @@ pub async fn replace_engines(
         );
     };
 
-    let parsed: EnginesBody = match serde_json::from_slice(&body) {
-        Ok(parsed) => parsed,
-        Err(error) => {
-            return (
+    let parsed: EnginesBody =
+        match serde_json::from_slice(&body) {
+            Ok(parsed) => parsed,
+            Err(error) => return (
                 StatusCode::BAD_REQUEST,
                 Json(serde_json::json!({
                     "error": "invalid_body",
@@ -147,9 +147,8 @@ pub async fn replace_engines(
                     "fields": [FieldError { field: "engines".into(), message: error.to_string() }],
                 })),
             )
-                .into_response()
-        }
-    };
+                .into_response(),
+        };
     let templates = match validate_document(&parsed) {
         Ok(templates) => templates,
         Err(fields) => {
@@ -166,11 +165,7 @@ pub async fn replace_engines(
     };
 
     if let Err(message) = crate::agent::engines::write_engines_document(&path, &templates).await {
-        return error_response(
-            StatusCode::INTERNAL_SERVER_ERROR,
-            "write_failed",
-            message,
-        );
+        return error_response(StatusCode::INTERNAL_SERVER_ERROR, "write_failed", message);
     }
     // Swap only after the file is durable: a failed write never changes what
     // new runs spawn.
@@ -214,11 +209,9 @@ pub async fn create_run(
             "unknown_skill",
             format!("Unknown skill id(s): {}.", ids.join(", ")),
         ),
-        Err(SpawnError::Plan(reason)) => error_response(
-            StatusCode::BAD_REQUEST,
-            "bad_engine_request",
-            reason,
-        ),
+        Err(SpawnError::Plan(reason)) => {
+            error_response(StatusCode::BAD_REQUEST, "bad_engine_request", reason)
+        }
         Err(SpawnError::UnknownEngine(name)) => error_response(
             StatusCode::BAD_REQUEST,
             "unknown_engine",
@@ -244,10 +237,7 @@ pub async fn create_run(
     }
 }
 
-pub async fn get_run(
-    State(agents): State<Arc<AgentManager>>,
-    Path(id): Path<String>,
-) -> Response {
+pub async fn get_run(State(agents): State<Arc<AgentManager>>, Path(id): Path<String>) -> Response {
     match agents.get(&id) {
         Some(run) => Json(report(&run)).into_response(),
         None => error_response(
@@ -699,10 +689,7 @@ mod tests {
                 .method("POST")
                 .uri("/api/agent/runs")
                 .header(header::CONTENT_TYPE, "application/json")
-                .body(create_body(
-                    "echo",
-                    serde_json::json!({ "cwd": cwd }),
-                ))
+                .body(create_body("echo", serde_json::json!({ "cwd": cwd })))
                 .unwrap();
             let (status, json, _) = json_response(&app, authed(request, token)).await;
             assert_eq!(status, StatusCode::BAD_REQUEST, "{cwd}");
@@ -805,16 +792,22 @@ mod tests {
         });
         let (status, _, text) = json_response(
             &app,
-            authed(put_request("/api/agent/engines", &body.to_string()), token.as_deref()),
+            authed(
+                put_request("/api/agent/engines", &body.to_string()),
+                token.as_deref(),
+            ),
         )
         .await;
         assert_eq!(status, StatusCode::OK, "{text}");
 
         // The written document still loads as a registry, and a restart reads
         // it back unchanged.
-        let written: Value =
-            serde_json::from_str(&tokio::fs::read_to_string(dir.join("engines.json")).await.unwrap())
-                .unwrap();
+        let written: Value = serde_json::from_str(
+            &tokio::fs::read_to_string(dir.join("engines.json"))
+                .await
+                .unwrap(),
+        )
+        .unwrap();
         assert_eq!(written["engines"]["probe"]["models"][0], "legacy-model");
         let registry = crate::config::EngineRegistry::from_config_value(&written)
             .expect("saved document parses");
@@ -847,7 +840,10 @@ mod tests {
         });
         let (status, json, text) = json_response(
             &app,
-            authed(put_request("/api/agent/engines", &body.to_string()), token.as_deref()),
+            authed(
+                put_request("/api/agent/engines", &body.to_string()),
+                token.as_deref(),
+            ),
         )
         .await;
         assert_eq!(status, StatusCode::OK, "{text}");
@@ -856,7 +852,10 @@ mod tests {
         assert_eq!(engines[0]["name"], "saved");
         assert_eq!(engines[0]["models"][1], "m2");
         assert_eq!(engines[0]["apiKeyEnv"], "KEY");
-        assert!(!text.contains("TTYX_SAVED_KEY"), "secret name leaked: {text}");
+        assert!(
+            !text.contains("TTYX_SAVED_KEY"),
+            "secret name leaked: {text}"
+        );
 
         // Unrelated keys survive; the replaced engine is gone.
         let written: Value =
@@ -892,7 +891,10 @@ mod tests {
         });
         let (status, json, text) = json_response(
             &app,
-            authed(put_request("/api/agent/engines", &body.to_string()), token.as_deref()),
+            authed(
+                put_request("/api/agent/engines", &body.to_string()),
+                token.as_deref(),
+            ),
         )
         .await;
         assert_eq!(status, StatusCode::BAD_REQUEST, "{text}");
@@ -920,7 +922,10 @@ mod tests {
         // Malformed JSON (and an unknown field) are also plain 400s.
         let (status, json, _) = json_response(
             &app,
-            authed(put_request("/api/agent/engines", "{ not json"), token.as_deref()),
+            authed(
+                put_request("/api/agent/engines", "{ not json"),
+                token.as_deref(),
+            ),
         )
         .await;
         assert_eq!(status, StatusCode::BAD_REQUEST);
@@ -1184,7 +1189,10 @@ mod tests {
             .await
             .unwrap();
         assert!(log.starts_with("## Available skills\n"), "{log}");
-        assert!(log.contains("- OpenSpec Propose — Draft a change (manifest: "), "{log}");
+        assert!(
+            log.contains("- OpenSpec Propose — Draft a change (manifest: "),
+            "{log}"
+        );
         assert!(log.ends_with("\n\ncompose me"), "{log}");
 
         // Unknown id: 400 naming it, nothing spawned.
@@ -1247,7 +1255,8 @@ mod tests {
     /// Routes honor the reverse-proxy base path exactly like the session API.
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
     async fn agent_routes_mount_under_base_path() {
-        let (app, dir, token) = agent_app(Some(probe_engines()), Some("user:pass"), "/mounted").await;
+        let (app, dir, token) =
+            agent_app(Some(probe_engines()), Some("user:pass"), "/mounted").await;
 
         let request = Request::builder()
             .uri("/mounted/api/agent/engines")

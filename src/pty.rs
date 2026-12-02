@@ -73,8 +73,18 @@ fn find_zsh() -> Option<String> {
         .iter()
         .map(std::path::PathBuf::from)
         .chain(from_path.into_iter().map(|dir| dir.join("zsh")))
-        .find(|candidate| candidate.is_file())
+        .find(|candidate| executable_file(candidate))
         .map(|candidate| candidate.to_string_lossy().into_owned())
+}
+
+#[cfg(not(windows))]
+fn executable_file(candidate: &std::path::Path) -> bool {
+    use std::os::unix::fs::PermissionsExt;
+
+    match std::fs::metadata(candidate) {
+        Ok(metadata) => metadata.is_file() && metadata.permissions().mode() & 0o111 != 0,
+        Err(_) => false,
+    }
 }
 
 /// Spawn a PTY for `session_name`, feed its output into the session manager,
@@ -187,8 +197,7 @@ mod tests {
                 assert!(shell.ends_with("zsh"));
             }
             None => {
-                let expected =
-                    std::env::var("SHELL").unwrap_or_else(|_| "/bin/sh".to_string());
+                let expected = std::env::var("SHELL").unwrap_or_else(|_| "/bin/sh".to_string());
                 assert_eq!(shell, expected);
             }
         }
@@ -264,5 +273,31 @@ mod tests {
         .await;
         assert!(cleared.is_ok(), "root pid cleared after process exit");
         drop(handle);
+    }
+
+    /// Candidate discovery requires both a regular file and at least one
+    /// execute permission bit, not merely a file that exists.
+    #[cfg(unix)]
+    #[test]
+    fn executable_file_checks_execute_permission() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let unique = format!(
+            "ttyx-zsh-permissions-{}-{}",
+            std::process::id(),
+            std::thread::current().name().unwrap_or("test")
+        );
+        let path = std::env::temp_dir().join(unique);
+        std::fs::write(&path, b"#!/bin/sh\n").expect("create candidate");
+
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o644))
+            .expect("make candidate non-executable");
+        assert!(!executable_file(&path));
+
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755))
+            .expect("make candidate executable");
+        assert!(executable_file(&path));
+
+        let _ = std::fs::remove_file(path);
     }
 }

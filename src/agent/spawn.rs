@@ -136,10 +136,9 @@ impl Run {
 
     /// Publish the exit report exactly once (supervisor-only).
     fn set_exit(&self, exit: ExitInfo) {
-        self.progress
-            .send_modify(|p| {
-                p.exit.get_or_insert(exit);
-            });
+        self.progress.send_modify(|p| {
+            p.exit.get_or_insert(exit);
+        });
     }
 }
 
@@ -253,10 +252,7 @@ impl AgentManager {
 
     /// The skill service this manager resolves run ids against.
     pub fn skills(&self) -> Arc<SkillService> {
-        self.skills
-            .read()
-            .expect("skill service poisoned")
-            .clone()
+        self.skills.read().expect("skill service poisoned").clone()
     }
 
     /// Replace the live registry (the settings write path). Runs already
@@ -270,7 +266,11 @@ impl AgentManager {
     }
 
     pub fn get(&self, id: &str) -> Option<Arc<Run>> {
-        self.runs.lock().expect("run registry poisoned").get(id).cloned()
+        self.runs
+            .lock()
+            .expect("run registry poisoned")
+            .get(id)
+            .cloned()
     }
 
     /// All runs, oldest first.
@@ -542,9 +542,7 @@ async fn pump_stderr(run: Arc<Run>, mut source: ChildStderr) {
             Ok(0) | Err(_) => break,
             Ok(n) => {
                 // Send failure = no receivers; stderr is fire-and-forget.
-                let _ = run
-                    .stderr_tx
-                    .send(Bytes::copy_from_slice(&buffer[..n]));
+                let _ = run.stderr_tx.send(Bytes::copy_from_slice(&buffer[..n]));
             }
         }
     }
@@ -605,10 +603,8 @@ mod tests {
             .duration_since(UNIX_EPOCH)
             .unwrap()
             .as_nanos();
-        let dir = std::env::temp_dir().join(format!(
-            "ttyx-agent-{tag}-{}-{unique}",
-            std::process::id()
-        ));
+        let dir =
+            std::env::temp_dir().join(format!("ttyx-agent-{tag}-{}-{unique}", std::process::id()));
         let _ = tokio::fs::remove_dir_all(&dir).await;
         tokio::fs::create_dir_all(&dir).await.unwrap();
         dir
@@ -696,12 +692,7 @@ mod tests {
         let mut templates = BTreeMap::new();
         let mut engine = template(
             "/bin/sh",
-            &[
-                "-c",
-                r#"printf '%s|%s' "$0" "$1""#,
-                "{model}",
-                "{baseUrl}",
-            ],
+            &["-c", r#"printf '%s|%s' "$0" "$1""#, "{model}", "{baseUrl}"],
         );
         engine.models = vec!["fast".to_string(), "slow".to_string()];
         engine.base_url = Some("https://api.example.test".to_string());
@@ -710,7 +701,8 @@ mod tests {
             "plain".to_string(),
             template("/bin/sh", &["-c", "printf 'PLAIN'"]),
         );
-        let manager = AgentManager::new(EngineRegistry::from_templates(templates), dir.join("logs"));
+        let manager =
+            AgentManager::new(EngineRegistry::from_templates(templates), dir.join("logs"));
 
         let run = manager
             .create_run(RunRequest {
@@ -773,10 +765,7 @@ mod tests {
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
     async fn spawn_logs_stdout_verbatim_and_child_has_no_controlling_tty() {
         let dir = temp_dir("verbatim").await;
-        let long_line = format!(
-            r#"{{"type":"message","text":"{}"}}"#,
-            "y".repeat(300)
-        );
+        let long_line = format!(r#"{{"type":"message","text":"{}"}}"#, "y".repeat(300));
         assert!(long_line.len() > 200, "line must exceed any terminal width");
         let script = if cfg!(target_os = "linux") {
             format!(
@@ -876,7 +865,10 @@ mod tests {
         let progress = exited(&run).await;
         assert_eq!(progress.exit.map(|e| e.code), Some(Some(0)));
         let logged = tokio::fs::read(&run.log_path).await.unwrap();
-        assert_eq!(logged, b"ENV=literal-62\nSEC=resolved-62\nhello via stdin\n");
+        assert_eq!(
+            logged,
+            b"ENV=literal-62\nSEC=resolved-62\nhello via stdin\n"
+        );
 
         std::env::remove_var("TTYX_SPAWN_TEST_SECRET_62");
         let _ = tokio::fs::remove_dir_all(&dir).await;
@@ -914,8 +906,7 @@ mod tests {
         exited(&resumed).await;
         let logged = tokio::fs::read(&resumed.log_path).await.unwrap();
         assert_eq!(
-            logged,
-            b"ARG=--session-id\nARG=sess-9\nARG=do it\n",
+            logged, b"ARG=--session-id\nARG=sess-9\nARG=do it\n",
             "resume flag + prompt must follow the template args"
         );
 
@@ -1061,11 +1052,17 @@ mod tests {
             Err(SpawnError::UnknownEngine(name)) => assert_eq!(name, "ghost"),
             other => panic!("expected UnknownEngine, got {other:?}"),
         }
-        match manager.create_run(request("needs-secret", "/nonexistent-ttyx-dir")).await {
+        match manager
+            .create_run(request("needs-secret", "/nonexistent-ttyx-dir"))
+            .await
+        {
             Err(SpawnError::BadCwd(_)) => {}
             other => panic!("expected BadCwd, got {other:?}"),
         }
-        match manager.create_run(request("needs-secret", "relative/dir")).await {
+        match manager
+            .create_run(request("needs-secret", "relative/dir"))
+            .await
+        {
             Err(SpawnError::BadCwd(_)) => {}
             other => panic!("expected BadCwd, got {other:?}"),
         }
@@ -1078,7 +1075,9 @@ mod tests {
 
         assert!(manager.list().is_empty(), "no run may be registered");
         // The log dir may exist but must hold no per-run log files.
-        let created = std::fs::read_dir(&logs).map(|entries| entries.count()).unwrap_or(0);
+        let created = std::fs::read_dir(&logs)
+            .map(|entries| entries.count())
+            .unwrap_or(0);
         assert_eq!(created, 0, "no log file may be created");
 
         let _ = tokio::fs::remove_dir_all(&dir).await;

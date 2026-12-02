@@ -184,7 +184,11 @@ fn frame_hash(snapshot: &ScreenSnapshot) -> u64 {
 
 /// Poll the grid until two consecutive polls hash equally (quiescence), or
 /// the per-page cap elapses — then accept the latest frame as settled.
-async fn settle(sessions: &Arc<SessionManager>, name: &str, cap: Duration) -> Option<ScreenSnapshot> {
+async fn settle(
+    sessions: &Arc<SessionManager>,
+    name: &str,
+    cap: Duration,
+) -> Option<ScreenSnapshot> {
     let start = Instant::now();
     let mut last_hash = None;
     loop {
@@ -487,7 +491,9 @@ mod tests {
             ],
         );
         assert_eq!(
-            wait_for_named_app(&sessions, "pager", "more").await.as_deref(),
+            wait_for_named_app(&sessions, "pager", "more")
+                .await
+                .as_deref(),
             Some("more")
         );
 

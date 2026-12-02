@@ -411,10 +411,7 @@ mod tests {
         let messages = parser.push(&rest).unwrap();
         assert_eq!(
             messages,
-            vec![
-                b"[]".to_vec(),
-                br#"{"jsonrpc":"2.0","id":3}"#.to_vec()
-            ]
+            vec![b"[]".to_vec(), br#"{"jsonrpc":"2.0","id":3}"#.to_vec()]
         );
     }
 
@@ -590,12 +587,7 @@ mod tests {
                 ("PROBE_PLAIN".to_string(), "plain-value".to_string()),
             ]),
         );
-        let mut spawned = spawn(
-            &preset,
-            &dir,
-            &|name| std::env::var(name).ok(),
-        )
-        .expect("spawns");
+        let mut spawned = spawn(&preset, &dir, &|name| std::env::var(name).ok()).expect("spawns");
         // stdout stays clean: the shell writes diagnostics to stdout — read it
         // through the codec (plain text is not framed, so read directly).
         let mut child = spawned.child;
@@ -607,10 +599,11 @@ mod tests {
         spawned.stdout.read_to_string(&mut output).await.unwrap();
         assert!(output.contains("ARGV=fixed-zero|fixed-one"), "{output}");
         let canonical_dir = std::fs::canonicalize(&dir).unwrap();
-        assert!(output.contains(&format!(
-            "CWD={}",
-            canonical_dir.display()
-        )) || output.contains(&format!("CWD={}", dir.display())), "{output}");
+        assert!(
+            output.contains(&format!("CWD={}", canonical_dir.display()))
+                || output.contains(&format!("CWD={}", dir.display())),
+            "{output}"
+        );
         assert!(output.contains("SECRET=bridge-secret-32"), "{output}");
         assert!(output.contains("EXTRA=plain-value"), "{output}");
 

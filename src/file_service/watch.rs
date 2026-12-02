@@ -4,8 +4,7 @@ use std::{
     sync::{
         atomic::{AtomicBool, Ordering},
         mpsc::RecvTimeoutError,
-        Arc, Mutex, RwLock,
-        LazyLock,
+        Arc, LazyLock, Mutex, RwLock,
     },
     time::{Duration, Instant},
 };
@@ -115,7 +114,7 @@ const PRUNED_DIR_NAMES: &[&str] = &[
     "coverage/",
     "__pycache__/",
     "site-packages/",
-    "pnpm/store/"
+    "pnpm/store/",
 ];
 
 /// Extra directory names pruned at runtime (e.g. the parent directory of the
@@ -221,8 +220,6 @@ fn glob_match_inner(pattern: &[u8], name: &[u8]) -> bool {
     }
     pi == pattern.len()
 }
-
-
 
 /// Whether a workspace-relative event path lies inside a pruned subtree.
 /// The watch is registered recursively at the requested root, so on macOS
@@ -678,17 +675,21 @@ impl WatchRegistry {
         let (event_tx, event_rx) = std::sync::mpsc::channel::<Result<NotifyEvent, NotifyError>>();
         let (entries_tx, _) = broadcast::channel::<SharedEvent>(WATCH_EVENT_CAPACITY);
         let shutdown = Arc::new(AtomicBool::new(false));
-        let mut watcher = notify::recommended_watcher(move |res: Result<NotifyEvent, NotifyError>| {
-            let _ = event_tx.send(res);
-        })
-        .map_err(|err| {
-            error!("failed to create file watcher for {}: {err}", watch_root.display());
-            FileError::new(
-                "internal_error",
-                "The watcher could not be created.",
-                Some(path.clone()),
-            )
-        })?;
+        let mut watcher =
+            notify::recommended_watcher(move |res: Result<NotifyEvent, NotifyError>| {
+                let _ = event_tx.send(res);
+            })
+            .map_err(|err| {
+                error!(
+                    "failed to create file watcher for {}: {err}",
+                    watch_root.display()
+                );
+                FileError::new(
+                    "internal_error",
+                    "The watcher could not be created.",
+                    Some(path.clone()),
+                )
+            })?;
 
         let watched_files = Arc::new(WatchedFiles::default());
         #[cfg(target_os = "linux")]
@@ -714,10 +715,16 @@ impl WatchRegistry {
         //   to skip pruned directories at the watch-registration level
         #[cfg(target_os = "linux")]
         {
-            info!("registering per-directory file watches at {} (Linux/inotify)", watch_root.display());
+            info!(
+                "registering per-directory file watches at {} (Linux/inotify)",
+                watch_root.display()
+            );
             register_watches_recursive(&mut watcher, &watch_root, &root, &watched_dirs)?;
-            info!("per-directory file watches registered at {} ({} directories)", 
-                  watch_root.display(), watched_dirs.len());
+            info!(
+                "per-directory file watches registered at {} ({} directories)",
+                watch_root.display(),
+                watched_dirs.len()
+            );
         }
         #[cfg(not(target_os = "linux"))]
         {
@@ -726,18 +733,27 @@ impl WatchRegistry {
             // volume event against every path registered with a stream, so a
             // per-directory registration list burns CPU in fseventsd and
             // multiplies it for every concurrent connection.
-            info!("registering recursive file watch at {} (macOS/fseventsd)", watch_root.display());
+            info!(
+                "registering recursive file watch at {} (macOS/fseventsd)",
+                watch_root.display()
+            );
             watcher
                 .watch(&watch_root, RecursiveMode::Recursive)
                 .map_err(|err| {
-                    error!("failed to start file watcher for {}: {err}", watch_root.display());
+                    error!(
+                        "failed to start file watcher for {}: {err}",
+                        watch_root.display()
+                    );
                     FileError::new(
                         "internal_error",
                         "The watcher could not be started.",
                         Some(path.clone()),
                     )
                 })?;
-            info!("recursive file watch registered at {} (macOS/fseventsd)", watch_root.display());
+            info!(
+                "recursive file watch registered at {} (macOS/fseventsd)",
+                watch_root.display()
+            );
         }
 
         // The worker lives on a dedicated thread and owns the native
@@ -751,9 +767,27 @@ impl WatchRegistry {
                 // Scan existing files first to populate the initial watched set.
                 scan_initial_files(&worker_watch_root, &worker_file_root, &worker_watched_files);
                 #[cfg(target_os = "linux")]
-                run_watch_worker(worker_file_root, worker_watch_root, watcher, event_rx, entries_tx, shutdown, worker_watched_files, Some(worker_watched_dirs));
+                run_watch_worker(
+                    worker_file_root,
+                    worker_watch_root,
+                    watcher,
+                    event_rx,
+                    entries_tx,
+                    shutdown,
+                    worker_watched_files,
+                    Some(worker_watched_dirs),
+                );
                 #[cfg(not(target_os = "linux"))]
-                run_watch_worker(worker_file_root, worker_watch_root, watcher, event_rx, entries_tx, shutdown, worker_watched_files, None);
+                run_watch_worker(
+                    worker_file_root,
+                    worker_watch_root,
+                    watcher,
+                    event_rx,
+                    entries_tx,
+                    shutdown,
+                    worker_watched_files,
+                    None,
+                );
                 let mut inner = worker_registry.inner.lock().unwrap();
                 if inner
                     .get(&worker_key)
@@ -763,7 +797,10 @@ impl WatchRegistry {
                 }
             })
             .map_err(|err| {
-                error!("failed to spawn file watch worker for {}: {err}", watch_root.display());
+                error!(
+                    "failed to spawn file watch worker for {}: {err}",
+                    watch_root.display()
+                );
                 FileError::new(
                     "internal_error",
                     "The watcher could not be started.",
@@ -783,13 +820,18 @@ impl WatchRegistry {
     /// given path, or `None` if no watch is active for that path.
     pub fn watched_files(&self, watch_root: &Path) -> Option<Vec<String>> {
         let inner = self.inner.lock().unwrap();
-        inner.get(watch_root).map(|shared| shared.watched_files.snapshot())
+        inner
+            .get(watch_root)
+            .map(|shared| shared.watched_files.snapshot())
     }
 
     /// Returns the total number of files being watched across all roots.
     pub fn total_watched_count(&self) -> usize {
         let inner = self.inner.lock().unwrap();
-        inner.values().map(|shared| shared.watched_files.len()).sum()
+        inner
+            .values()
+            .map(|shared| shared.watched_files.len())
+            .sum()
     }
 
     /// Returns the watch roots currently being observed.
@@ -971,30 +1013,22 @@ fn remove_watch_for_deleted_dir(
 fn run_watch_worker(
     // file_root is the configured file service root, used to compute
     // workspace-relative paths for events and pruned-path checks.
-    #[cfg(target_os = "linux")]
-    file_root: PathBuf,
-    #[cfg(not(target_os = "linux"))]
-    file_root: PathBuf,
+    #[cfg(target_os = "linux")] file_root: PathBuf,
+    #[cfg(not(target_os = "linux"))] file_root: PathBuf,
     // watch_root is the directory being watched; used to build full paths
     // for filesystem operations (e.g. joining relative paths back to absolutes).
-    #[cfg(target_os = "linux")]
-    watch_root: PathBuf,
-    #[cfg(not(target_os = "linux"))]
-    watch_root: PathBuf,
+    #[cfg(target_os = "linux")] watch_root: PathBuf,
+    #[cfg(not(target_os = "linux"))] watch_root: PathBuf,
     // Owned only to keep the native watcher alive for the thread's
     // lifetime; dropped when the worker exits.
-    #[cfg(target_os = "linux")]
-    mut watcher: notify::RecommendedWatcher,
-    #[cfg(not(target_os = "linux"))]
-    _watcher: notify::RecommendedWatcher,
+    #[cfg(target_os = "linux")] mut watcher: notify::RecommendedWatcher,
+    #[cfg(not(target_os = "linux"))] _watcher: notify::RecommendedWatcher,
     event_rx: std::sync::mpsc::Receiver<Result<NotifyEvent, NotifyError>>,
     entries_tx: broadcast::Sender<SharedEvent>,
     shutdown: Arc<AtomicBool>,
     watched_files: Arc<WatchedFiles>,
-    #[cfg(target_os = "linux")]
-    watched_dirs: Option<Arc<WatchedDirs>>,
-    #[cfg(not(target_os = "linux"))]
-    _watched_dirs: Option<()>,
+    #[cfg(target_os = "linux")] watched_dirs: Option<Arc<WatchedDirs>>,
+    #[cfg(not(target_os = "linux"))] _watched_dirs: Option<()>,
 ) {
     let mut debouncer = WatchDebouncer::default();
     loop {
@@ -1166,25 +1200,21 @@ async fn watch_stream(
             };
             let payload = match event {
                 Ok(SharedEvent::Entry(entry)) => watch_payload(&entry, session_id.clone()),
-                Ok(SharedEvent::Error(message)) => {
-                    serde_json::to_string(&WatchErrorEvent {
-                        kind: "watcher-error",
-                        message,
-                        session_id: session_id.clone(),
-                    })
-                    .unwrap()
-                }
+                Ok(SharedEvent::Error(message)) => serde_json::to_string(&WatchErrorEvent {
+                    kind: "watcher-error",
+                    message,
+                    session_id: session_id.clone(),
+                })
+                .unwrap(),
                 // A lagging subscriber missed events; tell it to resync
                 // instead of silently displaying stale state.
-                Err(broadcast::error::RecvError::Lagged(_)) => {
-                    serde_json::to_string(&WatchEvent {
-                        kind: "resync-required",
-                        path: String::new(),
-                        old_path: None,
-                        session_id: session_id.clone(),
-                    })
-                    .unwrap()
-                }
+                Err(broadcast::error::RecvError::Lagged(_)) => serde_json::to_string(&WatchEvent {
+                    kind: "resync-required",
+                    path: String::new(),
+                    old_path: None,
+                    session_id: session_id.clone(),
+                })
+                .unwrap(),
                 Err(broadcast::error::RecvError::Closed) => break,
             };
             if payload_tx.send(payload).await.is_err() {
@@ -1239,8 +1269,8 @@ mod tests {
     use notify::event::{Event as NotifyEvent, EventKind, ModifyKind, RenameMode};
 
     use super::{
-        event_entries, is_ignored_watch_path,  is_pruned_event_path,
-        WatchDebouncer, WatchEntry, WATCH_DEBOUNCE_WINDOW,
+        event_entries, is_ignored_watch_path, is_pruned_event_path, WatchDebouncer, WatchEntry,
+        WATCH_DEBOUNCE_WINDOW,
     };
 
     fn entry(kind: &'static str, path: &str, old_path: Option<&str>) -> WatchEntry {
@@ -1345,8 +1375,6 @@ mod tests {
         .is_empty());
     }
 
-
-
     #[test]
     fn pruned_event_paths_match_ancestor_components() {
         assert!(is_pruned_event_path("node_modules/pkg/index.js"));
@@ -1378,9 +1406,7 @@ mod tests {
     fn drops_pruned_events_without_requesting_resync() {
         // Pruned directories are not state changes the client can observe,
         // so neither an entry nor a resync signal is produced.
-        assert!(
-            entries(EventKind::Modify(ModifyKind::Any), &["/root/target"]).is_empty()
-        );
+        assert!(entries(EventKind::Modify(ModifyKind::Any), &["/root/target"]).is_empty());
         assert_eq!(
             entries(
                 EventKind::Modify(ModifyKind::Any),

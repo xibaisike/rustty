@@ -132,12 +132,7 @@ impl SnapshotStore {
     }
 
     /// Atomically rename a snapshot within its session directory.
-    pub fn rename(
-        &self,
-        session: &str,
-        from: &str,
-        to: &str,
-    ) -> Result<SnapshotMeta, StoreError> {
+    pub fn rename(&self, session: &str, from: &str, to: &str) -> Result<SnapshotMeta, StoreError> {
         let source = self.checked_file(session, from)?;
         if !source.exists() {
             return Err(StoreError::NotFound);
@@ -238,9 +233,7 @@ pub fn validate_name(name: &str) -> Result<(), StoreError> {
     let valid = match chars.next() {
         Some(first) if first.is_ascii_alphanumeric() => {
             name.len() <= 64
-                && chars.all(|ch| {
-                    ch.is_ascii_alphanumeric() || matches!(ch, '.' | '_' | '-')
-                })
+                && chars.all(|ch| ch.is_ascii_alphanumeric() || matches!(ch, '.' | '_' | '-'))
         }
         _ => false,
     };
@@ -350,7 +343,8 @@ mod tests {
             "19700101-000000",
             "epoch formats as midnight new year"
         );
-        let name = timestamp_name(UNIX_EPOCH + std::time::Duration::from_secs(19_782 * 86_400 + 3723));
+        let name =
+            timestamp_name(UNIX_EPOCH + std::time::Duration::from_secs(19_782 * 86_400 + 3723));
         assert_eq!(name, "20240229-010203");
     }
 
@@ -365,9 +359,23 @@ mod tests {
         let base = timestamp_name(SystemTime::now());
         fs::write(dir.join(format!("{base}.html")), "taken").unwrap();
 
-        let first = store.create("s", None, &html(SnapshotKind::Full, "a"), SnapshotKind::Full).unwrap();
+        let first = store
+            .create(
+                "s",
+                None,
+                &html(SnapshotKind::Full, "a"),
+                SnapshotKind::Full,
+            )
+            .unwrap();
         assert_eq!(first.name, format!("{base}-2"));
-        let second = store.create("s", None, &html(SnapshotKind::Full, "b"), SnapshotKind::Full).unwrap();
+        let second = store
+            .create(
+                "s",
+                None,
+                &html(SnapshotKind::Full, "b"),
+                SnapshotKind::Full,
+            )
+            .unwrap();
         assert_eq!(second.name, format!("{base}-3"));
         // Names stay unique and validated-looking.
         for meta in [&first, &second] {
@@ -379,15 +387,25 @@ mod tests {
     fn create_rejects_invalid_and_duplicate_names() {
         let temp = TempDir::new("reject");
         let store = SnapshotStore::new(temp.0.clone());
-        for bad in ["", "/etc", "..", ".hidden", "a/b", "a b", "-lead", "_lead", &"x".repeat(65)] {
-            assert!(
-                matches!(
-                    store.create("s", Some(bad), "x", SnapshotKind::Full),
-                    Err(StoreError::InvalidName)
-                ),
-            );
+        for bad in [
+            "",
+            "/etc",
+            "..",
+            ".hidden",
+            "a/b",
+            "a b",
+            "-lead",
+            "_lead",
+            &"x".repeat(65),
+        ] {
+            assert!(matches!(
+                store.create("s", Some(bad), "x", SnapshotKind::Full),
+                Err(StoreError::InvalidName)
+            ),);
         }
-        store.create("s", Some("mine"), "x", SnapshotKind::Full).unwrap();
+        store
+            .create("s", Some("mine"), "x", SnapshotKind::Full)
+            .unwrap();
         assert!(matches!(
             store.create("s", Some("mine"), "x", SnapshotKind::Full),
             Err(StoreError::DuplicateName)
@@ -405,10 +423,7 @@ mod tests {
                 store.create(session, None, "x", SnapshotKind::Full),
                 Err(StoreError::InvalidName)
             ));
-            assert!(matches!(
-                store.list(session),
-                Err(StoreError::InvalidName)
-            ));
+            assert!(matches!(store.list(session), Err(StoreError::InvalidName)));
         }
         // Traversal was rejected before any directory was created.
         assert_eq!(fs::read_dir(&temp.0).unwrap().count(), 0);
@@ -421,9 +436,21 @@ mod tests {
         let store = SnapshotStore::new(temp.0.clone());
         assert!(store.list("s").unwrap().is_empty());
 
-        store.create("s", Some("one"), &html(SnapshotKind::Full, "hello"), SnapshotKind::Full).unwrap();
         store
-            .create("s", Some("two"), &html(SnapshotKind::Deep, &"x".repeat(4096)), SnapshotKind::Deep)
+            .create(
+                "s",
+                Some("one"),
+                &html(SnapshotKind::Full, "hello"),
+                SnapshotKind::Full,
+            )
+            .unwrap();
+        store
+            .create(
+                "s",
+                Some("two"),
+                &html(SnapshotKind::Deep, &"x".repeat(4096)),
+                SnapshotKind::Deep,
+            )
             .unwrap();
         // Foreign files are ignored.
         fs::write(temp.0.join("s").join("notes.txt"), "nope").unwrap();
@@ -444,7 +471,14 @@ mod tests {
     fn rename_validates_and_moves_atomically() {
         let temp = TempDir::new("rename");
         let store = SnapshotStore::new(temp.0.clone());
-        store.create("s", Some("before"), &html(SnapshotKind::Deep, "body"), SnapshotKind::Deep).unwrap();
+        store
+            .create(
+                "s",
+                Some("before"),
+                &html(SnapshotKind::Deep, "body"),
+                SnapshotKind::Deep,
+            )
+            .unwrap();
 
         for bad in ["", "..", ".x", "has/slash", "has space"] {
             assert!(matches!(
@@ -452,7 +486,9 @@ mod tests {
                 Err(StoreError::InvalidName)
             ));
         }
-        store.create("s", Some("taken"), "x", SnapshotKind::Full).unwrap();
+        store
+            .create("s", Some("taken"), "x", SnapshotKind::Full)
+            .unwrap();
         assert!(matches!(
             store.rename("s", "before", "taken"),
             Err(StoreError::DuplicateName)
@@ -465,8 +501,14 @@ mod tests {
         let renamed = store.rename("s", "before", "after").unwrap();
         assert_eq!(renamed.name, "after");
         assert_eq!(renamed.kind, SnapshotKind::Deep);
-        assert_eq!(store.read("s", "after").unwrap(), html(SnapshotKind::Deep, "body"));
-        assert!(matches!(store.read("s", "before"), Err(StoreError::NotFound)));
+        assert_eq!(
+            store.read("s", "after").unwrap(),
+            html(SnapshotKind::Deep, "body")
+        );
+        assert!(matches!(
+            store.read("s", "before"),
+            Err(StoreError::NotFound)
+        ));
         // The duplicate-rejected renames left both originals intact.
         assert!(temp.0.join("s").join("taken.html").exists());
     }
@@ -475,11 +517,16 @@ mod tests {
     fn delete_removes_the_file_and_lists_cleanly() {
         let temp = TempDir::new("delete");
         let store = SnapshotStore::new(temp.0.clone());
-        store.create("s", Some("gone"), "x", SnapshotKind::Full).unwrap();
+        store
+            .create("s", Some("gone"), "x", SnapshotKind::Full)
+            .unwrap();
 
         store.delete("s", "gone").unwrap();
         assert!(store.list("s").unwrap().is_empty());
-        assert!(matches!(store.delete("s", "gone"), Err(StoreError::NotFound)));
+        assert!(matches!(
+            store.delete("s", "gone"),
+            Err(StoreError::NotFound)
+        ));
         assert!(matches!(
             store.delete("s", "../escape"),
             Err(StoreError::InvalidName)
@@ -490,8 +537,22 @@ mod tests {
     fn restart_style_reread_from_disk_preserves_snapshots() {
         let temp = TempDir::new("restart");
         let first_boot = SnapshotStore::new(temp.0.clone());
-        first_boot.create("s", Some("keep"), &html(SnapshotKind::Deep, "kept"), SnapshotKind::Deep).unwrap();
-        first_boot.create("s", None, &html(SnapshotKind::Full, "ts"), SnapshotKind::Full).unwrap();
+        first_boot
+            .create(
+                "s",
+                Some("keep"),
+                &html(SnapshotKind::Deep, "kept"),
+                SnapshotKind::Deep,
+            )
+            .unwrap();
+        first_boot
+            .create(
+                "s",
+                None,
+                &html(SnapshotKind::Full, "ts"),
+                SnapshotKind::Full,
+            )
+            .unwrap();
         drop(first_boot);
 
         // A fresh store instance (simulating a server restart) sees the
@@ -501,7 +562,10 @@ mod tests {
         assert_eq!(list.len(), 2);
         let keep = list.iter().find(|m| m.name == "keep").unwrap();
         assert_eq!(keep.kind, SnapshotKind::Deep);
-        assert_eq!(second_boot.read("s", "keep").unwrap(), html(SnapshotKind::Deep, "kept"));
+        assert_eq!(
+            second_boot.read("s", "keep").unwrap(),
+            html(SnapshotKind::Deep, "kept")
+        );
     }
 
     #[test]

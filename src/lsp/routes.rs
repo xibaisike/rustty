@@ -249,13 +249,8 @@ mod tests {
     /// like every other authenticated API route.
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
     async fn catalog_requires_authentication_and_honors_the_base_path() {
-        let (app, dir, token) = catalog_app(
-            Some(catalog_entries()),
-            None,
-            Some("user:pass"),
-            "/mounted",
-        )
-        .await;
+        let (app, dir, token) =
+            catalog_app(Some(catalog_entries()), None, Some("user:pass"), "/mounted").await;
         let token = token.as_deref();
 
         // Unauthenticated: 401 under the mounted path.
@@ -301,10 +296,7 @@ mod tests {
         let mut config = Config::test_default();
         config.lsp_config = Some(path);
         let error = build_app(config).await.expect_err("startup rejects");
-        assert!(
-            error.to_string().contains("invalid lsp config"),
-            "{error}"
-        );
+        assert!(error.to_string().contains("invalid lsp config"), "{error}");
 
         let _ = tokio::fs::remove_dir_all(&dir).await;
     }

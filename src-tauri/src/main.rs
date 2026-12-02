@@ -15,18 +15,12 @@ fn repo_path(relative: &str) -> PathBuf {
         .join(relative)
 }
 
-/// Resolve a bundled resource by name, falling back to the repository path
-/// for unpackaged dev runs. `tauri dev`/`tauri build` copy `bundle.resources`
-/// into the resource dir (there `config.json` and `catalog/` are used, so a
-/// packaged app runs with no external files); a plain `cargo run` never
-/// populates it, so the repo copies are used instead. `None` when neither
-/// location exists, leaving the server's own defaults (and its
-/// unavailable-catalog degradation) in place.
-///
-/// The repository fallback is anchored at the compile-time checkout, which is
-/// meaningless once the app is packaged and moved off the build machine, so a
-/// release build never takes it — a missing bundled resource yields `None`
-/// rather than a dangling path under the builder's home directory.
+/// Resolve a bundled resource, preferring the Tauri resource dir populated by
+/// `tauri dev`/`tauri build`. Plain `cargo run` leaves that dir empty, so dev
+/// builds fall back to the repo checkout; release builds never do, because the
+/// fallback is anchored at the compile-time `CARGO_MANIFEST_DIR`, which is
+/// meaningless on any other machine. `None` when neither location exists, so
+/// the server keeps its defaults instead of a dangling path.
 fn bundled_path(app: &tauri::AppHandle, name: &str, repo_relative: &str) -> Option<PathBuf> {
     if let Ok(dir) = app.path().resource_dir() {
         let candidate = dir.join(name);

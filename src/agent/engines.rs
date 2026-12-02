@@ -107,7 +107,9 @@ fn has_nul(text: &str) -> bool {
 
 /// Validate the whole map and convert it into storable templates. Every error
 /// is collected (bounded) so the dialog can show all problems at once.
-pub fn validate_document(body: &EnginesBody) -> Result<BTreeMap<String, EngineTemplate>, Vec<FieldError>> {
+pub fn validate_document(
+    body: &EnginesBody,
+) -> Result<BTreeMap<String, EngineTemplate>, Vec<FieldError>> {
     let mut errors = Vec::new();
     let mut templates = BTreeMap::new();
 
@@ -123,7 +125,10 @@ pub fn validate_document(body: &EnginesBody) -> Result<BTreeMap<String, EngineTe
             errors.push(FieldError::new(at("cmd"), "A command is required."));
         }
         if has_nul(&wire.cmd) {
-            errors.push(FieldError::new(at("cmd"), "The command contains a NUL byte."));
+            errors.push(FieldError::new(
+                at("cmd"),
+                "The command contains a NUL byte.",
+            ));
         }
         for (index, arg) in wire.args.iter().enumerate() {
             if has_nul(arg) {
@@ -250,8 +255,8 @@ pub async fn write_engines_document(
         return Err("engines config must be a JSON object".to_string());
     };
 
-    let engines_value = serde_json::to_value(engines)
-        .map_err(|error| format!("cannot encode engines: {error}"))?;
+    let engines_value =
+        serde_json::to_value(engines).map_err(|error| format!("cannot encode engines: {error}"))?;
     object.insert("engines".to_string(), engines_value);
 
     let encoded = serde_json::to_string_pretty(&document)
@@ -330,7 +335,10 @@ mod tests {
         let templates = validate_document(&parsed).expect("valid");
         let template = &templates["claude"];
         assert_eq!(template.models.len(), 2);
-        assert_eq!(template.base_url.as_deref(), Some("https://api.example.test"));
+        assert_eq!(
+            template.base_url.as_deref(),
+            Some("https://api.example.test")
+        );
         assert_eq!(
             template.api_key(),
             Some(("ANTHROPIC_API_KEY", "ANTHROPIC_API_KEY"))
