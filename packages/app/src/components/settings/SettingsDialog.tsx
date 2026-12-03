@@ -33,6 +33,7 @@ import type { IconThemeRecord, ThemeRecord } from "../../utils/themeApi";
 import { ThemeIconImage } from "../common/ThemeIconImage";
 import { AgentsSection } from "./sections/agents/AgentsSection";
 import { FilesSection } from "./sections/files/FilesSection";
+import { GeneralSection } from "./sections/general/GeneralSection";
 import { HotkeysSection } from "./sections/hotkeys/HotkeysSection";
 import { LspSection } from "./sections/lsp/LspSection";
 import { ServerSection } from "./sections/server/ServerSection";
@@ -90,6 +91,7 @@ function ToggleRow({
 }
 
 export type SettingsSectionId =
+  | "general"
   | "appearance"
   | "features"
   | "server"
@@ -104,6 +106,14 @@ export type SettingsSectionId =
  * one consistent 24-grid stroke glyph that inherits the tab's text color.
  */
 const SECTION_ICON_PATHS: Record<SettingsSectionId, React.ReactNode> = {
+  general: (
+    <>
+      <path d="M5 4v6M5 14v6M12 4v2M12 10v10M19 4v10M19 18v2" />
+      <circle cx="5" cy="12" r="2" />
+      <circle cx="12" cy="8" r="2" />
+      <circle cx="19" cy="16" r="2" />
+    </>
+  ),
   appearance: (
     <>
       <circle cx="12" cy="12" r="4.2" />
@@ -177,6 +187,12 @@ export const SETTINGS_SECTIONS: ReadonlyArray<{
   group: string;
   description: string;
 }> = [
+  {
+    id: "general",
+    label: "General",
+    group: "Personalize",
+    description: "Cursor, font, and Option-key behavior for terminals.",
+  },
   {
     id: "appearance",
     label: "Appearance",
@@ -815,6 +831,7 @@ export function SettingsDialog({
                 role="tabpanel"
                 aria-labelledby={tabId}
               >
+                {activeSection === "general" ? <GeneralSection /> : null}
                 {activeSection === "appearance" ? <AppearanceSection /> : null}
                 {activeSection === "features" ? (
                   <FeaturesSection

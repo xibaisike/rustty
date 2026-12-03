@@ -7,6 +7,7 @@ import type { ClientOptions, FlowControl } from "./components/terminal/xterm";
 import { Env } from "./contants/env";
 import { KitThemeDriver } from "./KitThemeDriver";
 import { apiUrl, wsUrl } from "./server/endpoint";
+import { defaultGeneralPreferences } from "./settings/general/store";
 import { TerminalThemeDriver } from "./TerminalThemeDriver";
 import { getTerminalTheme } from "./theme";
 
@@ -27,12 +28,10 @@ const clientOptions: ClientOptions = {
   localEchoTimeoutMs: 200,
 };
 const termOptions: ITerminalOptions = {
-  fontSize: 13,
-  fontFamily:
-    'Menlo,Consolas,"Liberation Mono",Courier,"PingFang SC","Hiragino Sans GB","Microsoft YaHei","Noto Sans Mono CJK SC",monospace',
-  lineHeight: 1.2,
+  // The General section's documented defaults; ThemedTerminal overlays the
+  // device's stored preferences on top of these.
+  ...defaultGeneralPreferences(),
   rescaleOverlappingGlyphs: true,
-  macOptionIsMeta: true,
   macOptionClickForcesSelection: true,
   theme: getTerminalTheme(),
   allowProposedApi: true,

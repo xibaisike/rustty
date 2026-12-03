@@ -4,6 +4,7 @@ use std::sync::{Arc, Mutex};
 use tracing::info;
 
 use crate::session::SessionManager;
+use crate::shell::integration;
 
 /// Spawned PTY process handle.
 pub struct PtyHandle {
@@ -105,6 +106,8 @@ pub fn spawn(
     } else {
         (argv[0].clone(), argv.iter().skip(1).cloned().collect())
     };
+    let inject_zsh_integration = argv.is_empty() && integration::is_zsh(&program);
+
 
     let pty_system = NativePtySystem::default();
     let pair = pty_system.openpty(PtySize {
@@ -119,6 +122,17 @@ pub fn spawn(
         cmd.arg(&arg);
     }
     cmd.env("TERM", &terminal_type);
+    if inject_zsh_integration {
+        if let Some(dir) = integration::zsh_integration_dir() {
+            // The wrapper rc restores ZDOTDIR from _TTYX_ZDOTDIR; an absent
+            // original must stay absent (the wrapper then unsets ZDOTDIR).
+            match std::env::var_os("ZDOTDIR") {
+                Some(original) => cmd.env("_TTYX_ZDOTDIR", original),
+                None => cmd.env_remove("_TTYX_ZDOTDIR"),
+            }
+            cmd.env("ZDOTDIR", dir);
+        }
+    }
     if let Some(ref dir) = cwd {
         cmd.cwd(dir);
     }
@@ -272,6 +286,63 @@ mod tests {
         })
         .await;
         assert!(cleared.is_ok(), "root pid cleared after process exit");
+        drop(handle);
+    }
+
+
+    /// With the injected ZDOTDIR wrapper, a default zsh reports its cwd via
+    /// OSC 7 on every prompt — no shell profile support or /proc needed
+    /// (the macOS path). `cd /` must land in the session metadata.
+    #[cfg(unix)]
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn default_zsh_reports_cwd_via_injected_osc7_hook() {
+        if find_zsh().is_none() {
+            return;
+        }
+        let sessions = SessionManager::new(100, None, None);
+        assert!(sessions.create("osc7-inject", 80, 24));
+
+        let handle = spawn(
+            "osc7-inject".to_string(),
+            Vec::new(),
+            None,
+            "xterm-256color".to_string(),
+            80,
+            24,
+            sessions.clone(),
+            15,
+        )
+        .expect("spawn default shell");
+
+        // Wait for the first prompt's report, then change directory.
+        let first = tokio::time::timeout(std::time::Duration::from_secs(10), async {
+            loop {
+                let cwd = sessions.with("osc7-inject", |s| s.session_metadata.cwd.clone());
+                if cwd.flatten().is_some() {
+                    break;
+                }
+                tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+            }
+        })
+        .await;
+        assert!(first.is_ok(), "injected hook reports the spawn cwd");
+        assert!(
+            sessions.with("osc7-inject", |s| s.osc7_reported) == Some(true),
+            "cwd arrived via OSC 7, not a fallback probe"
+        );
+
+        handle.write(b"cd /\n").expect("write cd");
+        let changed = tokio::time::timeout(std::time::Duration::from_secs(10), async {
+            loop {
+                let cwd = sessions.with("osc7-inject", |s| s.session_metadata.cwd.clone());
+                if cwd.flatten().as_deref() == Some("/") {
+                    break;
+                }
+                tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+            }
+        })
+        .await;
+        assert!(changed.is_ok(), "cd / lands in session metadata via OSC 7");
         drop(handle);
     }
 

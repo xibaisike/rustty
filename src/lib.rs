@@ -19,6 +19,7 @@ mod term;
 mod term_state;
 mod theme_service;
 mod ws;
+mod shell;
 
 use std::net::SocketAddr;
 use std::sync::Arc;
@@ -605,6 +606,21 @@ pub async fn start_server(mut cfg: Config) -> anyhow::Result<Server> {
         }
     }
 
+    // --ignore-pattern names a file of prune patterns (one per line); a
+    // named-but-unreadable file fails fast so a typo never silently loses
+    // the ignore list.
+    if let Some(ref path) = cfg.ignore_pattern {
+        let text = std::fs::read_to_string(path).map_err(|err| {
+            anyhow::anyhow!("cannot read ignore pattern file {}: {err}", path.display())
+        })?;
+        for line in text.lines() {
+            let pattern = line.trim();
+            if !pattern.is_empty() && !pattern.starts_with('#') {
+                crate::file_service::add_pruned_dir_name(pattern.to_string());
+            }
+        }
+    }
+
     let interface = cfg
         .interface
         .clone()
@@ -924,6 +940,7 @@ mod tests {
             static_dir: None,
             index: None,
             file_root,
+            ignore_pattern: None,
             file_text_limit: 2 * 1024 * 1024,
             file_upload_limit: 100 * 1024 * 1024,
             base_path: base_path.to_string(),

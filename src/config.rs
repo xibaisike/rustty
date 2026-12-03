@@ -92,6 +92,13 @@ pub struct Config {
     #[arg(long)]
     pub file_root: Option<PathBuf>,
 
+    /// Ignore file whose lines are glob patterns pruned from file-watch
+    /// events (one pattern per line; blank lines and `#` comments are
+    /// skipped). Same syntax as the built-in prune list: `*`, `?`, `[abc]`,
+    /// trailing `/` for directories, multi-segment patterns match anywhere.
+    #[arg(long)]
+    pub ignore_pattern: Option<PathBuf>,
+
     /// Maximum UTF-8 text file size in bytes
     #[arg(long, default_value_t = 2 * 1024 * 1024)]
     pub file_text_limit: u64,
@@ -860,6 +867,7 @@ impl Config {
             static_dir: None,
             index: None,
             file_root: None,
+            ignore_pattern: None,
             file_text_limit: 2 * 1024 * 1024,
             file_upload_limit: 100 * 1024 * 1024,
             base_path: String::new(),
@@ -982,6 +990,17 @@ mod tests {
             std::env::temp_dir().join("ttyx").join("snapshots")
         );
     }
+
+    #[test]
+    fn ignore_pattern_flag_parses_into_the_config() {
+        let config =
+            Config::try_parse_from(["ttyd", "--ignore-pattern", "/srv/.watchignore"]).expect("parse");
+        assert_eq!(config.ignore_pattern, Some(PathBuf::from("/srv/.watchignore")));
+
+        let config = Config::try_parse_from(["ttyd"]).expect("parse");
+        assert!(config.ignore_pattern.is_none());
+    }
+
 
     #[test]
     fn help_lists_the_snapshot_dir_flag() {

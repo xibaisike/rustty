@@ -1,6 +1,7 @@
 mod content;
 mod error;
 mod http;
+mod pattern;
 mod search;
 mod service;
 mod types;
@@ -28,7 +29,9 @@ pub use types::{
     SearchFile, SearchPage, TextFile, TreeEntry, TreePage,
 };
 #[allow(unused_imports)]
-pub use watch::{add_pruned_dir_name, watch_handler, WatchRegistry};
+pub use pattern::add_pruned_dir_name;
+#[allow(unused_imports)]
+pub use watch::{watch_handler, WatchRegistry};
 
 #[cfg(test)]
 mod tests {

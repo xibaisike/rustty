@@ -97,6 +97,7 @@ fn desktop_config(app: &tauri::AppHandle, port: u16) -> tty_rust::Config {
                 .into_owned(),
         ),
         file_root: app.path().home_dir().ok(),
+        ignore_pattern: None,
         file_text_limit: 2 * 1024 * 1024,
         file_upload_limit: 100 * 1024 * 1024,
         base_path: String::new(),
