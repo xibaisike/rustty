@@ -1,9 +1,5 @@
 name: PR Agent
 on:
-  pull_request_target:
-    types: ["opened", "reopened"]
-  pull_request_review_comment:
-    types: ["created", "edited"]
   pull_request_review:
     types: ["submitted", "edited"]
   issue_comment:
@@ -26,10 +22,10 @@ jobs:
           OPENAI_API_BASE: ${{ secrets.OPENAI_BASE }}
           OPENAI_KEY: ${{ secrets.OPENAI_KEY }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          config.model: "dashscope/qwen3.8-max"
+          config.model: ${{ vars.PR_MODEL }}
           github_action_config.auto_review: "true"
           github_action_config.auto_describe: "true"
           github_action_config.auto_improve: "true"
           config.fallback_models: '["dashscope/qwen-max"]'
-          config.custom_model_max_tokens: 32000
+          config.custom_model_max_tokens: 64000
           github_action_config.pr_actions: '["opened", "reopened", "ready_for_review", "review_requested"]'
