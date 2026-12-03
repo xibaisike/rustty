@@ -2,6 +2,7 @@ import { useMemo } from "react";
 import { useStore } from "zustand";
 import type { SessionMetadata } from "../../components/terminal/xterm/protocol/types";
 import { workspaceSearchApi } from "../../controller/WorkspaceSearchController";
+import { resolveFileNavigation } from "../../utils/fileApi";
 import type {
   ActiveSessionApi,
   ActiveSessionState,
@@ -45,6 +46,10 @@ export function getSharedActiveSessionModel(): ActiveSessionModel {
  * into the shared WorkspaceSearchModel through its filename-scope setter, so
  * "find by name" searches in the folder the shell is on.
  *
+ * The shell cwd is absolute but the scope field is workspace-relative, so
+ * each cwd is resolved through /api/files/navigation first; a cwd outside
+ * the workspace falls back to the workspace root ("").
+ *
  * Scope of the reaction, on purpose:
  * - A fetch for an *inactive* session is remembered but not applied — the
  *   shell's panels follow the active session.
@@ -60,9 +65,28 @@ function followActiveSessionCwd(model: ActiveSessionModel): void {
     for (const [sessionId, cwd] of cwdBySession) {
       if (applied.get(sessionId) === cwd) continue;
       applied.set(sessionId, cwd);
-      if (sessionId === activeSessionId) {
-        workspaceSearchApi.setFilenameScope(cwd);
-      }
+      if (sessionId !== activeSessionId) continue;
+      void resolveFileNavigation(cwd).then(
+        (result) => {
+          // The resolution is async: apply only if this cwd is still the
+          // active session's latest, never overwriting a newer scope.
+          const state = model.store.getState();
+          if (
+            state.activeSessionId !== sessionId ||
+            state.cwdBySession.get(sessionId) !== cwd
+          ) {
+            return;
+          }
+          workspaceSearchApi.setFilenameScope(
+            result.state === "outsideWorkspace" ? "" : result.path,
+          );
+        },
+        () => {
+          // Navigation failure keeps the current scope; forget the attempt
+          // so a later frame of the same cwd retries.
+          if (applied.get(sessionId) === cwd) applied.delete(sessionId);
+        },
+      );
     }
     for (const sessionId of applied.keys()) {
       if (!cwdBySession.has(sessionId)) applied.delete(sessionId);

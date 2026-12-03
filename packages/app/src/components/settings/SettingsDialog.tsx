@@ -400,11 +400,11 @@ function ThemeCard({ theme }: { theme: ThemeRecord }) {
       {theme.variants.dark && (
         <ChromeSwatchRow variant={theme.variants.dark} mode="dark" />
       )}
-      {/* {terminalPreview("dark")} */}
+      {terminalPreview("dark")}
       {theme.variants.light && (
         <ChromeSwatchRow variant={theme.variants.light} mode="light" />
       )}
-      {/* {terminalPreview("light")} */}
+      {terminalPreview("light")}
     </button>
   );
 }
@@ -740,8 +740,11 @@ export function SettingsDialog({
                 Settings
               </DialogTitle>
               <DialogDescription className="ttyd-settings__subtitle">
-                Tune ttyx to your taste — drafts ask before they're discarded.
+                Changes apply immediately. Drafts ask before they're discarded.
               </DialogDescription>
+            </span>
+            <span className="ttyd-settings__header-kbd" aria-hidden="true">
+              <kbd>Esc</kbd> to close
             </span>
           </DialogHeader>
           <div className="ttyd-settings__body">

@@ -1,4 +1,13 @@
-import { Button, Switch } from "@ttyx/ui-kit";
+import {
+  Button,
+  NumberInput,
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+  Switch,
+} from "@ttyx/ui-kit";
 import { useEffect, useState } from "react";
 
 import { detectPlatform } from "../../../../hotkeys/types";
@@ -36,31 +45,65 @@ const FONT_WEIGHTS: ReadonlyArray<{ value: string; label: string }> = [
   })),
 ];
 
+const OPTION_KEY_MODES: ReadonlyArray<{ value: string; label: string }> = [
+  { value: "none", label: "None" },
+  { value: "alt", label: "Sends Alt" },
+];
+
 function fieldId(label: string): string {
   return `general-${label.toLowerCase().replace(/\s+/g, "-")}`;
 }
 
+function PreferenceSelect({
+  label,
+  value,
+  options,
+  onChange,
+}: {
+  label: string;
+  value: string;
+  options: ReadonlyArray<{ value: string; label: string }>;
+  onChange: (value: string) => void;
+}) {
+  return (
+    <div className="ttyd-settings__field">
+      <label className="ttyd-settings__field-label" htmlFor={fieldId(label)}>
+        {label}
+      </label>
+      <Select value={value} onValueChange={onChange}>
+        <SelectTrigger id={fieldId(label)} className="w-full">
+          <SelectValue>
+            {(current) =>
+              options.find((option) => option.value === current)?.label ??
+              current
+            }
+          </SelectValue>
+        </SelectTrigger>
+        <SelectContent>
+          {options.map((option) => (
+            <SelectItem key={option.value} value={option.value}>
+              {option.label}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+    </div>
+  );
+}
+
 /**
- * A draft input: typing stays local, and the store only sees a commit the
- * parser accepts. A rejected commit snaps back to the stored value.
+ * A draft text input: typing stays local, and the store only sees a commit on
+ * blur/Enter. A rejected commit snaps back to the stored value.
  */
 function CommitInput({
   label,
   value,
   onCommit,
-  type = "text",
-  min,
-  max,
-  step,
   placeholder,
 }: {
   label: string;
   value: string;
   onCommit: (raw: string) => boolean;
-  type?: "text" | "number";
-  min?: number;
-  max?: number;
-  step?: number;
   placeholder?: string;
 }) {
   const [draft, setDraft] = useState(value);
@@ -76,10 +119,7 @@ function CommitInput({
       <input
         id={fieldId(label)}
         className="ttyd-settings__input"
-        type={type}
-        min={min}
-        max={max}
-        step={step}
+        type="text"
         placeholder={placeholder}
         value={draft}
         onChange={(event) => setDraft(event.target.value)}
@@ -92,17 +132,44 @@ function CommitInput({
   );
 }
 
-function commitNumber(
-  raw: string,
-  min: number,
-  max: number,
-  apply: (value: number) => void,
-): boolean {
-  const value = Number(raw);
-  if (raw.trim() === "" || !Number.isFinite(value)) return false;
-  if (value < min || value > max) return false;
-  apply(value);
-  return true;
+/**
+ * A numeric preference on the kit stepper. Typing stays a draft until
+ * blur/Enter (`deferExternalValueWhileFocused`), so a half-typed value never
+ * reaches the terminal; settling clamps into the preference's range.
+ */
+function NumberField({
+  label,
+  value,
+  min,
+  max,
+  step,
+  onChange,
+}: {
+  label: string;
+  value: number;
+  min: number;
+  max: number;
+  step?: number;
+  onChange: (value: number) => void;
+}) {
+  return (
+    <div className="ttyd-settings__field">
+      <label className="ttyd-settings__field-label" htmlFor={fieldId(label)}>
+        {label}
+      </label>
+      <NumberInput
+        id={fieldId(label)}
+        value={value}
+        min={min}
+        max={max}
+        step={step}
+        deferExternalValueWhileFocused
+        onValueChange={onChange}
+        containerClassName="ttyd-settings__number"
+        className="text-left"
+      />
+    </div>
+  );
 }
 
 export function GeneralSection() {
@@ -112,30 +179,15 @@ export function GeneralSection() {
   return (
     <section className="ttyd-settings__section" data-testid="settings-general">
       <h3 className="ttyd-settings__section-label">Cursor</h3>
-      <div className="ttyd-settings__field">
-        <label
-          className="ttyd-settings__field-label"
-          htmlFor={fieldId("Style")}
-        >
-          Style
-        </label>
-        <select
-          id={fieldId("Style")}
-          className="ttyd-settings__select"
+      <div className="ttyd-settings__grid ttyd-settings__grid--pair">
+        <PreferenceSelect
+          label="Style"
           value={prefs.cursorStyle}
-          onChange={(event) =>
-            setGeneralPreference(
-              "cursorStyle",
-              event.target.value as CursorStyle,
-            )
+          options={CURSOR_STYLES}
+          onChange={(value) =>
+            setGeneralPreference("cursorStyle", value as CursorStyle)
           }
-        >
-          {CURSOR_STYLES.map(({ value, label }) => (
-            <option key={value} value={value}>
-              {label}
-            </option>
-          ))}
-        </select>
+        />
       </div>
       <div className="ttyd-settings__row">
         <label className="ttyd-settings__row-label" htmlFor={fieldId("Blink")}>
@@ -165,82 +217,47 @@ export function GeneralSection() {
           return true;
         }}
       />
-      <div className="ttyd-settings__field">
-        <label
-          className="ttyd-settings__field-label"
-          htmlFor={fieldId("Weight")}
-        >
-          Weight
-        </label>
-        <select
-          id={fieldId("Weight")}
-          className="ttyd-settings__select"
+      <div className="ttyd-settings__grid ttyd-settings__grid--trio">
+        <PreferenceSelect
+          label="Weight"
           value={String(prefs.fontWeight)}
-          onChange={(event) => {
-            const raw = event.target.value;
+          options={FONT_WEIGHTS}
+          onChange={(raw) =>
             setGeneralPreference(
               "fontWeight",
               raw === "normal" || raw === "bold" ? raw : Number(raw),
-            );
-          }}
-        >
-          {FONT_WEIGHTS.map(({ value, label }) => (
-            <option key={value} value={value}>
-              {label}
-            </option>
-          ))}
-        </select>
+            )
+          }
+        />
+        <NumberField
+          label="Size"
+          min={FONT_SIZE_MIN}
+          max={FONT_SIZE_MAX}
+          value={prefs.fontSize}
+          onChange={(value) => setGeneralPreference("fontSize", value)}
+        />
+        <NumberField
+          label="Line height"
+          min={LINE_HEIGHT_MIN}
+          max={LINE_HEIGHT_MAX}
+          step={0.1}
+          value={prefs.lineHeight}
+          onChange={(value) => setGeneralPreference("lineHeight", value)}
+        />
       </div>
-      <CommitInput
-        label="Size"
-        type="number"
-        min={FONT_SIZE_MIN}
-        max={FONT_SIZE_MAX}
-        value={String(prefs.fontSize)}
-        onCommit={(raw) =>
-          commitNumber(raw, FONT_SIZE_MIN, FONT_SIZE_MAX, (value) =>
-            setGeneralPreference("fontSize", value),
-          )
-        }
-      />
-      <CommitInput
-        label="Line height"
-        type="number"
-        min={LINE_HEIGHT_MIN}
-        max={LINE_HEIGHT_MAX}
-        step={0.1}
-        value={String(prefs.lineHeight)}
-        onCommit={(raw) =>
-          commitNumber(raw, LINE_HEIGHT_MIN, LINE_HEIGHT_MAX, (value) =>
-            setGeneralPreference("lineHeight", value),
-          )
-        }
-      />
 
       {mac ? (
         <>
           <h3 className="ttyd-settings__section-label">Keyboard</h3>
-          <div className="ttyd-settings__field">
-            <label
-              className="ttyd-settings__field-label"
-              htmlFor={fieldId("Option key")}
-            >
-              Option key
-            </label>
-            <select
-              id={fieldId("Option key")}
-              className="ttyd-settings__select"
+          <div className="ttyd-settings__grid ttyd-settings__grid--pair">
+            <PreferenceSelect
+              label="Option key"
               value={prefs.macOptionIsMeta ? "alt" : "none"}
-              onChange={(event) =>
-                setGeneralPreference(
-                  "macOptionIsMeta",
-                  event.target.value === "alt",
-                )
+              options={OPTION_KEY_MODES}
+              onChange={(value) =>
+                setGeneralPreference("macOptionIsMeta", value === "alt")
               }
-            >
-              <option value="none">None</option>
-              <option value="alt">Sends Alt</option>
-            </select>
+            />
           </div>
         </>
       ) : null}
@@ -249,8 +266,12 @@ export function GeneralSection() {
         Changes apply to every open terminal immediately and persist on this
         device.
       </p>
-      <div className="ttyd-settings__actions">
-        <Button size="sm" onClick={() => resetGeneralPreferences()}>
+      <div className="ttyd-settings__actions ttyd-settings__actions--footer">
+        <Button
+          size="sm"
+          variant="destructive"
+          onClick={() => resetGeneralPreferences()}
+        >
           Reset to defaults
         </Button>
       </div>

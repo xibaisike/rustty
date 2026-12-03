@@ -32,12 +32,12 @@ serve_config_script() {
         exit 127
     fi
 
-    python3 "$script_dir/ttyx-config.py" "$config_file"
+    python3 "$script_dir/ttyx-config.py" "$config_file" "$@"
 }
 
 if [ "${1-}" = "serve" ]; then
     shift
-    config_script=$(serve_config_script) || {
+    config_script=$(serve_config_script "$@") || {
         printf >&2 'ttyx: invalid serve config: %s\n' "$PWD/config.json"
         exit 2
     }
