@@ -13,6 +13,11 @@
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
+#[cfg(unix)]
+use std::os::unix::{
+    fs::{DirBuilderExt, MetadataExt, OpenOptionsExt, PermissionsExt},
+};
+
 /// Wrapper `.zshenv`: run the user's `.zshenv` from the original ZDOTDIR.
 /// ZDOTDIR itself is restored later, in `.zshrc`, so zsh keeps reading the
 /// wrapper for the rc stage.
@@ -57,12 +62,67 @@ pub(crate) fn zsh_integration_dir() -> Option<&'static Path> {
     ZDOTDIR
         .get_or_init(|| {
             let dir = std::env::temp_dir().join(format!("ttyx-zsh-{}", std::process::id()));
-            std::fs::create_dir_all(&dir).ok()?;
-            std::fs::write(dir.join(".zshenv"), ZSHENV).ok()?;
-            std::fs::write(dir.join(".zshrc"), ZSHRC).ok()?;
-            Some(dir)
+
+            #[cfg(unix)]
+            {
+                match create_private_wrapper_dir(&dir) {
+                    Ok(()) => Some(dir),
+                    Err(_) => None,
+                }
+            }
+
+            #[cfg(not(unix))]
+            {
+                None
+            }
         })
         .as_deref()
+}
+
+#[cfg(unix)]
+fn create_private_wrapper_dir(dir: &Path) -> std::io::Result<()> {
+    use std::fs::DirBuilder;
+
+    // Fail closed if the PID-named directory already exists.  This avoids
+    // reusing a directory whose contents or ownership may be attacker-controlled.
+    let mut builder = DirBuilder::new();
+    builder.mode(0o700);
+    builder.create(dir)?;
+
+    let metadata = std::fs::symlink_metadata(dir)?;
+    if !metadata.is_dir() {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::InvalidData,
+            "zsh integration wrapper is not a directory",
+        ));
+    }
+    if metadata.uid() != unsafe { libc::geteuid() } as u32 {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::PermissionDenied,
+            "zsh integration wrapper is owned by another user",
+        ));
+    }
+    if metadata.permissions().mode() & 0o777 != 0o700 {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::PermissionDenied,
+            "zsh integration wrapper has unexpected permissions",
+        ));
+    }
+
+    write_create_new_private(&dir.join(".zshenv"), ZSHENV)?;
+    write_create_new_private(&dir.join(".zshrc"), ZSHRC)?;
+    Ok(())
+}
+
+#[cfg(unix)]
+fn write_create_new_private(path: &Path, contents: &str) -> std::io::Result<()> {
+    use std::io::Write;
+
+    let mut options = std::fs::OpenOptions::new();
+    options.write(true).create_new(true).mode(0o600);
+    let mut file = options.open(path)?;
+    file.write_all(contents.as_bytes())?;
+    file.sync_all()
 }
 
 /// Whether `program` is a zsh binary (by basename, covering `/bin/zsh`,

@@ -2775,6 +2775,7 @@ dependencies = [
  "gix-diff",
  "hex",
  "hostname",
+ "libc",
  "mime_guess",
  "notify",
  "portable-pty",
