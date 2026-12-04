@@ -4,9 +4,10 @@ import { Meta } from "@storybook/addon-docs/blocks";
 
 # Styling and tokens
 
-The kit has one source of truth for visual decisions: CSS custom properties in
-`src/styles/tokens.css`. Components never hard-code a colour, a radius or a
-shadow; they read tokens or the shared `@utility` classes built on them.
+The kit's light and dark colours come from `src/styles/themes/ttyx-{light,dark}.json`,
+compiled into `tokens.generated.css` by `pnpm run tokens:generate`. System grammar
+lives in `src/styles/tokens.css`: radius, elevation, interaction, and type tokens.
+Components consume the tokens through shared classes.
 
 ## The three layers
 
@@ -35,15 +36,10 @@ shadow; they read tokens or the shared `@utility` classes built on them.
 | Status | `--status-success`, `--status-warning`, `--status-error`, `--status-info` | Feedback, never decoration |
 | Primary | `--primary-base`, `--primary-text`, `--primary-foreground` | The one primary action and its text |
 
-Hover, active, and selected states are `color-mix()` derivations of these
-bases. Override a base and the states re-tune with it — there is no second
-palette to maintain.
-
-```css
-:root {
-  --primary-base: oklch(0.62 0.17 250);
-}
-```
+State utilities use `color-mix()` with the semantic tokens. To change the
+default palette, edit the ttyx theme JSON presets and run `pnpm run
+tokens:generate`; the generator derives readable text and state colours
+alongside the base colours.
 
 See **Foundations/Colors** for live swatches in both themes.
 
@@ -64,9 +60,15 @@ See **Foundations/Typography**.
 
 ## Elevation and motion
 
-Elevation is a grammar, not a pile of box-shadows: surfaces sit on the ladder,
-raised controls use `oc-raised`, and overlays use `oc-modal-shadow`. Motion is
-short (100–200 ms), eased out, and always respects `prefers-reduced-motion`.
+Surfaces separate by tone and a single hairline. Fields stay flat; controls take
+a short shadow, and transient overlays take the floating or modal shadow.
+Corners follow the 4/6/8px scale. Keyboard focus draws a 2px accent ring; focused
+fields strengthen their inset edge instead.
+
+Enabled buttons lift 1px on hover and press down 1px at scale .985. Hover takes
+150ms, press 90ms. Tabs and disabled controls stay still; reduced motion removes
+movement. Epilogue and JetBrains Mono ship locally, with system fallbacks for
+unsupported glyphs.
 
 ```tsx
 <button className="oc-raised-button bg-surface-elevated px-3 py-1.5">

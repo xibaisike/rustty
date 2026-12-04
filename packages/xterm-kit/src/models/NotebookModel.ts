@@ -195,6 +195,50 @@ export const DEFAULT_NOTEBOOK_CONFIG: NotebookConfigState = {
   theme: "",
 };
 
+/**
+ * Merge a config patch, ignoring explicit `undefined` values. TS permits
+ * `{ cwd: undefined }` in a `Partial<NotebookConfigState>`, and a bare object
+ * spread would let it clobber the default — leaving `config.cwd` undefined
+ * despite the all-strings invariant. Every field is required here, so an
+ * omitted/undefined key always means "leave the current value alone".
+ */
+function patchConfig(
+  base: NotebookConfigState,
+  patch: Partial<NotebookConfigState> | undefined,
+): NotebookConfigState {
+  if (patch === undefined) return base;
+  const next = { ...base };
+  let changed = false;
+  if (patch.engine !== undefined && patch.engine !== base.engine) {
+    next.engine = patch.engine;
+    changed = true;
+  }
+  if (patch.model !== undefined && patch.model !== base.model) {
+    next.model = patch.model;
+    changed = true;
+  }
+  if (patch.keyRef !== undefined && patch.keyRef !== base.keyRef) {
+    next.keyRef = patch.keyRef;
+    changed = true;
+  }
+  if (
+    patch.contextBlock !== undefined &&
+    patch.contextBlock !== base.contextBlock
+  ) {
+    next.contextBlock = patch.contextBlock;
+    changed = true;
+  }
+  if (patch.cwd !== undefined && patch.cwd !== base.cwd) {
+    next.cwd = patch.cwd;
+    changed = true;
+  }
+  if (patch.theme !== undefined && patch.theme !== base.theme) {
+    next.theme = patch.theme;
+    changed = true;
+  }
+  return changed ? next : base;
+}
+
 const FRAME_FALLBACK_MS = 16;
 
 function insertAt<T>(items: readonly T[], item: T, atIndex?: number): T[] {
@@ -518,8 +562,7 @@ export class NotebookModel {
 
   constructor(options: NotebookModelOptions = {}) {
     const config: NotebookConfigState = {
-      ...DEFAULT_NOTEBOOK_CONFIG,
-      ...(options.initialConfig ?? {}),
+      ...patchConfig(DEFAULT_NOTEBOOK_CONFIG, options.initialConfig),
     };
     this.#store = createStore<NotebookSnapshot>()(() => ({
       version: 0,
@@ -645,7 +688,7 @@ export class NotebookModel {
         runs[run.runId] = stub;
       }
       return {
-        config: { ...state.config, ...(hydration.config ?? {}) },
+        config: patchConfig(state.config, hydration.config),
         cells,
         cellIds: regroupRunOutputs(cellIds, cells, runs),
         runs,
@@ -903,7 +946,10 @@ export class NotebookModel {
   }
 
   setConfig(patch: Partial<NotebookConfigState>): void {
-    this.#emit((state) => ({ config: { ...state.config, ...patch } }));
+    this.#emit((state) => {
+      const config = patchConfig(state.config, patch);
+      return config === state.config ? {} : { config };
+    });
   }
 
   // ---------- runs ----------

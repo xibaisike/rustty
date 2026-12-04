@@ -1,0 +1,43 @@
+{
+  "metadata": {
+    "id": "ttyx-dark",
+    "name": "ttyx",
+    "variant": "dark",
+    "description": "Soot and lime: near-black surfaces with a pale lime action colour",
+    "version": "1.0.0",
+    "author": "ttyx",
+    "provenance": "derived from: openchamber/packages/ui/src/lib/theme/themes/openchamber-dark.json @ 2b94db847 (theme schema; colours authored for ttyx)"
+  },
+  "colors": {
+    "primary": {
+      "base": "#dafa9c",
+      "hover": "#e4fcb8",
+      "active": "#c5e887",
+      "foreground": "#141414",
+      "muted": "#dafa9c80"
+    },
+    "surface": {
+      "background": "#0f0f0f",
+      "foreground": "#ffffff",
+      "muted": "#141414",
+      "mutedForeground": "#a3a3a0",
+      "elevated": "#1a1a1a",
+      "subtle": "#222222",
+      "overlay": "#00000099"
+    },
+    "interactive": {
+      "border": "#424242",
+      "borderHover": "#60605a",
+      "selection": "#dafa9c24",
+      "focusRing": "#dafa9c",
+      "hover": "#ffffff1f",
+      "active": "#ffffff2e"
+    },
+    "status": {
+      "error": "#ff8b80",
+      "warning": "#e3bc66",
+      "success": "#83c99b",
+      "info": "#85b4fa"
+    }
+  }
+}

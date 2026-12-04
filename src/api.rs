@@ -178,10 +178,14 @@ mod tests {
             if with_files {
                 config.file_root = Some(root.clone());
             }
+            let sessions = SessionManager::new(1000, None, None);
             let mut state = AppState {
                 snapshot_dir: root.join("snapshots"),
                 config: Arc::new(config.clone()),
-                sessions: SessionManager::new(1000, None, None),
+                captures: Arc::new(crate::snapshot::capture::state::CaptureManager::new(
+                    sessions.clone(),
+                )),
+                sessions,
                 hostname: "test".to_string(),
                 file_service: None,
                 git_service: None,
@@ -522,10 +526,14 @@ mod tests {
             if with_files {
                 config.file_root = Some(root.clone());
             }
+            let sessions = SessionManager::new(1000, None, None);
             let mut state = AppState {
                 snapshot_dir: root.join("snapshots"),
                 config: Arc::new(config.clone()),
-                sessions: SessionManager::new(1000, None, None),
+                captures: Arc::new(crate::snapshot::capture::state::CaptureManager::new(
+                    sessions.clone(),
+                )),
+                sessions,
                 hostname: "test".to_string(),
                 file_service: None,
                 git_service: None,

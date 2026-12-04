@@ -2,17 +2,13 @@ import type { Meta, StoryObj } from "@storybook/react";
 
 import { docs, source } from "../lib/story-docs";
 
-/**
- * The raised metaphor: an inset hairline plus a soft shadow, calibrated per
- * theme. The hairline colour is `--oc-raised-edge`, so a control that needs a
- * different edge (an invalid field) overrides one variable instead of a
- * shadow string.
- */
 function Elevation() {
   return (
     <div className="flex w-full max-w-3xl flex-col gap-6 p-6">
       <section className="flex flex-col gap-3">
-        <h3 className="typography-ui-label font-medium">Raised controls</h3>
+        <h3 className="typography-ui-label font-medium">
+          Raised controls and flat fields
+        </h3>
         <div className="flex flex-wrap items-center gap-3">
           <button
             type="button"
@@ -68,9 +64,11 @@ function Elevation() {
       </section>
 
       <p className="typography-meta text-muted-foreground">
-        Flip the toolbar theme: the hairline is lighter-on-darker in dark mode
-        (`--oc-raised-edge` mixes less of the foreground), so the same classes
-        keep reading as lit rather than painted.
+        Flip the toolbar theme: inset borders use the theme&apos;s neutral
+        interactive edge. Fields stay flat with a 1px hairline and a 2px lime
+        focus edge; invalid fields keep their error colour. Controls use one
+        short shadow, while floating and modal shadows are reserved for
+        transient surfaces. Radii are 4, 6 and 8px, with no bevel or sheen.
       </p>
     </div>
   );
@@ -82,18 +80,19 @@ const meta: Meta = {
   tags: ["autodocs"],
   parameters: {
     ...docs(
-      `Elevation is a small vocabulary, not a shadow scale. A raised control gets \`oc-raised\` (hairline + soft shadow) or \`oc-raised-button\` when it also carries a tint. A dialog gets \`oc-surface-elevated oc-modal-shadow\` plus \`oc-window-corners\` so the popup's silhouette matches the host window.
+      `Elevation is a small vocabulary, not a shadow scale. Controls use one short raised shadow; fields are flat with inset borders. Floating and modal shadows are reserved for transient surfaces, not persistent panels. There is no bevel, sheen or simulated lighting.
 
 | Utility | Where it belongs |
 | --- | --- |
-| \`oc-raised\` | Inputs, small buttons, list rows. |
-| \`oc-raised-button\` | Tinted (primary/destructive/info) buttons. |
-| \`oc-field\` | Text fields: the raised edge plus field background. |
-| \`oc-surface-elevated\` | Panels and cards that sit above the canvas. |
-| \`oc-modal-shadow\` | Dialogs and menus only. |
-| \`oc-window-corners\` | Popups whose host has rounded corners. |
+| \`oc-raised\` | Small controls: a 1px inset border plus the short control shadow. |
+| \`oc-raised-button\` | Tinted buttons: the same short control shadow, without a sheen. |
+| \`oc-field\` | Flat fields: neutral 1px inset border, 2px lime focus edge; invalid fields retain the error edge on focus. Overrides the shadow from \`oc-raised\`. |
+| \`oc-surface-elevated\` | Surface tone and text context, not a shadow. |
+| \`oc-modal-shadow\` | Transient dialogs and menus only. |
+| \`oc-window-corners\` | 8px popup corners. |
+| \`rounded-sm\` / \`rounded-md\` / \`rounded-lg\` | Sharp 4px / 6px / 8px radii; \`rounded-xl\` also resolves to 8px. |
 
-Never combine two shadows: pick the tier for the surface, and override \`--oc-raised-edge\` when the edge colour must signal a state.`,
+Inset borders use \`--oc-raised-edge\` with the theme's neutral interactive border. State changes the edge, not the elevation. Never stack raised and floating/modal shadows on the same surface.`,
       `<button className="oc-raised rounded-md border bg-secondary px-3">Neutral</button>
 <button className="oc-raised-button rounded-md border">Tinted</button>
 <input className="oc-raised oc-field rounded-md" />

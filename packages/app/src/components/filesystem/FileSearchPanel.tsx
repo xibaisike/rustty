@@ -9,7 +9,7 @@ import {
   Input,
 } from "@ttyx/ui-kit";
 import { useEffect, useRef, useState } from "react";
-import { VscEdit, VscFilter, VscReplace } from "react-icons/vsc";
+import { VscReplace } from "react-icons/vsc";
 import { useWorkspaceSearchController } from "../../controller/WorkspaceSearchController";
 import { openFile } from "../../dock/fileActions";
 import type {
@@ -60,14 +60,15 @@ const REGEX_REPLACE_PLACEHOLDER = "$1, ${name}";
 /** True when the active mode carries a non-empty include or exclude filter —
  * used to open the filters disclosure with the filters already visible. */
 function hasActiveFilters(controller: Controller): boolean {
-  return controller.mode === "content"
-    ? Boolean(
-        controller.contentInclude.trim() || controller.contentExclude.trim(),
-      )
-    : Boolean(
-        controller.filename.include.trim() ||
-          controller.filename.exclude.trim(),
-      );
+  return activeFilterCount(controller) > 0;
+}
+
+function activeFilterCount(controller: Controller): number {
+  const [include, exclude] =
+    controller.mode === "content"
+      ? [controller.contentInclude, controller.contentExclude]
+      : [controller.filename.include, controller.filename.exclude];
+  return [include, exclude].filter((pattern) => pattern.trim()).length;
 }
 
 function skippedNotice(skippedBinary: number, skippedLarge: number): string {
@@ -77,31 +78,54 @@ function skippedNotice(skippedBinary: number, skippedLarge: number): string {
   return parts.length === 0 ? "" : `Skipped ${parts.join(" and ")} files.`;
 }
 
+/* Notice tints follow the explorer's grammar: a hairline in the status tone
+   over a faint fill of the same tone, so a notice reads as one card rather
+   than loose coloured text. */
+const NOTICE_BASE =
+  "flex items-center gap-1.5 rounded-md border px-2 py-1.5 typography-micro";
+const NOTICE_ERROR = `${NOTICE_BASE} border-[color-mix(in_srgb,var(--status-error)_24%,transparent)] bg-[color-mix(in_srgb,var(--status-error)_6%,transparent)] text-[color:var(--destructive)]`;
+const NOTICE_WARNING = `${NOTICE_BASE} border-[color-mix(in_srgb,var(--status-warning)_28%,transparent)] bg-[color-mix(in_srgb,var(--status-warning)_7%,transparent)] text-muted-foreground`;
+
 function outcomeRow(
   outcome: ContentGroupOutcome,
   refresh: Controller["refreshContentSearch"],
 ) {
   if (outcome.status === "replaced") {
     return (
-      <div className="filesystem-search-outcome mx-2 mb-1 flex items-center gap-1.5 typography-micro text-muted-foreground">
-        <Icon name="check" width={12} height={12} /> Replaced {outcome.count}{" "}
-        {outcome.count === 1 ? "match" : "matches"}.
+      <div className="filesystem-search-outcome mx-2 mb-1 mt-0.5 flex items-center gap-1.5 rounded-md bg-[color-mix(in_srgb,var(--status-success)_8%,transparent)] px-2 py-1 typography-micro text-muted-foreground">
+        <Icon
+          name="check"
+          width={12}
+          height={12}
+          className="shrink-0 text-[color:var(--status-success)]"
+        />
+        Replaced {outcome.count} {outcome.count === 1 ? "match" : "matches"}.
       </div>
     );
   }
   if (outcome.status === "conflict") {
     return (
-      <div className="filesystem-search-outcome mx-2 mb-1 flex items-center gap-1.5 typography-micro text-muted-foreground">
-        <WarningIcon size={12} /> File changed on disk.
-        <Button type="button" size="xs" variant="outline" onClick={refresh}>
+      <div className="filesystem-search-outcome mx-2 mb-1 mt-0.5 flex items-center gap-1.5 rounded-md bg-[color-mix(in_srgb,var(--status-warning)_8%,transparent)] px-2 py-1 typography-micro text-muted-foreground">
+        <WarningIcon
+          size={12}
+          className="shrink-0 text-[color:var(--status-warning)]"
+        />
+        File changed on disk.
+        <Button
+          type="button"
+          size="xs"
+          variant="outline"
+          className="ml-auto"
+          onClick={refresh}
+        >
           Refresh
         </Button>
       </div>
     );
   }
   return (
-    <div className="filesystem-search-outcome m-2 flex items-center gap-1.5 typography-micro text-[color:var(--destructive)]">
-      <WarningIcon size={12} /> {outcome.message}
+    <div className="filesystem-search-outcome mx-2 mb-1 mt-0.5 flex items-center gap-1.5 rounded-md bg-[color-mix(in_srgb,var(--status-error)_6%,transparent)] px-2 py-1 typography-micro text-[color:var(--destructive)]">
+      <WarningIcon size={12} className="shrink-0" /> {outcome.message}
     </div>
   );
 }
@@ -145,13 +169,17 @@ function ContentGroup({
         <button
           type="button"
           aria-expanded={group.expanded}
-          className="flex min-w-0 flex-1 items-center gap-1.5 rounded-md px-1.5 py-1 text-left typography-ui-label text-foreground hover:bg-interactive-hover"
+          className="flex min-w-0 flex-1 items-center gap-1.5 rounded-md px-1.5 py-1 text-left typography-ui-label text-foreground transition-colors duration-150 hover:bg-interactive-hover"
           onClick={() => controller.toggleGroup(group.path)}
         >
-          {group.expanded ? <ChevronDownIcon /> : <ChevronRightIcon />}
+          <span className="shrink-0 text-muted-foreground">
+            {group.expanded ? <ChevronDownIcon /> : <ChevronRightIcon />}
+          </span>
           {glyph}
-          <span className="min-w-0 flex-1 truncate">{group.path}</span>
-          <span className="filesystem-search-count shrink-0 typography-micro text-muted-foreground">
+          <span className="min-w-0 flex-1 truncate" title={group.path}>
+            {group.path}
+          </span>
+          <span className="filesystem-search-count shrink-0 rounded-full bg-[color-mix(in_srgb,var(--foreground)_6%,transparent)] px-1.5 py-px typography-micro tabular-nums text-muted-foreground">
             {group.truncated
               ? `first ${group.matches.length} of ${group.totalMatches}`
               : group.totalMatches}
@@ -162,10 +190,12 @@ function ContentGroup({
             type="button"
             size="xs"
             variant="outline"
+            className="max-w-[45%]"
+            title={`Replace in ${group.path}`}
             disabled={selectedCount === 0 || controller.replaceRunning}
             onClick={() => controller.replaceInFile(group.path)}
           >
-            Replace in {group.path}
+            <span className="min-w-0 truncate">Replace in {group.path}</span>
           </Button>
         )}
       </div>
@@ -173,7 +203,9 @@ function ContentGroup({
         (group.outcome ? (
           outcomeRow(group.outcome, controller.refreshContentSearch)
         ) : (
-          <div className="pb-1">
+          /* Matches hang under the header's glyph on a quiet guide rule, so
+             a file's block reads as one unit in a long list. */
+          <div className="mb-0.5 ml-[15px] border-l border-[color-mix(in_srgb,var(--foreground)_8%,transparent)] pb-1 pl-1">
             {group.matches.map((match, index) => {
               const parts = highlightParts(match);
               return (
@@ -194,14 +226,14 @@ function ContentGroup({
                       activation both flash the selection tint (spec 10). */}
                   <button
                     type="button"
-                    className="filesystem-search-result flex min-w-0 flex-1 items-baseline gap-1.5 rounded-md px-1.5 py-0.5 text-left typography-ui-label text-foreground hover:bg-interactive-hover active:bg-interactive-selection active:text-interactive-selection-foreground"
+                    className="filesystem-search-result flex min-w-0 flex-1 items-baseline gap-2 rounded-md px-1.5 py-0.5 text-left typography-ui-label text-foreground transition-colors duration-150 hover:bg-interactive-hover active:bg-interactive-selection active:text-interactive-selection-foreground"
                     onClick={() =>
                       openFile(group.path, {
                         reveal: { line: match.line, column: match.column },
                       })
                     }
                   >
-                    <span className="shrink-0 typography-micro text-muted-foreground">
+                    <span className="w-7 shrink-0 text-right font-mono typography-micro tabular-nums text-muted-foreground">
                       {match.line}
                     </span>
                     <span className="min-w-0 flex-1 truncate font-mono text-xs">
@@ -209,7 +241,7 @@ function ContentGroup({
                       {/* The highlight must be unmistakable at a glance:
                           the brand primary at half strength, not the 17%
                           selection tint used for row selection. */}
-                      <mark className="rounded-[2px] bg-[color:var(--primary-muted)]">
+                      <mark className="rounded-[2px] bg-[color:var(--primary-muted)] text-foreground">
                         {parts.marked}
                       </mark>
                       {parts.after}
@@ -224,10 +256,10 @@ function ContentGroup({
   );
 }
 
-// Compact search-option toggles (spec 2), immediately below the query: the
-// familiar VS Code glyphs, a tooltip and accessible name each, and the chip
-// variant's fill as the unmissable selected state. Click handlers bind the
-// controller action so the flags re-query immediately.
+// Compact search-option toggles (spec 2), inline in the query field's action
+// slot: the familiar VS Code glyphs, a tooltip and accessible name each, and
+// the chip variant's fill as the unmissable selected state. Click handlers
+// bind the controller action so the flags re-query immediately.
 function searchOptionToggles(controller: Controller) {
   return [
     {
@@ -253,6 +285,10 @@ function searchOptionToggles(controller: Controller) {
     },
   ];
 }
+
+/** The disclosure chevron turns with the panel's open state. */
+const DISCLOSURE_TRIGGER =
+  "justify-start gap-1 rounded-md px-1 py-1 typography-micro text-muted-foreground transition-colors duration-150 hover:text-foreground aria-expanded:text-foreground [&_svg]:transition-transform [&_svg]:duration-150 [&[aria-expanded=true]_svg]:rotate-90";
 
 function ContentBody({ controller }: { controller: Controller }) {
   const query = controller.contentQuery.trim();
@@ -282,22 +318,39 @@ function ContentBody({ controller }: { controller: Controller }) {
   return (
     <>
       {controller.contentStatus === "idle" && (
-        <div className="filesystem-search-idle m-2 typography-micro text-muted-foreground">
+        <div className="filesystem-search-idle flex flex-1 flex-col items-center justify-center gap-2 px-6 pb-10 text-center typography-micro text-muted-foreground">
+          <Icon
+            name="search"
+            width={22}
+            height={22}
+            className="text-muted-foreground/50"
+          />
           Type a query to search file contents.
         </div>
       )}
       {controller.contentStatus === "running" && (
-        <div className="filesystem-search-running m-2 typography-micro text-muted-foreground">
+        <div className="filesystem-search-running m-2 flex items-center gap-1.5 typography-micro text-muted-foreground">
+          <Icon
+            name="loader"
+            width={13}
+            height={13}
+            className="animate-spin motion-reduce:animate-none"
+          />
           Searching…
         </div>
       )}
       {controller.contentStatus === "unavailable" && (
-        <div className="filesystem-search-unavailable m-2 flex items-center gap-1.5 typography-micro text-muted-foreground">
-          <WarningIcon size={14} /> Content search is unavailable.
+        <div className={`filesystem-search-unavailable m-2 ${NOTICE_WARNING}`}>
+          <WarningIcon
+            size={14}
+            className="shrink-0 text-[color:var(--status-warning)]"
+          />
+          Content search is unavailable.
           <Button
             type="button"
             size="xs"
             variant="outline"
+            className="ml-auto"
             onClick={controller.refreshContentSearch}
           >
             Retry
@@ -313,7 +366,7 @@ function ContentBody({ controller }: { controller: Controller }) {
         )}
       {controller.contentStatus === "ready" &&
         controller.contentGroups.length > 0 && (
-          <div className="filesystem-search-summary mx-2 mt-1.5 typography-micro text-muted-foreground">
+          <div className="filesystem-search-summary mx-3 mb-0.5 mt-2 typography-micro text-muted-foreground">
             {totalMatches} {totalMatches === 1 ? "result" : "results"} in{" "}
             {controller.contentGroups.length}{" "}
             {controller.contentGroups.length === 1 ? "file" : "files"}
@@ -321,20 +374,28 @@ function ContentBody({ controller }: { controller: Controller }) {
           </div>
         )}
       {partial && (
-        <div className="filesystem-partial m-2 typography-micro text-muted-foreground">
-          <div>Results may be partial; refine your query.</div>
-          {skipped && <div>{skipped}</div>}
+        <div className={`filesystem-partial m-2 ${NOTICE_WARNING}`}>
+          <WarningIcon
+            size={14}
+            className="shrink-0 text-[color:var(--status-warning)]"
+          />
+          <div>
+            <div>Results may be partial; refine your query.</div>
+            {skipped && <div>{skipped}</div>}
+          </div>
         </div>
       )}
-      <div className="filesystem-list min-h-0 flex-1 overflow-y-auto">
-        {controller.contentGroups.map((group) => (
-          <ContentGroup
-            key={group.path}
-            group={group}
-            controller={controller}
-          />
-        ))}
-      </div>
+      {controller.contentGroups.length > 0 && (
+        <div className="filesystem-list min-h-0 flex-1 overflow-y-auto px-1 pb-1">
+          {controller.contentGroups.map((group) => (
+            <ContentGroup
+              key={group.path}
+              group={group}
+              controller={controller}
+            />
+          ))}
+        </div>
+      )}
       {controller.contentNextCursor &&
         controller.contentStatus !== "unavailable" && (
           <Button
@@ -371,22 +432,35 @@ function FilenameBody({ controller }: { controller: Controller }) {
   return (
     <>
       {!name && filename.results.length === 0 && !filename.error && (
-        <div className="filesystem-search-idle m-2 typography-micro text-muted-foreground">
+        <div className="filesystem-search-idle flex flex-1 flex-col items-center justify-center gap-2 px-6 pb-10 text-center typography-micro text-muted-foreground">
+          <Icon
+            name="search"
+            width={22}
+            height={22}
+            className="text-muted-foreground/50"
+          />
           Type a query to find files by name.
         </div>
       )}
       {filename.running && (
-        <div className="filesystem-search-running m-2 typography-micro text-muted-foreground">
+        <div className="filesystem-search-running m-2 flex items-center gap-1.5 typography-micro text-muted-foreground">
+          <Icon
+            name="loader"
+            width={13}
+            height={13}
+            className="animate-spin motion-reduce:animate-none"
+          />
           Searching…
         </div>
       )}
       {filename.error && (
-        <div className="filesystem-error m-2 flex items-center gap-1.5 typography-micro text-[color:var(--destructive)]">
-          <WarningIcon size={14} /> {filename.error}
+        <div className={`filesystem-error m-2 ${NOTICE_ERROR}`}>
+          <WarningIcon size={14} className="shrink-0" /> {filename.error}
           <Button
             type="button"
             size="xs"
             variant="outline"
+            className="ml-auto"
             onClick={controller.refreshFilenameSearch}
           >
             Retry
@@ -394,7 +468,11 @@ function FilenameBody({ controller }: { controller: Controller }) {
         </div>
       )}
       {filename.partial && (
-        <div className="filesystem-partial m-2 typography-micro text-muted-foreground">
+        <div className={`filesystem-partial m-2 ${NOTICE_WARNING}`}>
+          <WarningIcon
+            size={14}
+            className="shrink-0 text-[color:var(--status-warning)]"
+          />
           Results may be partial; refine your query.
         </div>
       )}
@@ -416,32 +494,37 @@ function FilenameBody({ controller }: { controller: Controller }) {
           </div>
         )}
       {!filename.error && visible.length > 0 && (
-        <div className="filesystem-search-summary mx-2 mt-1.5 typography-micro text-muted-foreground">
+        <div className="filesystem-search-summary mx-3 mb-0.5 mt-2 typography-micro text-muted-foreground">
           {visible.length} {visible.length === 1 ? "file" : "files"}
         </div>
       )}
-      <div className="filesystem-list min-h-0 flex-1 overflow-y-auto">
-        {visible.map((file) => {
-          const glyph = fileGlyphNode(resolvedIconTheme, file.name) ?? (
-            <Icon
-              name="file-2"
-              width={13}
-              height={13}
-              className="text-foreground/70"
-            />
-          );
-          return (
-            <button
-              type="button"
-              className="filesystem-search-result flex w-full items-center gap-1.5 rounded-md px-2 py-1 text-left typography-ui-label text-foreground hover:bg-interactive-hover"
-              key={file.path}
-              onClick={() => openFile(file.path)}
-            >
-              {glyph} {file.path}
-            </button>
-          );
-        })}
-      </div>
+      {visible.length > 0 && (
+        <div className="filesystem-list min-h-0 flex-1 overflow-y-auto px-1 pb-1">
+          {visible.map((file) => {
+            const glyph = fileGlyphNode(resolvedIconTheme, file.name) ?? (
+              <Icon
+                name="file-2"
+                width={13}
+                height={13}
+                className="shrink-0 text-foreground/70"
+              />
+            );
+            return (
+              <button
+                type="button"
+                className="filesystem-search-result flex w-full items-center gap-1.5 rounded-md px-2 py-1 text-left typography-ui-label text-foreground transition-colors duration-150 hover:bg-interactive-hover active:bg-interactive-selection active:text-interactive-selection-foreground"
+                key={file.path}
+                onClick={() => openFile(file.path)}
+              >
+                {glyph}
+                <span className="min-w-0 flex-1 truncate" title={file.path}>
+                  {file.path}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      )}
       {filename.nextCursor && (
         <Button
           type="button"
@@ -510,45 +593,48 @@ export function FileSearchPanel() {
     (count, group) => count + group.matches.length,
     0,
   );
+  const filterCount = activeFilterCount(controller);
 
   return (
     <div className="filesystem-panel filesystem-search-panel flex h-full min-h-0 w-full flex-col overflow-hidden text-foreground">
-      {/* fieldset+legend: button groups without a heading (biome's
-              semantic-elements rule); visually the legend is absent. */}
-      <fieldset
-        aria-label="Search mode"
-        className="flex items-center gap-0.5 border-none px-2"
-      >
-        {/* Two pressed chips, not a tablist: the mode chooses between two
-            searches over one query field, and the chips report their state
-            with aria-pressed — the same grammar the panel's own option
-            toggles use. The state comes from the controller, so a mode
-            change from outside the panel (the folder-scope intent, the
-            command palette) shows up here too. */}
-        <Button
-          type="button"
-          size="xs"
-          variant="chip"
-          aria-pressed={mode === "content"}
-          aria-label="Text"
-          title="Text"
-          onClick={() => controller.setMode("content")}
+      <div className="filesystem-search-fields flex flex-col gap-2 border-b p-2">
+        {/* fieldset+legend: button groups without a heading (biome's
+            semantic-elements rule); visually the legend is absent. */}
+        <fieldset
+          aria-label="Search mode"
+          className="oc-recessed flex items-center gap-0.5 rounded-md border-none bg-[color-mix(in_srgb,var(--foreground)_4%,transparent)] p-0.5"
         >
-          Text
-        </Button>
-        <Button
-          type="button"
-          size="xs"
-          variant="chip"
-          aria-pressed={mode === "filename"}
-          aria-label="Files"
-          title="Files"
-          onClick={() => controller.setMode("filename")}
-        >
-          Files
-        </Button>
-      </fieldset>
-      <div className="filesystem-search-fields flex flex-col gap-1.5 border-b p-2">
+          {/* Two pressed chips in a recessed track, not a tablist: the mode
+              chooses between two searches over one query field, and the chips
+              report their state with aria-pressed — the same grammar the
+              query's option toggles use. The state comes from the controller,
+              so a mode change from outside the panel (the folder-scope
+              intent, the command palette) shows up here too. */}
+          <Button
+            type="button"
+            size="xs"
+            variant="chip"
+            className="flex-1"
+            aria-pressed={mode === "content"}
+            aria-label="Text"
+            title="Text"
+            onClick={() => controller.setMode("content")}
+          >
+            Text
+          </Button>
+          <Button
+            type="button"
+            size="xs"
+            variant="chip"
+            className="flex-1"
+            aria-pressed={mode === "filename"}
+            aria-label="Files"
+            title="Files"
+            onClick={() => controller.setMode("filename")}
+          >
+            Files
+          </Button>
+        </fieldset>
         <Input
           ref={queryInputRef}
           aria-label={
@@ -566,70 +652,122 @@ export function FileSearchPanel() {
               : controller.setFilenameName(e.target.value)
           }
           actions={
-            <Button
-              type="button"
-              size="xs"
-              variant="ghost"
-              aria-label="Clear search"
-              title="Clear search"
-              disabled={!query}
-              onClick={() =>
-                mode === "content"
-                  ? controller.setContentQuery("")
-                  : controller.setFilenameName("")
-              }
-            >
-              <Icon name="close" width={11} height={11} />
-            </Button>
+            <>
+              {mode === "content" && (
+                <fieldset
+                  aria-label="Search options"
+                  className="flex items-center gap-0.5 border-none"
+                >
+                  {searchOptionToggles(controller).map((toggle) => (
+                    <Button
+                      key={toggle.key}
+                      type="button"
+                      size="xs"
+                      variant="chip"
+                      className="size-6 px-0 font-mono"
+                      aria-pressed={toggle.pressed}
+                      aria-label={toggle.label}
+                      title={toggle.label}
+                      onClick={toggle.onClick}
+                    >
+                      <span aria-hidden="true">{toggle.glyph}</span>
+                    </Button>
+                  ))}
+                </fieldset>
+              )}
+              {mode === "content" && (
+                <span
+                  aria-hidden="true"
+                  className="mx-0.5 h-4 w-px shrink-0 bg-border"
+                />
+              )}
+              <Button
+                type="button"
+                size="xs"
+                variant="ghost"
+                className="size-6 px-0"
+                aria-label="Clear search"
+                title="Clear search"
+                disabled={!query}
+                onClick={() =>
+                  mode === "content"
+                    ? controller.setContentQuery("")
+                    : controller.setFilenameName("")
+                }
+              >
+                <Icon name="close" width={11} height={11} />
+              </Button>
+            </>
           }
         />
         {mode === "content" &&
           controller.contentStatus === "error" &&
           controller.contentError && (
-            <div className="filesystem-error flex items-center gap-1.5 typography-micro text-[color:var(--destructive)]">
-              <WarningIcon size={14} /> {controller.contentError}
+            <div className={`filesystem-error ${NOTICE_ERROR}`}>
+              <WarningIcon size={14} className="shrink-0" />
+              {controller.contentError}
               <Button
                 type="button"
                 size="xs"
                 variant="outline"
+                className="ml-auto"
                 onClick={controller.refreshContentSearch}
               >
                 Retry
               </Button>
             </div>
           )}
-        <div className="flex items-center gap-1">
-          {mode === "content" && (
-            <fieldset
-              aria-label="Search options"
-              className="ml-1 flex items-center gap-0.5 border-none"
-            >
-              {searchOptionToggles(controller).map((toggle) => (
+        {mode === "content" && (
+          /* The review's open state lives in the model: a new search closes
+             it, and the per-group replace controls key off it. */
+          <Collapsible
+            open={controller.replaceExpanded}
+            onOpenChange={controller.setReplaceExpanded}
+          >
+            <CollapsibleTrigger size="xs" className={DISCLOSURE_TRIGGER}>
+              <ChevronRightIcon />
+              Replace
+            </CollapsibleTrigger>
+            <CollapsibleContent className="flex flex-col gap-1.5 pb-0.5 pl-5 pt-1">
+              <Input
+                inputSize="compact"
+                aria-label="With"
+                value={controller.replaceText}
+                placeholder={
+                  controller.regex ? REGEX_REPLACE_PLACEHOLDER : "Replace text"
+                }
+                onChange={(e) => controller.setReplaceText(e.target.value)}
+              />
+              <div className="flex items-center gap-1.5">
+                <span className="typography-micro text-muted-foreground">
+                  {selectedMatches} of {totalReviewMatches}{" "}
+                  {totalReviewMatches === 1 ? "match" : "matches"} selected
+                </span>
                 <Button
-                  key={toggle.key}
                   type="button"
                   size="xs"
-                  variant="chip"
-                  className="min-w-7 font-mono"
-                  aria-pressed={toggle.pressed}
-                  aria-label={toggle.label}
-                  title={toggle.label}
-                  onClick={toggle.onClick}
+                  variant="outline"
+                  className="ml-auto"
+                  aria-label="Replace all"
+                  title="Replace all"
+                  disabled={controller.replaceRunning || selectedMatches === 0}
+                  onClick={controller.replaceAll}
                 >
-                  <span aria-hidden="true">{toggle.glyph}</span>
+                  <VscReplace />
+                  Replace all
                 </Button>
-              ))}
-            </fieldset>
-          )}
-          <div></div>
-        </div>
+              </div>
+            </CollapsibleContent>
+          </Collapsible>
+        )}
         {mode === "filename" && (
           <FormField
             label="Folder"
-            className="flex-col gap-2"
-            labelClassName="shrink-0 text-muted-foreground"
+            className="flex-col gap-1"
+            labelClassName="shrink-0 typography-micro text-muted-foreground"
           >
             <Input
+              inputSize="compact"
               className="min-w-0 flex-1"
               value={filename.scope}
               onChange={(e) => controller.setFilenameScope(e.target.value)}
@@ -637,20 +775,27 @@ export function FileSearchPanel() {
             />
           </FormField>
         )}
-
-        <Collapsible>
-          <CollapsibleTrigger size="s">
-            <div className="flex items-center gap-1.5">
-              <VscFilter /> Filters
-            </div>
+        <Collapsible open={filtersExpanded} onOpenChange={setFiltersExpanded}>
+          <CollapsibleTrigger size="xs" className={DISCLOSURE_TRIGGER}>
+            <ChevronRightIcon />
+            Filters
+            {filterCount > 0 && (
+              <span
+                aria-hidden="true"
+                className="rounded-full bg-interactive-selection px-1.5 typography-micro tabular-nums text-interactive-selection-foreground"
+              >
+                {filterCount}
+              </span>
+            )}
           </CollapsibleTrigger>
-          <CollapsibleContent>
+          <CollapsibleContent className="flex flex-col gap-1.5 pb-0.5 pl-5 pt-1">
             <FormField
               label="Files to include"
-              className="flex-col gap-2"
-              labelClassName="shrink-0 text-muted-foreground"
+              className="flex-col gap-1"
+              labelClassName="shrink-0 typography-micro text-muted-foreground"
             >
               <Input
+                inputSize="compact"
                 className="min-w-0 flex-1"
                 placeholder="e.g. src/**, *.ts"
                 value={
@@ -667,10 +812,11 @@ export function FileSearchPanel() {
             </FormField>
             <FormField
               label="Files to exclude"
-              className="flex-col gap-2"
-              labelClassName="shrink-0 text-muted-foreground"
+              className="flex-col gap-1"
+              labelClassName="shrink-0 typography-micro text-muted-foreground"
             >
               <Input
+                inputSize="compact"
                 className="min-w-0 flex-1"
                 placeholder="e.g. node_modules, dist"
                 value={
@@ -687,50 +833,6 @@ export function FileSearchPanel() {
             </FormField>
           </CollapsibleContent>
         </Collapsible>
-        {mode === "content" && (
-          /* The review's open state lives in the model: a new search closes
-             it, and the per-group replace controls key off it. */
-          <Collapsible
-            open={controller.replaceExpanded}
-            onOpenChange={controller.setReplaceExpanded}
-          >
-            <CollapsibleTrigger size="s">
-            <div className="flex items-center gap-1.5">
-              <VscEdit />
-              Replace
-              </div>
-            </CollapsibleTrigger>
-            <CollapsibleContent>
-              <Input
-                className="min-w-0 flex-1"
-                aria-label="With"
-                value={controller.replaceText}
-                placeholder={
-                  controller.regex ? REGEX_REPLACE_PLACEHOLDER : "Replace text"
-                }
-                onChange={(e) => controller.setReplaceText(e.target.value)}
-              />
-              <div className="flex items-center gap-1.5">
-                <span className="typography-micro text-muted-foreground">
-                  {selectedMatches} of {totalReviewMatches}{" "}
-                  {totalReviewMatches === 1 ? "match" : "matches"} selected
-                </span>
-                <Button
-                  type="button"
-                  size="xs"
-                  variant="ghost"
-                  className="ml-auto"
-                  aria-label="Replace all"
-                  title="Replace all"
-                  disabled={controller.replaceRunning || selectedMatches === 0}
-                  onClick={controller.replaceAll}
-                >
-                  <VscReplace />
-                </Button>
-              </div>
-            </CollapsibleContent>
-          </Collapsible>
-        )}
       </div>
       {mode === "content" ? (
         <ContentBody controller={controller} />

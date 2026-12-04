@@ -20,7 +20,13 @@
 
 /* Surface zone frames: the zone asides, their cards, headers, resize
    handles and expand overlay — the geometry of the reference ContextPanel.
-   Nothing here defines a color of its own. */
+   Nothing here defines a color of its own.
+
+   Restyled onto one kit grammar: every card takes `--radius-lg`, every
+   control `--radius-md` (chips `--radius-sm`), color feedback runs on
+   `--transition-fast`, layout on `--ttyd-layout-duration`, lit states are
+   the ember primary's tonal fill, and floating chrome borrows the kit's
+   `oc-glass-floating` elevation tier instead of bespoke shadows. */
 
 .ttyd-zone {
   position: relative;
@@ -94,12 +100,37 @@
 }
 
 /* The resize handle sits in the gutter facing the work area, along the
-   card's edge. Nothing paints on hover or drag: the cursor says it is
-   draggable, and the card edge itself moves on release. */
+   card's edge. At rest it paints nothing; under the pointer a short grip
+   hairline appears, and while the drag runs it takes the ember tone so the
+   active edge stays visible even when the pointer outruns the grip. */
 .ttyd-zone__handle {
   position: absolute;
   z-index: 50;
   touch-action: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.ttyd-zone__handle::after {
+  content: "";
+  flex-shrink: 0;
+  border-radius: var(--radius-full);
+  background: var(--interactive-border-hover);
+  opacity: 0;
+  transition:
+    opacity var(--transition-fast),
+    background-color var(--transition-fast);
+}
+
+.ttyd-zone__handle:hover::after {
+  opacity: 1;
+}
+
+.ttyd-zone__handle--active::after,
+.ttyd-zone__handle:active::after {
+  opacity: 1;
+  background: var(--primary);
 }
 
 .ttyd-zone__handle--right {
@@ -118,12 +149,23 @@
   cursor: col-resize;
 }
 
+.ttyd-zone__handle--right::after,
+.ttyd-zone__handle--left::after {
+  width: 3px;
+  height: 36px;
+}
+
 .ttyd-zone__handle--bottom {
   top: 4px;
   left: 0;
   right: 0;
   height: 10px;
   cursor: row-resize;
+}
+
+.ttyd-zone__handle--bottom::after {
+  width: 36px;
+  height: 3px;
 }
 
 /* A framed card, inset from the work area: its own border and radius rather
@@ -140,7 +182,7 @@
   min-height: 0;
   background: var(--card);
   border: 1px solid var(--border);
-  border-radius: 10px;
+  border-radius: var(--radius-lg);
   overflow: hidden;
   /* Size animates in sync with the zone (surface switches, resize
      release). */
@@ -168,7 +210,7 @@
 .ttyd-zone__header {
   display: flex;
   align-items: stretch;
-  min-height: 28px;
+  min-height: 34px;
   flex-shrink: 0;
   border-bottom: 1px solid var(--border);
   background: var(--card);
@@ -247,10 +289,13 @@
   align-items: center;
   justify-content: center;
   border: none;
-  border-radius: 6px;
+  border-radius: var(--radius-md);
   background: transparent;
   color: var(--muted-foreground);
   cursor: pointer;
+  transition:
+    color var(--transition-fast),
+    background-color var(--transition-fast);
 }
 
 .ttyd-zone__action svg {
@@ -262,6 +307,10 @@
 .ttyd-zone__action:hover {
   color: var(--foreground);
   background: var(--interactive-hover);
+}
+
+.ttyd-zone__action:active {
+  background: var(--interactive-active);
 }
 
 .ttyd-zone__action:focus-visible {
@@ -314,15 +363,13 @@
   transition-duration: var(--ttyd-layout-duration, 120ms);
 }
 
+/* The floating card takes the kit's floating elevation tier
+   (`oc-glass-floating`, mounted with the card) — one shadow grammar for
+   every surface that lifts off the work area. */
 .ttyd-zone--floating .ttyd-zone__card {
   width: 100%;
   height: 100%;
   background: var(--surface-elevated, var(--background));
-  box-shadow:
-    0 0 0 1px rgb(0 0 0 / 0.1),
-    0 1px 2px -0.5px rgb(0 0 0 / 0.08),
-    0 4px 8px -2px rgb(0 0 0 / 0.08),
-    0 12px 24px -4px rgb(0 0 0 / 0.16);
 }
 
 /* The floating card's tab strip slot between header and body; a docked zone
@@ -330,14 +377,6 @@
    card's flex layout. */
 .ttyd-zone__tabs-slot {
   display: contents;
-}
-
-.dark .ttyd-zone--floating .ttyd-zone__card {
-  box-shadow:
-    0 0 0 1px rgb(0 0 0 / 0.36),
-    0 1px 1px -0.5px rgb(0 0 0 / 0.22),
-    0 3px 3px -1.5px rgb(0 0 0 / 0.2),
-    0 16px 32px -8px rgb(0 0 0 / 0.36);
 }
 
 /* Maximized: the card fills the viewport with the same margin the docked
@@ -357,8 +396,8 @@
   visibility: hidden;
   pointer-events: none;
   transition:
-    opacity 120ms ease-out,
-    visibility 0s linear 120ms;
+    opacity var(--ttyd-layout-duration, 120ms) ease-out,
+    visibility 0s linear var(--ttyd-layout-duration, 120ms);
 }
 
 /* Dragged: above its neighbours and no transition trailing the pointer. */
@@ -479,7 +518,7 @@
   margin: 3px 0;
   padding: 0 6px;
   border: 1px solid var(--primary);
-  border-radius: 4px;
+  border-radius: var(--radius-sm);
   background: var(--background);
   color: var(--foreground);
   font: inherit;
@@ -508,14 +547,10 @@
   overscroll-behavior-x: contain;
   scrollbar-width: none;
   border: 1px solid var(--border);
-  border-radius: 9999px;
+  border-radius: var(--radius-full);
   background: color-mix(in srgb, var(--card) 92%, transparent);
-  -webkit-backdrop-filter: blur(12px) saturate(140%);
-  backdrop-filter: blur(12px) saturate(140%);
-  box-shadow:
-    0 0 0 1px rgb(0 0 0 / 0.06),
-    0 4px 12px -2px rgb(0 0 0 / 0.14),
-    0 12px 24px -6px rgb(0 0 0 / 0.12);
+  -webkit-backdrop-filter: blur(12px) saturate(var(--oc-glass-saturation));
+  backdrop-filter: blur(12px) saturate(var(--oc-glass-saturation));
 }
 
 .ttyd-floating-bar::-webkit-scrollbar {
@@ -531,20 +566,24 @@
   max-width: 220px;
   padding: 0 12px;
   border: none;
-  border-radius: 9999px;
+  border-radius: var(--radius-full);
   background: transparent;
   color: var(--muted-foreground);
   cursor: pointer;
   font-size: 12px;
   font-weight: 500;
   transition:
-    color 0.15s,
-    background 0.15s;
+    color var(--transition-fast),
+    background-color var(--transition-fast);
 }
 
 .ttyd-floating-bar__pill:hover {
   color: var(--foreground);
   background: var(--interactive-hover);
+}
+
+.ttyd-floating-bar__pill:active {
+  background: var(--interactive-active);
 }
 
 .ttyd-floating-bar__pill:focus-visible {
@@ -588,46 +627,45 @@
   inset: 0;
   background: color-mix(in srgb, var(--surface-overlay) 60%, transparent);
   opacity: 0;
-  transition: opacity 0.15s ease-out;
+  transition: opacity var(--transition-fast) ease-out;
 }
 
 .ttyd-zone-drop__scrim--entered {
   opacity: 0.4;
 }
 
+/* A dock seat reads as an offered place, not a painted panel: a dashed
+   hairline until the pointer commits to it. */
 .ttyd-zone-drop__target {
   position: absolute;
   display: flex;
   align-items: center;
   justify-content: center;
-  border: 1px solid var(--border);
-  border-radius: 10px;
-  background: color-mix(in srgb, var(--card) 80%, transparent);
+  border: 1px dashed var(--interactive-border-hover);
+  border-radius: var(--radius-lg);
+  background: color-mix(in srgb, var(--card) 72%, transparent);
   color: var(--muted-foreground);
   transition:
-    background-color 0.1s,
-    border-color 0.1s,
-    color 0.1s;
+    background-color var(--transition-fast),
+    border-color var(--transition-fast),
+    color var(--transition-fast);
 }
 
 .ttyd-zone-drop__target--float {
-  /* The float action reads as a card lifted off the row, not a dock seat. */
+  /* The float action reads as a card lifted off the row, not a dock seat:
+     a solid edge and the kit's floating lift (mounted with the target). */
   border-style: solid;
+  border-color: var(--border);
   background: color-mix(in srgb, var(--card) 92%, transparent);
-  box-shadow: 0 8px 24px rgb(0 0 0 / 18%);
 }
 
+/* The committed seat takes the ember tone: solid primary edge, a tonal
+   fill opaque enough that the label reads over whatever is under it. */
 .ttyd-zone-drop__target--active {
+  border-style: solid;
   border-color: var(--primary);
-  /* Opaque enough that the label reads over whatever is under it. */
-  background: color-mix(in srgb, var(--card) 90%, transparent);
+  background: color-mix(in srgb, var(--primary) 12%, var(--card));
   color: var(--foreground);
-  box-shadow: 0 1px 2px rgb(0 0 0 / 12%);
-}
-
-/* The float card keeps its lift while hovered. */
-.ttyd-zone-drop__target--float.ttyd-zone-drop__target--active {
-  box-shadow: 0 8px 24px rgb(0 0 0 / 18%);
 }
 
 .ttyd-zone-drop__target-label {
@@ -640,7 +678,7 @@
   left: 0;
   top: 0;
   border: 1px solid var(--border);
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
   background: var(--card);
   color: var(--foreground);
   padding: 2px 8px;
@@ -745,7 +783,8 @@
   gap: 8px;
   padding: 8px 0;
   border: 1px solid var(--border);
-  border-radius: 10px;
+  border-radius: var(--radius-lg);
+  background-color: var(--background);
   width: 100%;
   height: 100%;
 }
@@ -773,7 +812,7 @@
   align-items: center;
   justify-content: center;
   border: none;
-  border-radius: 6px;
+  border-radius: var(--radius-md);
   background: transparent;
   color: var(--muted-foreground);
   cursor: pointer;
@@ -783,8 +822,8 @@
   user-select: none;
   touch-action: none;
   transition:
-    background 0.15s,
-    color 0.15s;
+    background-color var(--transition-fast),
+    color var(--transition-fast);
 }
 
 /* Glyphs render at the rail's 18px size through the Icon seam. */
@@ -798,6 +837,12 @@
 .ttyd-context-rail__item:hover,
 .ttyd-context-rail__configure:hover {
   color: var(--foreground);
+  background: var(--interactive-hover);
+}
+
+.ttyd-context-rail__item:active,
+.ttyd-context-rail__configure:active {
+  background: var(--interactive-active);
 }
 
 .ttyd-context-rail__item:focus-visible,
@@ -811,6 +856,14 @@
 .ttyd-context-rail__item--active {
   color: var(--primary);
   background: color-mix(in srgb, var(--primary) 14%, transparent);
+}
+
+.ttyd-context-rail__item--active:hover {
+  background: color-mix(in srgb, var(--primary) 20%, transparent);
+}
+
+.ttyd-context-rail__item--active:active {
+  background: color-mix(in srgb, var(--primary) 26%, transparent);
 }
 
 /* This icon's surface is on screen as a floating preview card: the same
@@ -925,10 +978,6 @@
   --ttyd-rail-peek-shift-y: 0;
 }
 
-.ttyd-rail-peek--left .ttyd-zone__card {
-  filter: drop-shadow(2px 4px 6px black);
-}
-
 .ttyd-rail-peek--bottom {
   left: 0;
   right: 0;
@@ -939,8 +988,9 @@
 }
 
 /* The docked card's height comes from its zone's aside; a floating card
-   fills the box the zone edge gives it, and its shadow says the box is
-   above the work area rather than beside it. */
+   fills the box the zone edge gives it. Every peek card mounts the kit's
+   `oc-glass-floating` tier, so the lift says the box is above the work area
+   rather than beside it — the same shadow grammar as the floating cards. */
 .ttyd-rail-peek .ttyd-zone__card {
   background: color-mix(in srgb, var(--card) 96%, transparent);
   width: 100%;
@@ -1015,13 +1065,19 @@
   align-items: center;
   justify-content: center;
   border: none;
-  border-radius: 6px;
+  border-radius: var(--radius-md);
   background: transparent;
   color: var(--muted-foreground);
   cursor: pointer;
   transition:
-    color 0.15s,
-    background 0.15s;
+    color var(--transition-fast),
+    background-color var(--transition-fast);
+}
+
+.ttyd-control-cluster__button svg {
+  width: 18px;
+  height: 18px;
+  fill: currentColor;
 }
 
 .ttyd-control-cluster__button:hover {
@@ -1029,13 +1085,24 @@
   background: var(--interactive-hover);
 }
 
+.ttyd-control-cluster__button:active {
+  background: var(--interactive-active);
+}
+
 .ttyd-control-cluster__button:focus-visible {
   outline: 1px solid var(--primary);
   outline-offset: -1px;
 }
 
+/* Pressed takes the rail's tonal grammar: the lit fill says the sidebar
+   is open, the same way a lit rail icon says its surface is on screen. */
 .ttyd-control-cluster__button[aria-pressed="true"] {
   color: var(--primary);
+  background: color-mix(in srgb, var(--primary) 14%, transparent);
+}
+
+.ttyd-control-cluster__button[aria-pressed="true"]:hover {
+  background: color-mix(in srgb, var(--primary) 20%, transparent);
 }
 
 /* The cluster's footprint inside the work area, paid by one named row at a
@@ -1128,7 +1195,7 @@
   height: 100%;
   position: relative;
   border: 1px solid var(--border);
-  border-radius: 10px;
+  border-radius: var(--radius-lg);
   overflow: hidden;
 }
 
@@ -1180,28 +1247,48 @@
 
 .ttyd-hamburger {
   position: absolute;
-  top: -2px;
+  top: 4px;
   left: 4px;
   z-index: 100;
   width: 36px;
   height: 36px;
   border: 1px solid var(--border);
-  border-radius: 4px;
+  border-radius: var(--radius-md);
+  background: var(--card);
   color: var(--foreground);
-  font-size: 20px;
   cursor: pointer;
   display: flex;
   align-items: center;
   justify-content: center;
   padding: 0;
+  transition: background-color var(--transition-fast);
+}
+
+.ttyd-hamburger svg {
+  width: 18px;
+  height: 18px;
+  fill: currentColor;
 }
 
 .ttyd-hamburger:hover {
-  background: var(--interactive-hover);
+  background: color-mix(in srgb, var(--foreground) 6%, var(--card));
+}
+
+.ttyd-hamburger:active {
+  background: var(--interactive-active);
 }
 
 .ttyd-hamburger:focus-visible {
   outline: 1px solid var(--primary);
+  outline-offset: -1px;
+}
+
+/* The drawer toggle owns the narrow center's start-top corner, so the
+   center's tab strip reserves its footprint the way the wide layout's
+   cluster reserve pays the sidebar toggle: 36px button + 4px inset + 4px
+   gutter. */
+.ttyd-narrow-center [data-terminal-strip] {
+  padding-inline-start: 44px;
 }
 
 .ttyd-sidebar-overlay {
@@ -1210,13 +1297,16 @@
   left: 0;
   width: 260px;
   height: 100%;
+  /* The hamburger stays reachable above the open drawer (z 100); the
+     hosted panel starts below its corner so nothing hides under it. */
+  padding-top: 44px;
   background: var(--card);
   z-index: 90;
   border-right: 1px solid var(--border);
   overflow: hidden;
   display: flex;
   flex-direction: column;
-  animation: ttyd-slide-in 0.2s ease;
+  animation: ttyd-slide-in var(--transition-normal) ease-out;
 
   /* The narrow-viewport overlay is a single left-anchored drawer regardless
      of which side's panel it hosts; drawer chrome (position, border, slide
@@ -1289,7 +1379,7 @@
   transition-property: opacity;
   transition-timing-function: ease-out;
   border: 1px solid var(--border);
-  border-radius: 10px;
+  border-radius: var(--radius-lg);
   background-color: var(--card);
 }
 
@@ -1309,11 +1399,11 @@
   inset-block-start: 0;
   inset-inline-start: 0;
   /* Above the zones (20) and an expanded zone, under the sidebar toggle
-     (70) and the zone drag overlay (60). */
+     (70) and the zone drag overlay (60). The lift is the kit's floating
+     tier (`oc-glass-floating`, mounted while peeking). */
   z-index: 40;
   border-inline-end: 1px solid var(--border);
   background: var(--card);
-  box-shadow: 0 0 24px rgb(0 0 0 / 0.18);
 }
 
 /* Reserved strip under the persistent sidebar toggle: the session list
@@ -1328,20 +1418,42 @@
   min-height: 0;
 }
 
-/* The workspace-facing edge: nothing paints on hover or drag; the cursor
-   says it is draggable and the column edge itself moves. */
+/* The workspace-facing edge: a 6px grab strip with the same grip hairline
+   the zone handles show — quiet at rest, visible under the pointer, ember
+   while the drag runs. */
 .ttyd-session-sidebar__resize-handle {
   position: absolute;
   inset-block-start: 0;
-  inset-inline-end: 0;
+  inset-inline-end: -2px;
   z-index: 20;
-  width: 3px;
+  width: 6px;
   height: 100%;
   cursor: col-resize;
+  display: flex;
+  align-items: center;
+  justify-content: center;
 }
 
-.ttyd-session-sidebar__resize-handle:hover {
-  background: color-mix(in srgb, var(--interactive-border) 80%, transparent);
+.ttyd-session-sidebar__resize-handle::after {
+  content: "";
+  width: 3px;
+  height: 36px;
+  border-radius: var(--radius-full);
+  background: var(--interactive-border-hover);
+  opacity: 0;
+  transition:
+    opacity var(--transition-fast),
+    background-color var(--transition-fast);
+}
+
+.ttyd-session-sidebar__resize-handle:hover::after {
+  opacity: 1;
+}
+
+.ttyd-session-sidebar__resize-handle--active::after,
+.ttyd-session-sidebar__resize-handle:active::after {
+  opacity: 1;
+  background: var(--primary);
 }
 
 @keyframes ttyd-sidebar-peek-in {
@@ -1395,15 +1507,28 @@
 
 .ttyd-zone-tabs__close {
   flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
   border: 0;
   background: none;
   color: inherit;
-  padding: 0 2px;
-  border-radius: 3px;
-  font-size: 13px;
+  padding: 0;
+  border-radius: var(--radius-sm);
   line-height: 1;
   cursor: pointer;
   opacity: 0.7;
+  transition:
+    opacity var(--transition-fast),
+    background-color var(--transition-fast);
+}
+
+.ttyd-zone-tabs__close svg {
+  width: 12px;
+  height: 12px;
+  fill: currentColor;
 }
 
 .ttyd-zone-tabs__close:hover {
@@ -1411,7 +1536,29 @@
   background: var(--interactive-hover);
 }
 
+.ttyd-zone-tabs__close:active {
+  background: var(--interactive-active);
+}
+
+.ttyd-zone-tabs__close:focus-visible {
+  outline: 1px solid var(--primary);
+  outline-offset: -1px;
+}
+
 .ttyd-zone-tabs__tab--dragging {
   opacity: 0.6;
   z-index: 1;
+}
+
+/* Reduced motion: the drawer appears without its slide; the grip hairlines
+   still answer the pointer (a color change, not movement). */
+@media (prefers-reduced-motion: reduce) {
+  .ttyd-sidebar-overlay {
+    animation: none;
+  }
+
+  .ttyd-zone__handle::after,
+  .ttyd-session-sidebar__resize-handle::after {
+    transition: none;
+  }
 }

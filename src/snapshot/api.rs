@@ -1,9 +1,10 @@
 use axum::{
     extract::{Path, Query, State},
     http::{header, HeaderMap, HeaderValue, StatusCode},
-    response::Json,
+    response::{IntoResponse, Json, Response},
 };
 use serde::{Deserialize, Serialize};
+use serde_json::json;
 
 use crate::{snapshot, AppState};
 
@@ -61,6 +62,47 @@ pub struct SnapshotEntryBody {
 pub struct SnapshotListBody {
     snapshots: Vec<SnapshotEntryBody>,
     deep: snapshot::deep::DeepEligibility,
+    /// Current deep-capture job state, when the session has one.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    capture: Option<CaptureStatusBody>,
+}
+
+#[derive(Serialize)]
+pub struct CaptureStatusBody {
+    #[serde(rename = "captureId")]
+    id: String,
+    state: &'static str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    reason: Option<String>,
+    pages: usize,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    snapshot: Option<String>,
+}
+
+impl CaptureStatusBody {
+    fn from_entry(entry: &snapshot::capture::state::CaptureEntry) -> Self {
+        let inner = entry.inner.lock().expect("capture state poisoned");
+        let (state, reason, snapshot, pages) = match &inner.outcome {
+            Some(outcome) => (
+                if outcome.snapshot.is_some() {
+                    "done"
+                } else {
+                    "failed"
+                },
+                outcome.reason.clone(),
+                outcome.snapshot.clone(),
+                outcome.pages,
+            ),
+            None => ("running", None, None, inner.frames.len()),
+        };
+        Self {
+            id: entry.id.clone(),
+            state,
+            reason,
+            pages,
+            snapshot,
+        }
+    }
 }
 
 #[derive(Deserialize)]
@@ -94,13 +136,15 @@ fn snapshot_session_exists(state: &AppState, name: &str) -> bool {
     state.sessions.exists(name) || snapshot_store(state).session_dir_exists(name)
 }
 
-/// Create a snapshot of the session's visible grid (`full`, the default) or
-/// a pager scroll-through (`deep=1`, gated on the pager allowlist).
+/// Create a snapshot of the session's visible grid (`full`, the default),
+/// or start an agent-driven deep capture (`deep=1`): an async job that
+/// answers `202` with a capture handle; the snapshot appears in the list
+/// when the job finishes.
 pub async fn create_snapshot(
     State(state): State<AppState>,
     Path(name): Path<String>,
     Query(q): Query<SnapshotCreateQuery>,
-) -> Result<(StatusCode, Json<SnapshotEntryBody>), ApiError> {
+) -> Result<Response, ApiError> {
     if !state.sessions.exists(&name) {
         return Err(api_err(StatusCode::NOT_FOUND, "session not found"));
     }
@@ -114,44 +158,29 @@ pub async fn create_snapshot(
     }
 
     if truthy(q.deep.as_deref()) {
-        let capture =
-            match snapshot::deep::capture_deep(&state.sessions, &name, state.config.writable).await
-            {
-                Ok(capture) => capture,
-                Err(snapshot::deep::CaptureError::NotEligible) => {
-                    return Err(api_err(StatusCode::CONFLICT, "deep not eligible"))
-                }
-                Err(snapshot::deep::CaptureError::InProgress) => {
-                    return Err(api_err(
-                        StatusCode::SERVICE_UNAVAILABLE,
-                        "capture in progress",
-                    ))
-                }
-                Err(snapshot::deep::CaptureError::SessionGone) => {
-                    return Err(api_err(StatusCode::NOT_FOUND, "session not found"))
-                }
-                Err(snapshot::deep::CaptureError::BoundsExceeded) => {
-                    return Err(api_err(
-                        StatusCode::INTERNAL_SERVER_ERROR,
-                        "capture exceeded bounds",
-                    ))
-                }
-            };
-        tracing::info!(session = %name, pages = capture.pages, "deep capture completed");
-        let html = snapshot::html::render_document(
-            &capture.rows,
-            &name,
-            capture.title.as_deref(),
-            SnapshotKind::Deep,
-        );
-        return match snapshot_store(&state).create(
-            &name,
-            q.name.as_deref(),
-            &html,
-            SnapshotKind::Deep,
-        ) {
-            Ok(meta) => Ok((StatusCode::CREATED, Json(meta.into()))),
-            Err(err) => Err(store_err(err)),
+        use snapshot::capture::orchestrator::{start_deep_capture, StartError};
+        return match start_deep_capture(&state, &name, q.name.clone()).await {
+            Ok((entry, run)) => Ok((
+                StatusCode::ACCEPTED,
+                Json(json!({
+                    "captureId": entry.id,
+                    "runId": run.id,
+                    "state": "running",
+                })),
+            )
+                .into_response()),
+            Err(StartError::NotEligible) => Err(api_err(StatusCode::CONFLICT, "deep not eligible")),
+            Err(StartError::InProgress) => Err(api_err(
+                StatusCode::SERVICE_UNAVAILABLE,
+                "capture in progress",
+            )),
+            Err(StartError::SessionGone) => {
+                Err(api_err(StatusCode::NOT_FOUND, "session not found"))
+            }
+            Err(StartError::Engine(_)) => Err(api_err(
+                StatusCode::SERVICE_UNAVAILABLE,
+                "capture engine unavailable",
+            )),
         };
     }
 
@@ -159,7 +188,7 @@ pub async fn create_snapshot(
         .ok_or_else(|| api_err(StatusCode::NOT_FOUND, "session not found"))?;
     let html = render_snapshot(&frame, &name, SnapshotKind::Full);
     match snapshot_store(&state).create(&name, q.name.as_deref(), &html, SnapshotKind::Full) {
-        Ok(meta) => Ok((StatusCode::CREATED, Json(meta.into()))),
+        Ok(meta) => Ok((StatusCode::CREATED, Json(SnapshotEntryBody::from(meta))).into_response()),
         Err(err) => Err(store_err(err)),
     }
 }
@@ -184,6 +213,11 @@ pub async fn list_snapshots(
     Ok(Json(SnapshotListBody {
         snapshots,
         deep: snapshot::deep::eligibility(&state.sessions, &name, state.config.writable),
+        capture: state
+            .captures
+            .latest(&name)
+            .as_deref()
+            .map(CaptureStatusBody::from_entry),
     }))
 }
 

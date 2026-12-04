@@ -174,12 +174,12 @@ function FitArbiterWorkbench() {
       </div>
 
       <div
-        className="flex overflow-hidden rounded-[10px] border border-[hsl(var(--border))] bg-[hsl(var(--background))]"
+        className="flex overflow-hidden rounded-[10px] border border-border bg-background"
         style={{ width: windowWidth, height: 300 }}
       >
         {sessionsOpen ? (
           <div
-            className="typography-micro flex flex-none items-center justify-center bg-[hsl(var(--muted)/0.6)] text-muted-foreground"
+            className="typography-micro flex flex-none items-center justify-center bg-muted/60 text-muted-foreground"
             style={{ width: SESSIONS_WIDTH }}
           >
             Sessions {SESSIONS_WIDTH}
@@ -188,7 +188,7 @@ function FitArbiterWorkbench() {
         <div ref={rowRef} data-workspace-row="" className="flex min-w-0 flex-1">
           {leftOpen ? (
             <div
-              className="typography-micro flex flex-none items-center justify-center bg-[hsl(var(--primary)/0.25)]"
+              className="typography-micro flex flex-none items-center justify-center bg-primary/25"
               style={{ width: ZONE_WIDTH }}
             >
               Left zone
@@ -199,7 +199,7 @@ function FitArbiterWorkbench() {
           </div>
           {rightOpen ? (
             <div
-              className="typography-micro flex flex-none items-center justify-center bg-[hsl(var(--primary)/0.25)]"
+              className="typography-micro flex flex-none items-center justify-center bg-primary/25"
               style={{ width: ZONE_WIDTH }}
             >
               Right zone

@@ -61,6 +61,25 @@ describe("style entry dependency contract", () => {
     }
   }
 
+  it("ships normal variable WOFF2 fonts and their licences locally", () => {
+    const entry = readFileSync(join(root, "src/styles.css"), "utf8");
+    for (const [name, family, weights] of [
+      ["epilogue", "Epilogue", "100 900"],
+      ["jetbrains-mono", "JetBrains Mono", "100 800"],
+    ]) {
+      const font = readFileSync(join(root, `assets/fonts/${name}-latin.woff2`));
+      expect(font.toString("ascii", 0, 4)).toBe("wOF2");
+      expect(
+        readFileSync(join(root, `assets/fonts/${name}-OFL.txt`), "utf8"),
+      ).toContain("SIL OPEN FONT LICENSE");
+      expect(entry).toContain(`font-family: "${family}"`);
+      expect(entry).toContain(`font-weight: ${weights}`);
+      expect(entry).toContain(`url("../assets/fonts/${name}-latin.woff2")`);
+    }
+    expect(entry).toContain("font-display: swap");
+    expect(entry).not.toContain("fonts.googleapis.com");
+  });
+
   it("imports bare packages from the style entry", () => {
     // Guards the sweep below against silently scanning nothing: the entry
     // really does compose Tailwind and the animation sheet.

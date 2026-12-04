@@ -1,0 +1,42 @@
+{
+  "metadata": {
+    "id": "ttyx-light",
+    "name": "ttyx",
+    "variant": "light",
+    "description": "Soot and lime: a neutral sheet with an olive-lime action colour",
+    "version": "1.0.0",
+    "author": "ttyx",
+    "provenance": "derived from: openchamber/packages/ui/src/lib/theme/themes/openchamber-light.json @ 2b94db847 (theme schema; colours authored for ttyx)"
+  },
+  "colors": {
+    "primary": {
+      "base": "#4d6b12",
+      "hover": "#415b0c",
+      "active": "#344907",
+      "muted": "#4d6b1280"
+    },
+    "surface": {
+      "background": "#fafaf9",
+      "foreground": "#141414",
+      "muted": "#f1f1ef",
+      "mutedForeground": "#63635e",
+      "elevated": "#ffffff",
+      "subtle": "#eaeae7",
+      "overlay": "#14141452"
+    },
+    "interactive": {
+      "border": "#d5d5d0",
+      "borderHover": "#a3a39b",
+      "selection": "#4d6b1224",
+      "focusRing": "#4d6b12",
+      "hover": "#1414140c",
+      "active": "#14141418"
+    },
+    "status": {
+      "error": "#b63b33",
+      "warning": "#805f08",
+      "success": "#347147",
+      "info": "#2057b4"
+    }
+  }
+}
