@@ -301,8 +301,10 @@ test.describe("Workspace file explorer", () => {
       });
     if (await row.count()) {
       await row.hover();
-      await row.getByRole("button", { name: "Del", exact: true }).click();
-      const confirm = row.getByRole("button", { name: "Confirm", exact: true });
+      await row
+        .getByRole("button", { name: "Delete session file-cwd-e2e" })
+        .click();
+      const confirm = row.getByRole("button", { name: "Delete", exact: true });
       await expect(confirm).toBeVisible({ timeout: 2000 });
       await confirm.click();
       await expect(
@@ -526,10 +528,10 @@ test.describe("Workspace file explorer", () => {
       await expect(sessionRow).toBeVisible();
       await sessionRow.hover();
       await sessionRow
-        .getByRole("button", { name: "Del", exact: true })
+        .getByRole("button", { name: `Delete session ${sessionName}` })
         .click();
       const confirmDelete = sessionRow.getByRole("button", {
-        name: "Confirm",
+        name: "Delete",
         exact: true,
       });
       await expect(confirmDelete).toBeVisible({ timeout: 2000 });

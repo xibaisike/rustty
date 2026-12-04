@@ -893,6 +893,41 @@ describe("DockShell narrow viewport", () => {
     expect(getByTestId("panel-sessions")).toBeTruthy();
   });
 
+  test("the rail hides; its surfaces become pills that drive the drawer", () => {
+    const { container, getByTestId, queryByTestId } = renderNarrow();
+
+    // No rail strip in narrow — the surfaces live in the bottom bar.
+    expect(container.querySelector(".ttyd-context-rail")).toBeNull();
+    const pill = (id: string) =>
+      container.querySelector(`[data-floating-pill="surface:${id}"]`);
+    expect(pill("info")).not.toBeNull();
+    expect(pill("files")).not.toBeNull();
+    expect(pill("git")).not.toBeNull();
+    // The rail foot's controls keep a seat without the rail.
+    const actions = container.querySelector(".ttyd-narrow-actions");
+    expect(actions).not.toBeNull();
+    expect(
+      actions!.querySelector('[aria-label="New terminal"]'),
+    ).not.toBeNull();
+
+    // Tapping a pill opens the drawer on that surface.
+    fireEvent.click(pill("files")!);
+    expect(getByTestId("panel-files")).toBeTruthy();
+    expect(
+      container.querySelector(".ttyd-sidebar-overlay--right"),
+    ).not.toBeNull();
+
+    // Another pill switches the drawer's surface.
+    fireEvent.click(pill("git")!);
+    expect(getByTestId("panel-git")).toBeTruthy();
+    expect(queryByTestId("panel-files")).toBeNull();
+
+    // Tapping the shown surface's pill again puts the drawer away.
+    fireEvent.click(pill("git")!);
+    expect(container.querySelector(".ttyd-sidebar-overlay")).toBeNull();
+    expect(queryByTestId("panel-git")).toBeNull();
+  });
+
   test("widening dismisses the overlay with zone state restored as it was", () => {
     const { container, getByTestId, getByLabelText, queryByTestId } =
       renderNarrow();
@@ -1043,7 +1078,8 @@ describe("DockShell terminal workspace", () => {
       openSurface(TERMINAL_SURFACE_ID, "s2");
     });
     const pane1 = paneEl("s1");
-    fireEvent.click(document.querySelector('[aria-label="Close s2"]')!);
+    // Terminal tabs all label "terminal"; target s2's close button by tab key.
+    fireEvent.click(tabEl("s2")!.querySelector(".ttyd-zone-tabs__close")!);
     expect(paneEl("s2")).toBeNull();
     expect(paneEl("s1")).toBe(pane1);
     expect(termMounts).toBe(2); // nothing remounted to promote the sibling

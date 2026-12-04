@@ -35,7 +35,7 @@ const tabPath = (tab: {
   surfaceId: InstanceSurfaceId;
   id: string;
 }): string | null => {
-  if (tab.surfaceId === TERMINAL_SURFACE_ID) return null;
+  if (tab.surfaceId === TERMINAL_SURFACE_ID) return "terminal";
   if (tab.surfaceId === "diff") {
     try {
       return decodeGitDiffTarget(tab.id).path;

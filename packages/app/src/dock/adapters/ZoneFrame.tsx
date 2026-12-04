@@ -6,7 +6,13 @@ import {
   ZONE_MIN_HEIGHT,
   ZONE_MIN_WIDTH,
 } from "@ttyx/ui-kit";
-import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { HostTabsRow } from "../components/surface/HostTabsRow";
 import { ZoneHeaderSlotProvider } from "../components/zone/zoneHeaderSlot";
 import {
@@ -80,6 +86,31 @@ export const initialFloatingRect = (): DockFloatingRect => {
       viewportWidth - width - FLOATING_EDGE_GAP - FLOATING_RAIL_RESERVE,
     ),
     y: FLOATING_TOP,
+    width,
+    height,
+  };
+};
+
+/** A rail pop-out's first rect: a 3:2 card centered in the viewport. */
+const FLOATING_PANEL_ASPECT = 3 / 2;
+const centeredPanelRect = (): DockFloatingRect => {
+  const viewportWidth = window.innerWidth;
+  const viewportHeight = window.innerHeight;
+  let width = Math.min(
+    viewportWidth * 0.6,
+    viewportWidth - FLOATING_EDGE_GAP * 2,
+  );
+  let height = width / FLOATING_PANEL_ASPECT;
+  const maxHeight = viewportHeight - FLOATING_EDGE_GAP * 2;
+  if (height > maxHeight) {
+    height = maxHeight;
+    width = height * FLOATING_PANEL_ASPECT;
+  }
+  width = Math.max(ZONE_MIN_WIDTH, Math.round(width));
+  height = Math.max(ZONE_MIN_HEIGHT, Math.round(height));
+  return {
+    x: Math.max(0, Math.round((viewportWidth - width) / 2)),
+    y: Math.max(0, Math.round((viewportHeight - height) / 2)),
     width,
     height,
   };
@@ -246,6 +277,32 @@ export function ContextPanel({ zone }: { zone: SurfaceZone }) {
   const [minimized, setMinimized] = useState(false);
   const [renamed, setRenamed] = useState<string | null>(null);
 
+  // The user's pop-out (not the static floating policy): while it holds, the
+  // surface's rail icon lives in the shell's bottom bar instead of the rail.
+  const poppedOutSurface = floatingZones.floated[zone] ?? null;
+  const isPoppedOut =
+    poppedOutSurface !== null && poppedOutSurface === activeSurface;
+
+  // A pop-out that arrives without a seeded rect (the rail's float drop)
+  // opens as a 3:2 card centered in the viewport; the header's float action
+  // seeds the zone card's own box first and keeps it.
+  const floatRectSeededRef = useRef(false);
+  const prevPoppedRef = useRef<string | null>(null);
+  useLayoutEffect(() => {
+    const prev = prevPoppedRef.current;
+    prevPoppedRef.current = poppedOutSurface;
+    if (poppedOutSurface === prev) return;
+    if (poppedOutSurface === null) {
+      floatRectSeededRef.current = false;
+      return;
+    }
+    if (floatRectSeededRef.current) {
+      floatRectSeededRef.current = false;
+      return;
+    }
+    setFloatingRect(centeredPanelRect());
+  }, [poppedOutSurface]);
+
   // A minimized card has no chrome of its own to restore it: resetting when the
   // zone closes or stops floating keeps the rail and tab paths able to bring
   // the editor back.
@@ -276,13 +333,22 @@ export function ContextPanel({ zone }: { zone: SurfaceZone }) {
     ? (renamed ?? surfaceDef?.label ?? "")
     : (surfaceDef?.label ?? "");
 
-  const handleRestore = useCallback(() => setMinimized(false), []);
+  const handleRestore = useCallback(() => {
+    if (minimized) {
+      setMinimized(false);
+      return;
+    }
+    // A visible pop-out's pill docks the panel back into its zone; the rail
+    // icon returns with it.
+    if (isPoppedOut) floatingZones.setFloated(zone, null);
+  }, [floatingZones, isPoppedOut, minimized, zone]);
 
   // Pop the docked surface out from its origin zone: seed the card with the
   // zone card's own box so it continues from where it was, not from the
   // editor's default position.
   const handleFloat = useCallback(() => {
     if (activeSurface === null) return;
+    floatRectSeededRef.current = true;
     setFloatingRect(floatingRectFromZone(zone, floatingRect));
     floatingZones.setFloated(zone, activeSurface);
   }, [activeSurface, floatingRect, floatingZones, zone]);
@@ -304,11 +370,13 @@ export function ContextPanel({ zone }: { zone: SurfaceZone }) {
   }, [activeSurface, floatingZones, zone, zoneTabId]);
 
   // The shell owns one bottom bar for every zone; register this zone's pill
-  // there. A standalone frame (no shell provider) keeps its own bar.
+  // there. A popped-out panel keeps its pill for the whole pop-out (the rail
+  // icon's stand-in); a minimized zone keeps one until restored. A standalone
+  // frame (no shell provider) keeps its own bar.
   const hasMinimizedBar = useMinimizedPanelsAvailable();
   useMinimizedPanel(
     zone,
-    minimized && isOpen
+    isOpen && (minimized || isPoppedOut)
       ? {
           label: isFloating ? label || zone : undefined,
           icon: isFloating ? (surfaceDef?.icon ?? null) : undefined,
@@ -318,7 +386,7 @@ export function ContextPanel({ zone }: { zone: SurfaceZone }) {
   );
 
   const floatingBar =
-    !hasMinimizedBar && minimized && isOpen ? (
+    !hasMinimizedBar && isOpen && (minimized || isPoppedOut) ? (
       <DockFloatingBar
         items={[
           isFloating

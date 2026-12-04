@@ -85,9 +85,9 @@ export function DockShell(_props: Props) {
       // The context rail is the shell's right column: the right zone and its
       // preview card sit in it beside the icon strip, so the panel and the
       // strip join as one surface instead of two floating cards. On a narrow
-      // viewport the shell lays the column along its bottom edge, so the
-      // column becomes the rail alone — `narrow` turns the strip horizontal,
-      // and the zone and its peek card leave (zones do not render narrow).
+      // viewport the rail hides entirely: its surfaces join the bottom pill
+      // bar, the foot controls keep an end-top corner seat, and the zone and
+      // its peek card leave (zones do not render narrow).
       rightColumn={
         <ContextPanelRail
           narrow={shell.isNarrow}
