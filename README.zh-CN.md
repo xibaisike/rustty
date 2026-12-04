@@ -7,7 +7,7 @@
 
 **你的终端，现在自带 URL。**
 
-rustty 用一个 Rust 服务器（`ttyd`）托管真实 PTY 会话，通过 WebSocket 和 HTTP
+rustty 用一个 Rust 服务器托管真实 PTY 会话，通过 WebSocket 和 HTTP
 把它们流式送到 React Web UI（`packages/app`），还附带一个 Tauri 桌面壳
 （`tauri/`）——献给那些坚持要把终端装进另一个方框的人。
 
@@ -48,7 +48,7 @@ cd packages/app && pnpm install && pnpm run build
 cargo build && ./bin/ttyx serve
 ```
 
-`bin/ttyx` 在 `target/` 里找到刚构建的 `ttyd`，用当前目录下的 `config.json`
+`bin/ttyx` 在 `target/` 里找到刚构建的 `rustty`，用当前目录下的 `config.json`
 启动它：包括其中的 `env` 和 `args`，当配置定义了 `engines` 或 `lsp` 时还会自动
 接上 `--engines-config`/`--lsp-config`。仓库自带的示例配置在 7861 端口提供
 Web UI——打开 <http://localhost:7861>。
@@ -66,7 +66,7 @@ cd tauri && cargo build && ../bin/ttyx
 为之——`-c` 就是为此存在的，请把它当安全带系好：
 
 ```bash
-target/debug/ttyd -S -C cert.pem -K key.pem -c admin:correct-horse-battery-staple
+target/debug/rustty -S -C cert.pem -K key.pem -c admin:correct-horse-battery-staple
 ```
 
 ## Docker 镜像
@@ -87,7 +87,7 @@ docker run --rm -p 7681:7681 -v "$PWD:/workspace" sikexibai/rustty:0.0.4
 
 ## 服务端参数
 
-常用参数如下（完整列表见 `ttyd --help`）：
+常用参数如下（完整列表见 `rustty --help`）：
 
 | 参数 | 说明 |
 | --- | --- |
@@ -144,7 +144,7 @@ docker run --rm -p 7681:7681 -v "$PWD:/workspace" sikexibai/rustty:0.0.4
 
 `tauri/` 里的 Tauri 壳通过 asset 协议渲染随包 Web UI，没有运行中的服务器
 也能打开。没有服务器时 dock 依旧可用，工作区界面显示离线提示；**设置 →
-Server** 会在 `127.0.0.1:7681` 启动进程内 `ttyd` 服务器（仅回环，端口可按
+Server** 会在 `127.0.0.1:7681` 启动进程内 `rustty` 服务器（仅回环，端口可按
 设备调整）。在同一处停止它，窗口就回到离线状态。依赖服务器的 HTTP 调用跨源
 访问回环服务器，服务器为 Tauri asset 源（`tauri://localhost`）返回 CORS
 允许列表；WebSocket 不受影响。
@@ -187,8 +187,8 @@ pnpm catalog:generate
 
 ## 仓库布局
 
-- `src/` —— Rust 服务端（`ttyd` 二进制和 `tty_rust` 库）。
-- `bin/` —— `ttyx` 启动器：`serve` 用 `./config.json` 启动 `ttyd`；不带
+- `src/` —— Rust 服务端（`rustty` 二进制和 `tty_rust` 库）。
+- `bin/` —— `ttyx` 启动器：`serve` 用 `./config.json` 启动 `rustty`；不带
   子命令则启动桌面壳。
 - `packages/app` —— React Web UI（见 `packages/app/README.md`）。
 - `packages/ui-kit` —— 设计系统包（含 Monaco 构建产物）。

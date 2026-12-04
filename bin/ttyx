@@ -42,7 +42,7 @@ if [ "${1-}" = "serve" ]; then
         exit 2
     }
     eval "$config_script"
-    run_command ttyd "$@"
+    run_command rustty "$@"
 fi
 
 run_command ttyd-desktop "$@"

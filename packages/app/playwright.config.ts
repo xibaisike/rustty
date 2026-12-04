@@ -29,12 +29,12 @@ export default defineConfig({
     // --engines-config registers the keyless "notebook-e2e" replay engine
     // (e2e/fixtures/) for the agent-notebook specs; --agent-log-dir keeps
     // run logs out of the user's data dir. Both are inert for the other
-    // specs. NOTE: rebuild the server (cargo build --bin ttyd) before e2e —
+    // specs. NOTE: rebuild the server (cargo build --bin rustty) before e2e —
     // the agent routes and mkdir=1 live in the Rust binary.
     // The engines document is a COPY: the Settings → Agents spec saves through
     // the real route, and rewriting the checked-in fixture would leak that edit
     // into later runs.
-    command: `cp -f ./e2e/fixtures/notebook-engines.json /tmp/ttyd-e2e-engines.json && ../../target/debug/ttyd -w ${cwd} --file-root ${cwd} -p 9210 --engines-config /tmp/ttyd-e2e-engines.json --agent-log-dir /tmp/ttyd-e2e-agent-runs -I ./dist/index.html -D ./dist -W -- zsh`,
+    command: `cp -f ./e2e/fixtures/notebook-engines.json /tmp/ttyd-e2e-engines.json && ../../target/debug/rustty -w ${cwd} --file-root ${cwd} -p 9210 --engines-config /tmp/ttyd-e2e-engines.json --agent-log-dir /tmp/ttyd-e2e-agent-runs -I ./dist/index.html -D ./dist -W -- zsh`,
     url: "http://localhost:9210",
     reuseExistingServer: !process.env.CI,
     env: {

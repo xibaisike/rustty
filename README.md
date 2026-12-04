@@ -7,7 +7,7 @@
 
 **Your terminal, now with a URL.**
 
-rustty hosts real PTY sessions on a Rust server (`ttyd`) and streams them over
+rustty hosts real PTY sessions on a Rust server and streams them over
 WebSocket and HTTP to a React web UI (`packages/app`), with a bundled Tauri
 desktop shell (`tauri/`) for people who prefer their terminal inside a
 different rectangle.
@@ -50,7 +50,7 @@ cd packages/app && pnpm install && pnpm run build
 cargo build && ./bin/ttyx serve
 ```
 
-`bin/ttyx` finds the freshly built `ttyd` in `target/` and starts it with the
+`bin/ttyx` finds the freshly built `rustty` in `target/` and starts it with the
 `config.json` in the current directory: its `env` and `args`, plus automatic
 `--engines-config`/`--lsp-config` wiring when the config defines `engines` or
 `lsp`. The bundled sample config serves the web UI on port 7861 — open
@@ -69,7 +69,7 @@ Yes, it serves a shell over HTTP. If strangers can reach your socket, act
 accordingly — `-c` exists; treat it like a seatbelt:
 
 ```bash
-target/debug/ttyd -S -C cert.pem -K key.pem -c admin:correct-horse-battery-staple
+target/debug/rustty -S -C cert.pem -K key.pem -c admin:correct-horse-battery-staple
 ```
 
 ## Docker image
@@ -90,7 +90,7 @@ docker run --rm -p 7681:7681 -v "$PWD:/workspace" sikexibai/rustty:0.0.4
 
 ## Server flags
 
-Common server flags (see `ttyd --help` for the full list):
+Common server flags (see `rustty --help` for the full list):
 
 | Flag | Meaning |
 | --- | --- |
@@ -157,7 +157,7 @@ payloads cannot escape the catalog directory.
 The Tauri shell in `tauri/` renders the bundled web UI from the asset
 protocol, so it opens without a running server. With no server the dock stays
 usable and its workspace surfaces show an offline notice; **Settings → Server**
-starts the in-process `ttyd` server on `127.0.0.1:7681` (loopback only, port
+starts the in-process `rustty` server on `127.0.0.1:7681` (loopback only, port
 editable per device). Stopping it from the same section sends the window back
 to the offline state. Server-backed HTTP calls go cross-origin to the loopback
 server, which answers with a CORS allow-list for the Tauri asset origin
@@ -204,8 +204,8 @@ what to run — see `packages/app/README.md` for the full choreography.
 
 ## Repository layout
 
-- `src/` — the Rust server (`ttyd` binary and `tty_rust` library).
-- `bin/` — the `ttyx` launcher: `serve` starts `ttyd` with `./config.json`;
+- `src/` — the Rust server (`rustty` binary and `tty_rust` library).
+- `bin/` — the `ttyx` launcher: `serve` starts `rustty` with `./config.json`;
   no subcommand starts the desktop shell.
 - `packages/app` — the React web UI (see `packages/app/README.md`).
 - `packages/ui-kit` — the design system package (and Monaco build artifact).

@@ -5,9 +5,9 @@ RUN apt-get update \
     && apt-get install --yes --no-install-recommends build-essential libssl-dev pkg-config \
     && rm -rf /var/lib/apt/lists/*
 COPY . .
-RUN cargo build --locked --release --bin ttyd \
-    && strip --strip-unneeded /work/target/release/ttyd
+RUN cargo build --locked --release --bin rustty \
+    && strip --strip-unneeded /work/target/release/rustty
 
 FROM scratch
-COPY --from=build /work/target/release/ttyd /ttyd
+COPY --from=build /work/target/release/rustty /rustty
 COPY --from=build /work/build-in/catalog /catalog

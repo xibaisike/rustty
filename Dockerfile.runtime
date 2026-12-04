@@ -7,13 +7,13 @@ RUN apt-get update \
     && mkdir -p /opt/ttyx/web \
     && rm -rf /var/lib/apt/lists/*
 
-COPY backend/ttyd /usr/local/bin/ttyd
+COPY backend/rustty /usr/local/bin/rustty
 COPY backend/catalog /usr/local/bin/catalog
 COPY frontend/dist /opt/ttyx/web
-RUN chown -R ttyx:ttyx /usr/local/bin/ttyd /usr/local/bin/catalog /opt/ttyx/web
+RUN chown -R ttyx:ttyx /usr/local/bin/rustty /usr/local/bin/catalog /opt/ttyx/web
 
 USER ttyx
 WORKDIR /workspace
 EXPOSE 7681
-ENTRYPOINT ["/usr/local/bin/ttyd"]
+ENTRYPOINT ["/usr/local/bin/rustty"]
 CMD ["--port", "7681", "--static-dir", "/opt/ttyx/web", "--file-root", "/workspace", "--cwd", "/workspace", "--writable"]

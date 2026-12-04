@@ -32,7 +32,7 @@ import path from "node:path";
 
 const APP_DIR = path.resolve(import.meta.dirname, "..");
 const REPO_ROOT = path.resolve(APP_DIR, "..", "..");
-export const TTYD_BIN = path.join(REPO_ROOT, "target", "debug", "ttyd");
+export const TTYD_BIN = path.join(REPO_ROOT, "target", "debug", "rustty");
 export const DIST_DIR = path.join(APP_DIR, "dist");
 export const LSP_STUB_SCRIPT = path.resolve(
   import.meta.dirname,
@@ -120,7 +120,7 @@ async function catalogDetected(
 }
 
 /**
- * Boots `target/debug/ttyd` on `port` serving the app's `dist/` with a test
+ * Boots `target/debug/rustty` on `port` serving the app's `dist/` with a test
  * LSP registry whose preset claims `.rs` files.
  */
 export async function startLspTtyd(
@@ -199,7 +199,7 @@ export async function startLspTtyd(
   if (!existsSync(TTYD_BIN)) {
     rmSync(workspace, { recursive: true, force: true });
     throw new Error(
-      `${TTYD_BIN} is missing — run "cargo build --bin ttyd" before the e2e suite.`,
+      `${TTYD_BIN} is missing — run "cargo build --bin rustty" before the e2e suite.`,
     );
   }
 
