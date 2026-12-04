@@ -16,6 +16,7 @@ const h = vi.hoisted(() => {
     setStatusBarCallback = vi.fn();
     setNavigatorCallback = vi.fn();
     setFindStateListener = vi.fn();
+    updateTerminalPreferences = vi.fn();
     refreshToken = vi.fn().mockResolvedValue(undefined);
     open = vi.fn();
     connect = vi.fn();

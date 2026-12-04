@@ -10,6 +10,10 @@ import _debounce from "lodash/debounce";
 import { runWhenLayoutSettled } from "../../../dock/layoutAnimation";
 import { onZoneResizeSettled } from "../../../dock/zone/zoneResizeSettle";
 import { matchesAction } from "../../../hotkeys/matcher";
+import {
+  GENERAL_OWNED_KEYS,
+  isGeneralOwnedKey,
+} from "../../../settings/general/store";
 import { getTerminalTheme } from "../../../theme";
 import { CommandHistoryAddon } from "./addons/commandHistory";
 import { JumpIndicatorAddon } from "./addons/jumpIndicator";
@@ -484,6 +488,37 @@ export class Xterm {
     if (this.terminal) {
       this.terminal.options.theme = theme;
     }
+  }
+
+  /**
+   * Live-apply General preferences (add-general-settings-section). Diffs the
+   * owned keys between the previous and next termOptions props so a change to
+   * one setting never re-applies the others — a URL-query override on a key
+   * the user did not touch survives until the user actually changes it.
+   */
+  public updateTerminalPreferences(
+    prev: ITerminalOptions,
+    next: ITerminalOptions,
+  ): void {
+    this.options.termOptions = next;
+    if (!this.terminal) return;
+    const opts = this.terminal.options as unknown as Record<string, unknown>;
+    const prevRec = prev as unknown as Record<string, unknown>;
+    const nextRec = next as unknown as Record<string, unknown>;
+    let metricsChanged = false;
+    for (const key of GENERAL_OWNED_KEYS) {
+      if (prevRec[key] === nextRec[key]) continue;
+      opts[key] = nextRec[key];
+      if (
+        key === "fontFamily" ||
+        key === "fontWeight" ||
+        key === "fontSize" ||
+        key === "lineHeight"
+      ) {
+        metricsChanged = true;
+      }
+    }
+    if (metricsChanged) this.fitTerminal();
   }
 
   public scrollToNavigatorEntry(id: number): boolean {
@@ -1211,12 +1246,13 @@ export class Xterm {
         document.title = this.title;
         break;
       case Command.SET_PREFERENCES: {
+        const urlPrefs = this.parseOptsFromUrlQuery(window.location.search);
         const preferences = {
           ...this.options.clientOptions,
           ...JSON.parse(textDecoder.decode(data)),
-          ...this.parseOptsFromUrlQuery(window.location.search),
+          ...urlPrefs,
         } as Preferences;
-        this.applyPreferences(preferences);
+        this.applyPreferences(preferences, urlPrefs);
         break;
       }
       case Command.SET_TERMINAL_SIZE: {
@@ -1232,7 +1268,10 @@ export class Xterm {
     }
   };
 
-  private applyPreferences = (prefs: Preferences) => {
+  private applyPreferences = (
+    prefs: Preferences,
+    urlOverrides: Preferences = {} as Preferences,
+  ) => {
     const { terminal, fitAddon, register } = this;
     // SET_PREFERENCES arrives on every (re)connect; the addon outlives the
     // socket now, so only create it once.
@@ -1345,6 +1384,10 @@ export class Xterm {
           break;
         }
         default: {
+          // General owns these keys (add-general-settings-section): a server
+          // frame must not stomp the user's stored choice on (re)connect.
+          // Explicit URL-query overrides still apply for the load.
+          if (isGeneralOwnedKey(key) && !(key in urlOverrides)) break;
           console.log(`[ttyd] option: ${key}=${JSON.stringify(value)}`);
           const topts = terminal.options as Record<string, unknown>;
           const prev = topts[key];

@@ -99,6 +99,7 @@ describe("SettingsDialog sections", () => {
     await openDialog();
     const tabs = screen.getAllByRole("tab");
     expect(tabs.map((tab) => tab.textContent)).toEqual([
+      "General",
       "Appearance",
       "Features",
       "Server",
@@ -148,7 +149,16 @@ describe("SettingsDialog sections", () => {
     expect(last.getAttribute("aria-selected")).toBe("true");
 
     fireEvent.keyDown(last, { key: "Home" });
-    expect(appearance.getAttribute("aria-selected")).toBe("true");
+    const first = screen.getByRole("tab", { name: "General" });
+    expect(first.getAttribute("aria-selected")).toBe("true");
+  });
+
+  it("opens the General section", async () => {
+    await openDialog();
+    fireEvent.click(screen.getByRole("tab", { name: "General" }));
+    expect(screen.getByTestId("settings-general")).toBeTruthy();
+    // Only the active section's panel is mounted.
+    expect(screen.queryByTestId("settings-appearance")).toBeNull();
   });
 
   it("mounts the LSP panel only while its tab is active, refetching on return", async () => {

@@ -86,7 +86,8 @@ export function useWorkspaceSearchController() {
  * on the same lazy instance the panel renders.
  */
 export const workspaceSearchApi = {
-  /** Point the filename search scope at a new folder (e.g. the shell cwd). */
+  /** Point the filename search scope at a workspace-relative folder (the
+   * cwd seam resolves the absolute shell cwd before calling). */
   setFilenameScope: (scope: string): void =>
     getSharedWorkspaceSearchModel().setFilenameScope(scope),
 };

@@ -23,6 +23,7 @@ const h = vi.hoisted(() => {
     }> = [];
     options: { termOptions: { theme?: ITheme } };
     setTheme = vi.fn();
+    updateTerminalPreferences = vi.fn();
     dispose = vi.fn();
     open = vi.fn();
     connect = vi.fn();

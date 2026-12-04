@@ -11,7 +11,7 @@ def array_or_empty(value, name):
         return value
     raise ValueError(f"{name} must be an array")
 
-def shell_script(config_path):
+def shell_script(config_path, extra_args):
     with open(config_path, encoding="utf-8") as config_file:
         config = json.load(config_file)
 
@@ -37,18 +37,18 @@ def shell_script(config_path):
     if any(not isinstance(argument, str) for argument in args):
         raise ValueError("args entries must be strings")
 
-    command_args = engine_args + lsp_args + args
+    command_args = list(extra_args) + engine_args + lsp_args + args
     exports.append("set -- " + " ".join(shlex.quote(argument) for argument in command_args))
     return "\n".join(exports)
 
 
 def main():
-    if len(sys.argv) != 2:
-        print(f"usage: {sys.argv[0]} CONFIG.json", file=sys.stderr)
+    if len(sys.argv) < 2:
+        print(f"usage: {sys.argv[0]} CONFIG.json [ARGS...]", file=sys.stderr)
         return 2
 
     try:
-        print(shell_script(sys.argv[1]))
+        print(shell_script(sys.argv[1], sys.argv[2:]))
     except (OSError, ValueError, json.JSONDecodeError) as error:
         print(f"ttyx-config: {error}", file=sys.stderr)
         return 2

@@ -78,7 +78,7 @@ export function FilesSection() {
       </div>
 
       <div className="ttyd-settings__group">
-        <h3 className="ttyd-settings__group-label">Editor by file suffix</h3>
+        <h3 className="ttyd-settings__section-label">Editor by file suffix</h3>
         {rules.length === 0 ? (
           <p className="ttyd-settings__hint">
             No rules yet. Files open in Monaco.
@@ -128,7 +128,7 @@ export function FilesSection() {
       </div>
 
       <div className="ttyd-settings__group">
-        <h3 className="ttyd-settings__group-label">Add a rule</h3>
+        <h3 className="ttyd-settings__section-label">Add a rule</h3>
         <div className="ttyd-settings__grid">
           <div className="ttyd-settings__field">
             <label
@@ -181,10 +181,10 @@ export function FilesSection() {
         </div>
       </div>
 
-      <div className="ttyd-settings__actions">
+      <div className="ttyd-settings__actions ttyd-settings__actions--footer">
         <button
           type="button"
-          className="ttyd-settings__button"
+          className="ttyd-settings__button ttyd-settings__button--destructive"
           onClick={() => {
             resetFileRouting();
             setError(null);

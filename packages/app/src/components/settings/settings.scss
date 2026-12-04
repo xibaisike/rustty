@@ -1,7 +1,9 @@
-// Settings dialog — glass material system.
-// Every color derives from the active theme's kit tokens (--primary,
-// --status-info, --surface-*, --foreground) via color-mix, so the glass and
-// its aurora ambient layer re-tint with the selected theme automatically.
+// Settings dialog — a calm, precise instrument panel.
+// One system on the active theme's kit tokens: a single accent (--primary)
+// carried by solid active states, one radius scale (12 shell / 10 card /
+// 6 control / 4 badge), hairline rules instead of glass, and short color-only
+// state transitions. Every surface re-tints with the selected theme; nothing
+// animates on a loop, and reduced motion rests everything.
 
 .ttyd-settings {
   // ---- Shell --------------------------------------------------------------
@@ -13,50 +15,35 @@
     padding: 0;
     gap: 0;
     overflow: hidden;
-    border: 1px solid color-mix(in srgb, var(--foreground) 13%, transparent);
-    background: color-mix(
-      in srgb,
-      var(--surface-elevated) var(--oc-glass-opacity, 52%),
-      transparent
-    );
-    -webkit-backdrop-filter: blur(var(--oc-glass-blur, 22px))
-      saturate(var(--oc-glass-saturation, 1.24));
-    backdrop-filter: blur(var(--oc-glass-blur, 22px))
-      saturate(var(--oc-glass-saturation, 1.24));
+    border: 1px solid color-mix(in srgb, var(--foreground) 12%, transparent);
+    border-radius: 12px;
+    background: var(--surface-elevated);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
     box-shadow:
-      inset 0 1px 0 color-mix(in srgb, var(--foreground) 9%, transparent),
-      0 32px 90px -30px rgb(0 0 0 / 0.55);
+      inset 0 1px 0 color-mix(in srgb, var(--foreground) 6%, transparent),
+      0 24px 64px -24px rgb(0 0 0 / 0.45);
 
-    // Ambient aurora behind the glass, tinted by the theme's own hues.
-    &::before {
-      content: "";
-      position: absolute;
-      inset: -30%;
-      z-index: 0;
-      pointer-events: none;
-      background:
-        radial-gradient(
-          42% 55% at 18% 8%,
-          color-mix(in srgb, var(--primary) 19%, transparent),
-          transparent 70%
-        ),
-        radial-gradient(
-          38% 50% at 88% 92%,
-          color-mix(in srgb, var(--status-info) 14%, transparent),
-          transparent 70%
-        ),
-        radial-gradient(
-          30% 40% at 78% 12%,
-          color-mix(in srgb, var(--status-success) 7%, transparent),
-          transparent 70%
-        );
-      animation: ttyd-settings-aurora 26s ease-in-out infinite alternate;
-    }
-
-    // Keep the kit's absolutely-positioned close cross out of this rule.
     > :not([data-slot="dialog-close"]) {
       position: relative;
       z-index: 1;
+    }
+
+    // Kit popups portal into the dialog; they join its solid-surface system
+    // instead of the kit's translucent glass (text behind stays unreadable).
+    .oc-glass-popover {
+      --oc-glass-opacity: 100%;
+      -webkit-backdrop-filter: none;
+      backdrop-filter: none;
+      border-radius: 10px;
+      box-shadow:
+        0 0 0 1px color-mix(in srgb, var(--foreground) 12%, transparent),
+        0 12px 32px -12px rgb(0 0 0 / 0.5);
+    }
+
+    // One press grammar for both button families.
+    [data-slot="button"]:active:not(:disabled) {
+      transform: translateY(1px);
     }
   }
 
@@ -66,43 +53,34 @@
     flex-direction: row;
     align-items: center;
     gap: 12px;
-    padding: 16px 56px 14px 20px;
+    padding: 14px 56px 14px 20px;
     border-bottom: 1px solid
-      color-mix(in srgb, var(--foreground) 9%, transparent);
-    background: linear-gradient(
-      180deg,
-      color-mix(in srgb, var(--foreground) 4%, transparent),
-      transparent
-    );
+      color-mix(in srgb, var(--foreground) 8%, transparent);
+    background: transparent;
   }
 
   &__header-glyph {
     display: grid;
     place-items: center;
     flex: 0 0 auto;
-    width: 36px;
-    height: 36px;
-    border-radius: 11px;
+    width: 32px;
+    height: 32px;
+    border-radius: 8px;
     color: var(--primary-foreground);
-    background: linear-gradient(
-      135deg,
-      var(--primary),
-      color-mix(in srgb, var(--status-info) 55%, var(--primary))
-    );
-    box-shadow:
-      inset 0 1px 0 rgb(255 255 255 / 0.25),
-      0 4px 18px -4px color-mix(in srgb, var(--primary) 65%, transparent);
+    background: var(--primary);
   }
 
   &__header-text {
     display: flex;
     flex-direction: column;
-    gap: 3px;
+    gap: 2px;
     min-width: 0;
+    text-align: left;
   }
 
   &__title {
-    font-size: 16px;
+    font-size: 15px;
+    font-weight: 650;
     letter-spacing: -0.01em;
   }
 
@@ -127,13 +105,14 @@
     min-width: 20px;
     height: 18px;
     padding: 0 5px;
-    border-radius: 5px;
+    border-radius: 4px;
     border: 1px solid color-mix(in srgb, var(--foreground) 16%, transparent);
-    background: color-mix(in srgb, var(--foreground) 6%, transparent);
+    background: color-mix(in srgb, var(--foreground) 5%, transparent);
     box-shadow: inset 0 -1px 0
       color-mix(in srgb, var(--foreground) 10%, transparent);
     font-family: var(--font-mono, monospace);
     font-size: 10px;
+    font-variant-numeric: tabular-nums;
     color: var(--color-text);
   }
 
@@ -149,16 +128,12 @@
     display: flex;
     flex-direction: column;
     flex: 0 0 auto;
-    width: 198px;
-    padding: 10px 10px 8px;
+    width: 200px;
+    padding: 12px 10px 8px;
     overflow-y: auto;
     border-right: 1px solid
       color-mix(in srgb, var(--foreground) 8%, transparent);
-    background: linear-gradient(
-      180deg,
-      color-mix(in srgb, var(--surface-muted) 34%, transparent),
-      color-mix(in srgb, var(--surface-muted) 16%, transparent)
-    );
+    background: color-mix(in srgb, var(--surface-muted) 40%, transparent);
   }
 
   &__tabs {
@@ -192,7 +167,7 @@
     align-items: center;
     gap: 9px;
     border: none;
-    border-radius: 8px;
+    border-radius: 6px;
     background: transparent;
     color: var(--color-text-muted);
     font: inherit;
@@ -213,33 +188,23 @@
     }
 
     &--active {
-      background: linear-gradient(
-        90deg,
-        color-mix(in srgb, var(--primary) 17%, transparent),
-        color-mix(in srgb, var(--primary) 5%, transparent)
-      );
+      background: color-mix(in srgb, var(--primary) 10%, transparent);
       color: var(--color-text);
       font-weight: 600;
 
-      // Accent indicator bar with a soft glow.
       &::before {
         content: "";
         position: absolute;
         left: 0;
-        top: 22%;
-        height: 56%;
-        width: 3px;
-        border-radius: var(--radius-full);
-        background: linear-gradient(
-          180deg,
-          var(--primary),
-          color-mix(in srgb, var(--status-info) 60%, var(--primary))
-        );
-        box-shadow: 0 0 10px color-mix(in srgb, var(--primary) 65%, transparent);
+        top: 25%;
+        height: 50%;
+        width: 2px;
+        border-radius: 1px;
+        background: var(--primary);
       }
 
       .ttyd-settings__tab-icon {
-        color: color-mix(in srgb, var(--primary) 80%, var(--foreground));
+        color: var(--primary);
         opacity: 1;
       }
     }
@@ -273,24 +238,22 @@
     display: flex;
     align-items: center;
     gap: 12px;
-    padding: 16px 24px 14px;
+    padding: 16px 24px 12px;
     border-bottom: 1px solid
       color-mix(in srgb, var(--foreground) 7%, transparent);
-    animation: ttyd-settings-rise 240ms ease both;
+    animation: ttyd-settings-rise 160ms ease-out both;
   }
 
   &__panel-glyph {
     display: grid;
     place-items: center;
     flex: 0 0 auto;
-    width: 34px;
-    height: 34px;
-    border-radius: 10px;
-    color: color-mix(in srgb, var(--primary) 85%, var(--foreground));
+    width: 30px;
+    height: 30px;
+    border-radius: 8px;
+    color: var(--primary);
     background: color-mix(in srgb, var(--primary) 12%, transparent);
-    border: 1px solid color-mix(in srgb, var(--primary) 28%, transparent);
-    box-shadow: inset 0 1px 0
-      color-mix(in srgb, var(--foreground) 8%, transparent);
+    border: 1px solid color-mix(in srgb, var(--primary) 25%, transparent);
   }
 
   &__panel-head-text {
@@ -320,7 +283,7 @@
     overflow-y: auto;
 
     > * {
-      animation: ttyd-settings-rise 260ms ease both;
+      animation: ttyd-settings-rise 160ms ease-out both;
     }
   }
 
@@ -343,7 +306,7 @@
     }
 
     &::-webkit-scrollbar-thumb {
-      border-radius: var(--radius-full);
+      border-radius: 5px;
       border: 2.5px solid transparent;
       background-clip: padding-box;
       background-color: color-mix(in srgb, var(--foreground) 22%, transparent);
@@ -363,7 +326,7 @@
   &__section {
     display: flex;
     flex-direction: column;
-    gap: var(--space-3);
+    gap: 12px;
   }
 
   &__section-label {
@@ -376,32 +339,19 @@
     letter-spacing: 0.09em;
     color: var(--color-text-muted);
     margin: 6px 0;
-
-    &::before {
-      content: "";
-      flex: 0 0 auto;
-      width: 14px;
-      height: 3px;
-      border-radius: var(--radius-full);
-      background: linear-gradient(
-        90deg,
-        var(--primary),
-        color-mix(in srgb, var(--status-info) 60%, var(--primary))
-      );
-    }
   }
 
   &__section-head {
     display: flex;
     align-items: flex-start;
     justify-content: space-between;
-    gap: var(--space-3);
+    gap: 12px;
   }
 
   &__group {
     display: flex;
     flex-direction: column;
-    gap: var(--space-2);
+    gap: 8px;
   }
 
   &__group-label {
@@ -421,13 +371,15 @@
   &__error {
     margin: 0;
     font-size: 12px;
-    color: var(--color-destructive);
+    font-weight: 600;
+    color: var(--destructive);
   }
 
   &__ok {
     margin: 0;
     font-size: 12px;
-    color: var(--color-status-success);
+    font-weight: 600;
+    color: var(--status-success);
   }
 
   &__actions {
@@ -435,7 +387,15 @@
     flex-shrink: 0;
     align-items: center;
     justify-content: flex-end;
-    gap: var(--space-2);
+    gap: 8px;
+
+    // The closing reset row reads as the section's footer, not another control.
+    &--footer {
+      margin-top: 8px;
+      padding-top: 12px;
+      border-top: 1px solid
+        color-mix(in srgb, var(--foreground) 8%, transparent);
+    }
   }
 
   // ---- Toggle rows ----------------------------------------------------------
@@ -446,7 +406,7 @@
     gap: 16px;
     padding: 10px 12px;
     margin: 0 -12px;
-    border-radius: 10px;
+    border-radius: 8px;
     transition: background-color 140ms ease;
 
     &:hover {
@@ -465,6 +425,7 @@
 
   &__row-title {
     font-size: 13px;
+    font-weight: 500;
     color: var(--color-text);
   }
 
@@ -480,26 +441,22 @@
     align-self: flex-start;
     gap: 2px;
     padding: 3px;
-    border: 1px solid color-mix(in srgb, var(--foreground) 11%, transparent);
-    border-radius: var(--radius-full);
-    background: color-mix(in srgb, var(--foreground) 5%, transparent);
-    box-shadow: inset 0 1px 2px rgb(0 0 0 / 0.08);
+    border: 1px solid color-mix(in srgb, var(--foreground) 10%, transparent);
+    border-radius: 8px;
+    background: color-mix(in srgb, var(--foreground) 4%, transparent);
     margin-bottom: 14px;
   }
 
   &__mode {
     border: none;
-    border-radius: var(--radius-full);
+    border-radius: 6px;
     background: transparent;
     color: var(--color-text-muted);
     font: inherit;
     font-size: 13px;
     padding: 6px 16px;
     cursor: pointer;
-    transition:
-      background-color 140ms ease,
-      color 140ms ease,
-      box-shadow 140ms ease;
+    transition: background-color 140ms ease, color 140ms ease;
 
     &:hover {
       color: var(--color-text);
@@ -512,22 +469,12 @@
     }
 
     &--active {
-      background: linear-gradient(
-        135deg,
-        var(--primary),
-        color-mix(in srgb, var(--status-info) 45%, var(--primary))
-      );
+      background: var(--primary);
       color: var(--primary-foreground);
       font-weight: 600;
-      box-shadow: 0 2px 12px -2px
-        color-mix(in srgb, var(--primary) 60%, transparent);
 
       &:hover {
-        background: linear-gradient(
-          135deg,
-          var(--primary),
-          color-mix(in srgb, var(--status-info) 45%, var(--primary))
-        );
+        background: var(--primary);
         color: var(--primary-foreground);
       }
     }
@@ -542,7 +489,7 @@
   &__themes,
   &__icon-themes {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(148px, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(176px, 1fr));
     gap: 12px;
   }
 
@@ -551,8 +498,8 @@
     position: relative;
     display: block;
     border: 1px solid color-mix(in srgb, var(--foreground) 12%, transparent);
-    border-radius: var(--radius-xl);
-    background: color-mix(in srgb, var(--foreground) 4%, transparent);
+    border-radius: 10px;
+    background: color-mix(in srgb, var(--foreground) 3%, transparent);
     padding: 12px;
     cursor: pointer;
     font: inherit;
@@ -564,10 +511,9 @@
       box-shadow 160ms ease;
 
     &:hover {
-      transform: translateY(-1px);
+      transform: translateY(-2px);
       border-color: color-mix(in srgb, var(--primary) 40%, transparent);
-      background: color-mix(in srgb, var(--foreground) 6%, transparent);
-      box-shadow: 0 8px 24px -12px rgb(0 0 0 / 0.4);
+      box-shadow: 0 8px 20px -12px rgb(0 0 0 / 0.35);
     }
 
     &:focus-visible {
@@ -576,11 +522,10 @@
     }
 
     &--selected {
-      border-color: color-mix(in srgb, var(--primary) 65%, transparent);
-      background: color-mix(in srgb, var(--primary) 7%, transparent);
-      box-shadow:
-        0 0 0 1px color-mix(in srgb, var(--primary) 55%, transparent),
-        0 6px 26px -8px color-mix(in srgb, var(--primary) 40%, transparent);
+      border-color: color-mix(in srgb, var(--primary) 60%, transparent);
+      background: color-mix(in srgb, var(--primary) 6%, transparent);
+      box-shadow: 0 0 0 1px
+        color-mix(in srgb, var(--primary) 45%, transparent);
 
       // Selected check badge (the cards carry explicit aria-labels, so this
       // generated glyph never enters the accessible name).
@@ -593,17 +538,11 @@
         place-items: center;
         width: 18px;
         height: 18px;
-        border-radius: var(--radius-full);
+        border-radius: 5px;
         font-size: 11px;
         font-weight: 700;
         color: var(--primary-foreground);
-        background: linear-gradient(
-          135deg,
-          var(--primary),
-          color-mix(in srgb, var(--status-info) 55%, var(--primary))
-        );
-        box-shadow: 0 2px 8px
-          color-mix(in srgb, var(--primary) 45%, transparent);
+        background: var(--primary);
       }
     }
   }
@@ -653,7 +592,7 @@
   &__preview {
     display: block;
     border: 1px solid transparent;
-    border-radius: 8px;
+    border-radius: 6px;
     padding: 6px 8px;
     margin-bottom: 8px;
     font-family: var(--font-mono, monospace);
@@ -715,7 +654,7 @@
     align-items: center;
     gap: 10px;
     padding: 8px 10px;
-    border-radius: 8px;
+    border-radius: 6px;
     background: color-mix(in srgb, var(--foreground) 4%, transparent);
     border: 1px solid color-mix(in srgb, var(--foreground) 7%, transparent);
   }
@@ -731,12 +670,12 @@
     display: flex;
     flex-direction: column;
     align-items: flex-start;
-    gap: var(--space-2);
-    border: 1px dashed
-      color-mix(in srgb, var(--status-warning) 45%, transparent);
-    border-radius: var(--radius-xl);
-    background: color-mix(in srgb, var(--status-warning) 6%, transparent);
-    padding: var(--space-3);
+    gap: 8px;
+    border: 1px solid
+      color-mix(in srgb, var(--status-warning) 40%, transparent);
+    border-radius: 10px;
+    background: color-mix(in srgb, var(--status-warning) 7%, transparent);
+    padding: 12px;
   }
 
   // ---- Server ---------------------------------------------------------------
@@ -750,10 +689,9 @@
     background: var(--color-text-muted);
 
     &[data-state="running"] {
-      background: var(--color-status-success);
+      background: var(--status-success);
       box-shadow: 0 0 8px
-        color-mix(in srgb, var(--color-status-success) 70%, transparent);
-      animation: ttyd-settings-pulse 2.4s ease-in-out infinite;
+        color-mix(in srgb, var(--status-success) 70%, transparent);
     }
   }
 
@@ -762,22 +700,21 @@
   &__list {
     display: flex;
     flex-direction: column;
-    gap: var(--space-2);
+    gap: 8px;
   }
 
   &__item {
     display: flex;
     align-items: center;
-    gap: var(--space-2);
+    gap: 8px;
     padding: 10px 12px;
     border: 1px solid color-mix(in srgb, var(--foreground) 10%, transparent);
-    border-radius: 10px;
-    background: color-mix(in srgb, var(--foreground) 4%, transparent);
-    transition: border-color 140ms ease, background-color 140ms ease;
+    border-radius: 8px;
+    background: color-mix(in srgb, var(--foreground) 3%, transparent);
+    transition: border-color 140ms ease;
 
     &:hover {
       border-color: color-mix(in srgb, var(--foreground) 18%, transparent);
-      background: color-mix(in srgb, var(--foreground) 6%, transparent);
     }
   }
 
@@ -804,7 +741,7 @@
   &__field {
     display: flex;
     flex-direction: column;
-    gap: var(--space-1);
+    gap: 4px;
     min-width: 0;
 
     &--grow {
@@ -823,11 +760,12 @@
     width: 100%;
     box-sizing: border-box;
     border: 1px solid color-mix(in srgb, var(--foreground) 14%, transparent);
-    border-radius: 8px;
-    background: color-mix(in srgb, var(--surface-background) 70%, transparent);
+    border-radius: 6px;
+    background: color-mix(in srgb, var(--surface-background) 80%, transparent);
     color: var(--color-text);
     font: inherit;
     font-size: 13px;
+    font-variant-numeric: tabular-nums;
     padding: 7px 10px;
     transition: border-color 140ms ease, box-shadow 140ms ease;
 
@@ -838,7 +776,7 @@
     &:focus-visible {
       outline: none;
       border-color: color-mix(in srgb, var(--primary) 60%, transparent);
-      box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 17%, transparent);
+      box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 16%, transparent);
     }
 
     &:disabled {
@@ -855,6 +793,30 @@
     font-size: 12px;
   }
 
+  // The kit stepper joins the dialog's input family: same height, radius,
+  // hairline and focus ring as `__input`.
+  &__number {
+    width: 100%;
+    height: 34px;
+    border-radius: 6px;
+    border-color: color-mix(in srgb, var(--foreground) 14%, transparent);
+    background: color-mix(in srgb, var(--surface-background) 80%, transparent);
+    transition: border-color 140ms ease, box-shadow 140ms ease;
+
+    &:hover {
+      border-color: color-mix(in srgb, var(--foreground) 24%, transparent);
+    }
+
+    &:focus-within {
+      border-color: color-mix(in srgb, var(--primary) 60%, transparent);
+      box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 16%, transparent);
+    }
+
+    button {
+      border-color: color-mix(in srgb, var(--foreground) 10%, transparent);
+    }
+  }
+
   &__input--area {
     min-height: 68px;
     resize: vertical;
@@ -866,11 +828,13 @@
   &__badge {
     flex: 0 0 auto;
     border: 1px solid color-mix(in srgb, var(--foreground) 14%, transparent);
-    border-radius: var(--radius-full);
+    border-radius: 4px;
     padding: 1px 8px;
     font-size: 10px;
+    font-weight: 600;
     text-transform: uppercase;
     letter-spacing: 0.04em;
+    font-variant-numeric: tabular-nums;
     color: var(--color-text-muted);
 
     &--set {
@@ -883,7 +847,7 @@
   &__table {
     display: flex;
     flex-direction: column;
-    gap: var(--space-1);
+    gap: 4px;
     max-height: 320px;
     overflow-y: auto;
   }
@@ -891,8 +855,8 @@
   &__table-row {
     display: flex;
     align-items: center;
-    gap: var(--space-2);
-    padding: var(--space-1) 0;
+    gap: 8px;
+    padding: 4px 0;
     border-bottom: 1px solid
       color-mix(in srgb, var(--foreground) 8%, transparent);
 
@@ -913,41 +877,56 @@
 
   &__table-cell {
     flex: 0 0 auto;
+    font-variant-numeric: tabular-nums;
   }
 
   &__card {
     display: flex;
     flex-direction: column;
-    gap: var(--space-2);
+    gap: 8px;
     border: 1px solid color-mix(in srgb, var(--foreground) 10%, transparent);
-    border-radius: var(--radius-xl);
+    border-radius: 10px;
     padding: 14px;
     background: color-mix(in srgb, var(--foreground) 3%, transparent);
-    box-shadow: inset 0 1px 0
-      color-mix(in srgb, var(--foreground) 5%, transparent);
   }
 
   &__card-header,
   &__card-head {
     display: flex;
     align-items: center;
-    gap: var(--space-2);
+    gap: 8px;
   }
 
   &__grid {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
-    gap: var(--space-2);
+    gap: 8px;
+
+    // Fixed column counts for short control rows (a lone select keeps half
+    // width instead of stretching across the panel).
+    &--pair {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    &--trio {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
   }
 
+  // The native button matches the kit's small button: one control family.
   &__button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    height: 28px;
     border: 1px solid color-mix(in srgb, var(--foreground) 15%, transparent);
-    border-radius: 8px;
+    border-radius: 6px;
     background: color-mix(in srgb, var(--foreground) 5%, transparent);
     color: var(--color-text);
     font: inherit;
     font-size: 12px;
-    padding: 5px 12px;
+    font-weight: 500;
+    padding: 0 12px;
     white-space: nowrap;
     cursor: pointer;
     transition:
@@ -967,12 +946,30 @@
     &:focus-visible {
       outline: none;
       border-color: color-mix(in srgb, var(--primary) 60%, transparent);
-      box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 17%, transparent);
+      box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 16%, transparent);
     }
 
     &:disabled {
       opacity: 0.45;
       cursor: default;
+    }
+
+    // A reset discards configuration: it reads in the destructive tone.
+    &--destructive {
+      border-color: color-mix(in srgb, var(--destructive) 35%, transparent);
+      background: color-mix(in srgb, var(--destructive) 6%, transparent);
+      color: var(--destructive);
+
+      &:hover:not(:disabled) {
+        background: color-mix(in srgb, var(--destructive) 10%, transparent);
+        border-color: color-mix(in srgb, var(--destructive) 55%, transparent);
+      }
+
+      &:focus-visible {
+        border-color: color-mix(in srgb, var(--destructive) 60%, transparent);
+        box-shadow: 0 0 0 3px
+          color-mix(in srgb, var(--destructive) 15%, transparent);
+      }
     }
   }
 
@@ -982,6 +979,7 @@
     width: 100%;
     border-collapse: collapse;
     font-size: 13px;
+    font-variant-numeric: tabular-nums;
 
     th,
     td {
@@ -1001,7 +999,7 @@
     }
 
     tbody th[scope="colgroup"] {
-      padding-top: var(--space-3);
+      padding-top: 12px;
       font-size: 11px;
       font-weight: 600;
       text-transform: uppercase;
@@ -1088,7 +1086,7 @@
         left: 10%;
         top: auto;
         bottom: 0;
-        height: 3px;
+        height: 2px;
         width: 80%;
       }
     }
@@ -1105,19 +1103,16 @@
     &__icon-themes {
       grid-template-columns: 1fr;
     }
+
+    &__grid--pair,
+    &__grid--trio {
+      grid-template-columns: 1fr;
+    }
   }
 
   @media (prefers-reduced-motion: reduce) {
-    &__content::before {
-      animation: none;
-    }
-
     &__panel-head,
     &__panel > * {
-      animation: none;
-    }
-
-    &__server-dot[data-state="running"] {
       animation: none;
     }
 
@@ -1129,51 +1124,20 @@
     &__item,
     &__input,
     &__select,
+    &__number,
     &__row {
       transition: none;
     }
   }
 }
 
-@keyframes ttyd-settings-aurora {
-  from {
-    transform: translate3d(-2%, -1%, 0) rotate(-1.5deg) scale(1);
-  }
-  to {
-    transform: translate3d(2%, 2%, 0) rotate(1.5deg) scale(1.06);
-  }
-}
-
 @keyframes ttyd-settings-rise {
   from {
     opacity: 0;
-    transform: translateY(5px);
+    transform: translateY(4px);
   }
   to {
     opacity: 1;
     transform: translateY(0);
-  }
-}
-
-@keyframes ttyd-settings-pulse {
-  0%,
-  100% {
-    box-shadow: 0 0 4px
-      color-mix(in srgb, var(--color-status-success) 50%, transparent);
-  }
-  50% {
-    box-shadow: 0 0 10px
-      color-mix(in srgb, var(--color-status-success) 85%, transparent);
-  }
-}
-
-// Fallback when backdrop-filter is unavailable: a near-opaque surface keeps
-// every text pairing readable.
-@supports not (
-    (-webkit-backdrop-filter: blur(1px)) or
-    (backdrop-filter: blur(1px))
-  ) {
-  .ttyd-settings__content {
-    background: color-mix(in srgb, var(--surface-elevated) 97%, transparent);
   }
 }

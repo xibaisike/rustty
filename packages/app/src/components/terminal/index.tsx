@@ -20,6 +20,7 @@ import "./xterm.scss";
 import { useActiveSession } from "../../dock/controller/ActiveSessionController";
 import type { ITheme } from "@xterm/xterm";
 import { useTerminalPalette } from "../../theme";
+import { useGeneralPreferences } from "../../settings/general/store";
 
 declare global {
   interface Window {
@@ -55,7 +56,14 @@ export function SessionTerminal(
 
 export function ThemedTerminal(props: Omit<Props, "palette">) {
   const palette = useTerminalPalette();
-  return <Terminal {...props} palette={palette} />;
+  const general = useGeneralPreferences();
+  return (
+    <Terminal
+      {...props}
+      palette={palette}
+      termOptions={{ ...props.termOptions, ...general }}
+    />
+  );
 }
 
 interface State {
@@ -135,6 +143,12 @@ export class Terminal extends Component<Props, State> {
   override componentDidUpdate(prevProps: Props) {
     if (prevProps.palette !== this.props.palette) {
       this.xterm.setTheme(this.props.palette);
+    }
+    if (prevProps.termOptions !== this.props.termOptions) {
+      this.xterm.updateTerminalPreferences(
+        prevProps.termOptions,
+        this.props.termOptions,
+      );
     }
   }
 

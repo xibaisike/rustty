@@ -138,7 +138,7 @@
   flex-shrink: 0;
   min-width: 0;
   min-height: 0;
-  background: var(--background);
+  background: var(--card);
   border: 1px solid var(--border);
   border-radius: 10px;
   overflow: hidden;
@@ -695,7 +695,7 @@
   top: 0;
   bottom: 0;
   width: var(--ttyd-context-rail-width, 44px);
-  background-color: var(--ttyd-term-bg, var(--background));
+  background-color: var(--card);
 }
 
 /* Hidden on narrow viewports — the consumer's drawer control takes over.
@@ -746,7 +746,6 @@
   padding: 8px 0;
   border: 1px solid var(--border);
   border-radius: 10px;
-  background-color: var(--background);
   width: 100%;
   height: 100%;
 }
@@ -998,7 +997,7 @@
 
 .ttyd-control-cluster {
   position: absolute;
-  inset-block-start: 4px;
+  inset-block-start: 8px;
   inset-inline-start: 4px;
   /* Above the peeking sidebar; below dialogs (their portals sit higher). */
   z-index: 70;
@@ -1297,8 +1296,8 @@
 /* Collapsed and not peeking: faded out and inert (the shell sets `inert`);
    the column clips it at zero width. */
 .ttyd-session-sidebar__content:not(
-  .ttyd-session-sidebar__content--peek
-)[inert] {
+    .ttyd-session-sidebar__content--peek
+  )[inert] {
   opacity: 0;
   user-select: none;
   pointer-events: none;

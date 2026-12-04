@@ -125,7 +125,7 @@ export function LspSection() {
         <div className="ttyd-settings__actions">
           <button
             type="button"
-            className="ttyd-settings__button"
+            className="ttyd-settings__button ttyd-settings__button--destructive"
             data-testid="lsp-reset"
             disabled={overrideCount === 0}
             onClick={() => resetLspEnablement()}

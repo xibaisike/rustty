@@ -235,7 +235,8 @@ const NumberInput = React.forwardRef<HTMLInputElement, NumberInputProps>(functio
   };
 
   const handleMobileTouchActivate = (handler: () => void) => (event: React.TouchEvent) => {
-    event.preventDefault();
+    // React registers touchstart as passive: preventDefault would warn and no-op;
+    // `touch-none` blocks gestures and the ignore flag swallows the follow-up click.
     event.stopPropagation();
     // Touch on iOS often triggers a follow-up click; ignore it.
     ignoreNextClickRef.current = true;

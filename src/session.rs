@@ -113,7 +113,7 @@ pub struct Session {
     osc7: Osc7Scanner,
     // Latched once any OSC 7 payload is recognized: live shell integration
     // then wins over the /proc fallback probe for the rest of the session.
-    osc7_reported: bool,
+    pub(crate) osc7_reported: bool,
     // Resolves Git context off the reader thread; set by the SessionManager.
     pub(crate) metadata_enricher: Option<Arc<SessionMetadataEnricher>>,
 

@@ -160,11 +160,11 @@ export function HotkeysSection() {
           </tbody>
         ))}
       </table>
-      <div className="ttyd-settings__actions">
+      <div className="ttyd-settings__actions ttyd-settings__actions--footer">
         <Button
           size="sm"
           variant="ghost"
-          className="ttyd-settings__button"
+          className="ttyd-settings__button ttyd-settings__button--destructive"
           onClick={() => {
             resetAllChords();
             setActiveId(null);
