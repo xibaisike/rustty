@@ -6,7 +6,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const root = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
-const iconsDir = path.join(root, "src-tauri", "icons");
+const iconsDir = path.join(root, "tauri", "icons");
 const masterSvg = fs.readFileSync(path.join(iconsDir, "app-icon.svg"), "utf8");
 const fullBleedSvg = masterSvg.replace(
   'viewBox="0 0 1024 1024"',

@@ -12,7 +12,7 @@
       "**",
       "!deps",
       "!src",
-      "!src-tauri",
+      "!tauri",
       "!target",
       "!openspec",
       "!bin",

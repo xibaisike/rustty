@@ -59,7 +59,7 @@ Web UI——打开 <http://localhost:7861>。
 cd tauri && cargo build && ../bin/ttyx
 ```
 
-不带子命令时，`bin/ttyx` 改为启动 `ttyd-desktop` Tauri 壳（窗口内嵌第一
+不带子命令时，`bin/ttyx` 改为启动 Tauri 桌面壳（在 `tauri/` 里构建，窗口内嵌第一
 步构建的 UI）。
 
 没错，它真的通过 HTTP 提供 shell。如果陌生人够得着你的 socket，请务必好自
@@ -193,7 +193,7 @@ pnpm catalog:generate
 - `packages/app` —— React Web UI（见 `packages/app/README.md`）。
 - `packages/ui-kit` —— 设计系统包（含 Monaco 构建产物）。
 - `packages/xterm-kit` —— UI 的 xterm.js 集成套件。
-- `tauri/` —— Tauri 桌面壳（`ttyd-desktop`）。
+- `tauri/` —— Tauri 桌面壳（`rustty` 二进制，构建在 `tauri/target/`）。
 - `build-in/` —— 内置主题和图标主题源，以及生成的外观目录。
 - `deps/` —— vendored 子模块：`xterm.js` 和 `monaco-editor`。
 - `config.json` —— `--engines-config` 和 `--lsp-config` 的引擎/LSP 注册表

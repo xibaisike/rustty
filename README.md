@@ -62,7 +62,7 @@ cargo build && ./bin/ttyx serve
 cd tauri && cargo build && ../bin/ttyx
 ```
 
-With no subcommand, `bin/ttyx` launches the `ttyd-desktop` Tauri shell
+With no subcommand, `bin/ttyx` launches the Tauri desktop shell (built in `tauri/`)
 instead (the window embeds the UI build from step one).
 
 Yes, it serves a shell over HTTP. If strangers can reach your socket, act
@@ -210,7 +210,7 @@ what to run — see `packages/app/README.md` for the full choreography.
 - `packages/app` — the React web UI (see `packages/app/README.md`).
 - `packages/ui-kit` — the design system package (and Monaco build artifact).
 - `packages/xterm-kit` — the xterm.js integration kit for the UI.
-- `tauri/` — the Tauri desktop shell (`ttyd-desktop`).
+- `tauri/` — the Tauri desktop shell (`rustty` binary in `tauri/target/`).
 - `build-in/` — built-in theme and icon-theme sources plus the generated
   appearance catalog.
 - `deps/` — vendored submodules: `xterm.js` and `monaco-editor`.

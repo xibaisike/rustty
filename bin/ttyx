@@ -4,16 +4,17 @@ set -eu
 script_dir=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 repo_root=$(CDPATH= cd -- "$script_dir/.." && pwd)
 
-PATH="${TTYD:-}:$repo_root/target/debug:$repo_root/target/release:$repo_root/tauri/target/debug:$repo_root/tauri/target/release:$PATH"
-export PATH
-
+# The server and the desktop shell both build a binary named `rustty`
+# (target/ and tauri/target/ respectively), so each launcher target searches
+# only its own build directories before falling back to PATH.
 run_command() {
     command_name=$1
-    shift
+    build_hint=$2
+    shift 2
 
     if ! command -v "$command_name" >/dev/null 2>&1; then
         printf >&2 'ttyx: command not found: %s\n' "$command_name"
-        printf >&2 'ttyx: build it first or add it to PATH.\n'
+        printf >&2 'ttyx: %s\n' "$build_hint"
         exit 127
     fi
 
@@ -42,7 +43,11 @@ if [ "${1-}" = "serve" ]; then
         exit 2
     }
     eval "$config_script"
-    run_command rustty "$@"
+    PATH="${TTYD:-}:$repo_root/target/debug:$repo_root/target/release:$PATH"
+    export PATH
+    run_command rustty "build it first: cargo build (or add it to PATH)" "$@"
 fi
 
-run_command ttyd-desktop "$@"
+PATH="${TTYD:-}:$repo_root/tauri/target/debug:$repo_root/tauri/target/release:$PATH"
+export PATH
+run_command rustty "build it first: cd tauri && cargo build (or add it to PATH)" "$@"

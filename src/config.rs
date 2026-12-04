@@ -841,7 +841,7 @@ fn default_data_dir_from(xdg_data_home: Option<&str>, home: Option<&str>, leaf: 
 }
 
 /// Fully-populated baseline for tests that construct a `Config` directly
-/// (the crate's tests and src-tauri both build struct literals, so every
+/// (the crate's tests and tauri both build struct literals, so every
 /// new field needs one canonical default here).
 #[cfg(test)]
 impl Config {

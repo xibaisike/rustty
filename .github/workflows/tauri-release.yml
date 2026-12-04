@@ -101,7 +101,7 @@ jobs:
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
 
       - name: Build Tauri bundles
-        working-directory: src-tauri
+        working-directory: tauri
         env:
           RELEASE_TAG: ${{ steps.release-tag.outputs.tag }}
         run: |
@@ -112,8 +112,8 @@ jobs:
         with:
           name: ${{ matrix.artifact }}
           path: |
-            src-tauri/target/${{ matrix.target }}/release/bundle/**/*.dmg
-            src-tauri/target/${{ matrix.target }}/release/bundle/**/*.deb
+            tauri/target/${{ matrix.target }}/release/bundle/**/*.dmg
+            tauri/target/${{ matrix.target }}/release/bundle/**/*.deb
           if-no-files-found: error
 
   release:
