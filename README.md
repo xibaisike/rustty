@@ -3,6 +3,8 @@
 [![backend](https://github.com/xibaisike/rustty/actions/workflows/backend.yml/badge.svg)](https://github.com/xibaisike/rustty/actions/workflows/backend.yml)
 [![frontend](https://github.com/xibaisike/rustty/actions/workflows/frontend.yml/badge.svg)](https://github.com/xibaisike/rustty/actions/workflows/frontend.yml)
 
+**English** | [简体中文](README.zh-CN.md)
+
 **Your terminal, now with a URL.**
 
 rustty hosts real PTY sessions on a Rust server (`ttyd`) and streams them over
