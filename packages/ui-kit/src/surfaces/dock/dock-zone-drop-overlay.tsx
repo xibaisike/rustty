@@ -91,7 +91,9 @@ export function DockZoneDropOverlay({
             key={target}
             data-zone-drop-target={target}
             className={`ttyd-zone-drop__target${
-              target === "float" ? " ttyd-zone-drop__target--float" : ""
+              target === "float"
+                ? " ttyd-zone-drop__target--float oc-glass-floating"
+                : ""
             }${active ? " ttyd-zone-drop__target--active" : ""}`}
             style={{
               left: rect.left,

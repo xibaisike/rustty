@@ -55,7 +55,7 @@ export function DockFloatingBar({
 
   return (
     <div
-      className={cn("ttyd-floating-bar", className)}
+      className={cn("ttyd-floating-bar oc-glass-floating", className)}
       data-floating-bar=""
       role="toolbar"
       aria-label={ariaLabel ?? strings.dock.minimizedPanels}

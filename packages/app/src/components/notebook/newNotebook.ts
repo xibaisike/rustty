@@ -27,9 +27,12 @@ const MAX_NAME_ATTEMPTS = 50;
 export async function createUntitledNotebook(targetDir: string): Promise<string> {
   await ensureSharedToken();
   const storage = sharedFileStorage();
+  const cwd = defaultWorkspaceCwd();
   const doc: NotebookDoc = {
     version: NOTEBOOK_DOC_VERSION,
-    config: { engine: "dsh-headless", cwd: defaultWorkspaceCwd() },
+    // An unset workspace omits the field (the open path then defaults the
+    // notebook's cwd to its own directory); ?ws= still wins when present.
+    config: cwd !== "" ? { engine: "dsh-headless", cwd } : { engine: "dsh-headless" },
     cells: [],
   };
   const text = encodeNotebookDoc(doc);

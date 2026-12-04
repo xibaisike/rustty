@@ -497,7 +497,7 @@ export function DockFloatingZoneFrame({
       onFocusCapture={raiseFloatingZone}
       style={panelStyle}
     >
-      <div data-zone-card="" className="ttyd-zone__card">
+      <div data-zone-card="" className="ttyd-zone__card oc-glass-floating">
         <header
           className={cn(
             "ttyd-zone__header",

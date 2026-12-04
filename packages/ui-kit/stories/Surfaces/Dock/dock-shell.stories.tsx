@@ -72,8 +72,8 @@ type Story = StoryObj<typeof meta>;
 /** The center tabs stub: the host's mixed tab strip slot. */
 function TabsStub() {
   return (
-    <div className="flex h-9 items-center gap-3 border-b border-[hsl(var(--border))] px-3 text-sm text-[hsl(var(--muted-foreground))]">
-      <span className="text-[hsl(var(--foreground))]">Terminal 1</span>
+    <div className="flex h-9 items-center gap-3 border-b border-border px-3 text-sm text-muted-foreground">
+      <span className="text-foreground">Terminal 1</span>
       <span>README.md</span>
     </div>
   );
@@ -349,7 +349,7 @@ function PanelToZoneDragExample() {
           />
         }
         centerWelcome={
-          <div className="flex h-full items-center justify-center text-sm text-[hsl(var(--muted-foreground))]">
+          <div className="flex h-full items-center justify-center text-sm text-muted-foreground">
             Drag Changes left, or drag any rail panel to another zone.
           </div>
         }
@@ -438,7 +438,7 @@ export const ShellWide: Story = {
             />
           }
           centerWelcome={
-            <div className="flex h-full items-center justify-center text-sm text-[hsl(var(--muted-foreground))]">
+            <div className="flex h-full items-center justify-center text-center text-sm text-muted-foreground">
               No open tab — panes portal into this host.
             </div>
           }
@@ -736,7 +736,7 @@ export const ShellWelcomeHost: Story = {
           }
           centerHeader={<TabsStub />}
           centerWelcome={
-            <div className="flex h-full items-center justify-center text-sm text-[hsl(var(--muted-foreground))]">
+            <div className="flex h-full items-center justify-center text-sm text-muted-foreground">
               Welcome content overlays the empty center host.
             </div>
           }
@@ -781,14 +781,14 @@ export const ShellFloatingZones: Story = {
           centerHeader={<TabsStub />}
           centerWelcome={
             open ? (
-              <div className="flex h-full items-center justify-center text-sm text-[hsl(var(--muted-foreground))]">
+              <div className="flex h-full items-center justify-center text-sm text-muted-foreground">
                 The floating card lives inside the shell's layout.
               </div>
             ) : (
               <div className="flex h-full items-center justify-center">
                 <button
                   type="button"
-                  className="rounded-md border border-[hsl(var(--border))] px-3 py-1.5 text-sm"
+                  className="rounded-md border border-border px-3 py-1.5 text-sm"
                   onClick={() => setOpen(true)}
                 >
                   Reopen the floating card

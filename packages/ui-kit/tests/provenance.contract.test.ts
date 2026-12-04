@@ -74,6 +74,8 @@ const KIT_AUTHORED: Record<string, string> = {
 const DATA_FILES = [
   "src/styles/themes/openchamber-light.json",
   "src/styles/themes/openchamber-dark.json",
+  "src/styles/themes/ttyx-light.json",
+  "src/styles/themes/ttyx-dark.json",
 ];
 
 // An upstream lives either in the fork's origin or in this repo: change

@@ -70,6 +70,8 @@ pub struct AppState {
     /// watch root so concurrent connections to the same path reuse one
     /// native watcher.
     pub(crate) watch_registry: Arc<WatchRegistry>,
+    /// Agent-driven deep-capture registry (token-scoped MCP access).
+    pub(crate) captures: Arc<snapshot::capture::state::CaptureManager>,
 }
 
 impl axum::extract::FromRef<AppState> for Arc<SessionManager> {
@@ -162,6 +164,9 @@ async fn build_app(cfg: Config) -> anyhow::Result<Router> {
     let state = AppState {
         snapshot_dir: config.snapshot_dir(),
         config: config.clone(),
+        captures: Arc::new(snapshot::capture::state::CaptureManager::new(
+            sessions.clone(),
+        )),
         sessions,
         hostname,
         file_service,
@@ -300,6 +305,13 @@ fn app_router(config: Arc<Config>, state: AppState) -> Router {
                 config.clone(),
                 auth_middleware,
             )),
+        )
+        // Capture-agent MCP endpoint: authorized by its per-capture Bearer
+        // token, not the shared credential middleware (design D5).
+        .route(
+            &format!("{}/api/capture/mcp", base),
+            post(snapshot::capture::mcp::post_handler)
+                .get(snapshot::capture::mcp::method_not_allowed),
         )
         .route(
             &format!("{}/api/sessions/:name/snapshots", base),
@@ -1362,10 +1374,14 @@ mod tests {
         let root = temp_root().await;
         let config = std::sync::Arc::new(config_for(Some(root.clone()), "", None));
         let registry = std::sync::Arc::new(crate::WatchRegistry::new());
+        let sessions = crate::session::SessionManager::new(100, None, None);
         let state = crate::AppState {
             snapshot_dir: root.clone(),
             config: config.clone(),
-            sessions: crate::session::SessionManager::new(100, None, None),
+            captures: std::sync::Arc::new(crate::snapshot::capture::state::CaptureManager::new(
+                sessions.clone(),
+            )),
+            sessions,
             hostname: "test".to_string(),
             file_service: Some(std::sync::Arc::new(
                 crate::FileService::new(&root, 1024, 1024).await.unwrap(),
@@ -1882,7 +1898,7 @@ mod tests {
             let (status, _, _) = json_response(&app, dup).await;
             assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
 
-            // Deep capture on a session with no eligible pager: conflict.
+            // Deep capture on a session with no foreground app: conflict.
             let deep = Request::builder()
                 .method("POST")
                 .uri("/api/sessions/git-test/snapshots?deep=1")
@@ -1975,6 +1991,9 @@ mod tests {
                 let state = AppState {
                     snapshot_dir: dir.clone(),
                     config: config.clone(),
+                    captures: Arc::new(crate::snapshot::capture::state::CaptureManager::new(
+                        sessions.clone(),
+                    )),
                     sessions,
                     hostname: "test".to_string(),
                     file_service: None,
@@ -2032,44 +2051,90 @@ mod tests {
         }
 
         /// Deep capture over the wire: rejected for a plain shell session
-        /// (409), rejected while another capture runs (503), and accepted
-        /// for an allowlisted pager with multi-screen content (201 `deep`).
+        /// (409), rejected while another capture runs (503), accepted as an
+        /// async job (202) whose scripted MCP-client engine pages a real
+        /// `more` session to a stored multi-screen `deep` snapshot.
         #[cfg(target_os = "linux")]
         #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-        async fn deep_snapshot_route_gates_on_eligibility_and_lock() {
+        async fn deep_snapshot_route_runs_an_async_capture_job() {
             let has_more = std::process::Command::new("/bin/sh")
                 .arg("-c")
                 .arg("command -v more")
                 .output()
                 .map(|output| output.status.success())
                 .unwrap_or(false);
-            if !has_more {
-                eprintln!("skipping: `more` not installed");
+            let has_curl = std::process::Command::new("/bin/sh")
+                .arg("-c")
+                .arg("command -v curl")
+                .output()
+                .map(|output| output.status.success())
+                .unwrap_or(false);
+            if !has_more || !has_curl {
+                eprintln!("skipping: `more`/`curl` not installed");
                 return;
             }
 
+            // The stub engine is a real MCP client over HTTP: serve the
+            // router on an ephemeral port so the injected URL is reachable.
+            let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+            let port = listener.local_addr().unwrap().port();
             let dir = temp_root().await;
             let mut cfg = config_for(None, "", None);
+            cfg.port = port;
             cfg.snapshot_dir = Some(dir.clone());
             cfg.writable = true;
             let config = Arc::new(cfg);
             let sessions = SessionManager::new(100, None, None);
+
+            // Stub capture engine: a scripted MCP client that registers
+            // restore, pages until the pager exits, then finishes.
+            let script = r#"
+call() { curl -s -X POST "$TTYX_CAPTURE_URL" -H "Authorization: Bearer $TTYX_CAPTURE_TOKEN" -H 'content-type: application/json' -d "$1"; }
+call '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"set_restore","arguments":{"keys":["q"]}}}' >/dev/null
+n=0
+while [ "$n" -lt 60 ]; do
+  r=$(call '{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"send_keys","arguments":{"keys":["space"]}}}')
+  case "$r" in *'"isError":true'*) break;; esac
+  n=$((n+1))
+done
+call '{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"finish","arguments":{}}}' >/dev/null
+"#;
+            let mut engines = std::collections::BTreeMap::new();
+            engines.insert(
+                "dsh-capture".to_string(),
+                crate::config::EngineTemplate {
+                    cmd: "/bin/sh".to_string(),
+                    args: vec!["-c".to_string(), script.to_string()],
+                    env: std::collections::BTreeMap::new(),
+                    prompt_via: crate::config::PromptVia::Stdin,
+                    resume_flag: vec![],
+                    models: vec![],
+                    base_url: None,
+                },
+            );
             let state = AppState {
                 snapshot_dir: dir.clone(),
                 config: config.clone(),
+                captures: Arc::new(crate::snapshot::capture::state::CaptureManager::new(
+                    sessions.clone(),
+                )),
                 sessions: sessions.clone(),
                 hostname: "test".to_string(),
                 file_service: None,
                 git_service: None,
                 theme_catalog: None,
                 agents: Arc::new(crate::agent::AgentManager::new(
-                    crate::config::EngineRegistry::default(),
+                    crate::config::EngineRegistry::from_templates(engines),
                     dir.join("agent-runs"),
                 )),
                 lsp: Arc::new(crate::lsp::LspRegistry::default()),
                 watch_registry: Arc::new(crate::WatchRegistry::new()),
             };
             let app = app_router(config, state);
+            let server_app = app.clone();
+            tokio::spawn(async move {
+                axum::serve(listener, server_app).await.unwrap();
+            });
 
             let spawn = |name: &str, argv: Vec<String>| {
                 assert!(sessions.create(name, 80, 24));
@@ -2097,7 +2162,7 @@ mod tests {
             let (status, _, _) = json_response(&app, deep).await;
             assert_eq!(status, StatusCode::CONFLICT);
 
-            // Allowlisted pager with long content.
+            // A non-shell foreground app with long content.
             let long_file = dir.join("long.txt");
             std::fs::write(
                 &long_file,
@@ -2126,7 +2191,7 @@ mod tests {
             .await
             .expect("pager becomes eligible");
 
-            // A second concurrent capture is turned away with 503.
+            // A held capture lock turns the request away with 503.
             sessions.with("pager", |s| {
                 s.capture_in_progress.store(true, Ordering::SeqCst)
             });
@@ -2141,26 +2206,60 @@ mod tests {
                 s.capture_in_progress.store(false, Ordering::SeqCst)
             });
 
-            // Eligible deep capture: 201, typed `deep`, multi-screen content.
+            // Eligible deep capture: 202 with a job handle, no snapshot yet.
             let create = Request::builder()
                 .method("POST")
                 .uri("/api/sessions/pager/snapshots?deep=1")
                 .body(Body::empty())
                 .unwrap();
             let (status, json, _) = json_response(&app, create).await;
-            assert_eq!(status, StatusCode::CREATED);
-            assert_eq!(json["type"], "deep");
-            let name = json["name"].as_str().unwrap().to_string();
+            assert_eq!(status, StatusCode::ACCEPTED);
+            assert_eq!(json["state"], "running");
+            let capture_id = json["captureId"].as_str().unwrap().to_string();
+            assert!(json["runId"].as_str().is_some());
+
+            // A second request while the job runs: 503, job undisturbed.
+            let again = Request::builder()
+                .method("POST")
+                .uri("/api/sessions/pager/snapshots?deep=1")
+                .body(Body::empty())
+                .unwrap();
+            let (status, _, _) = json_response(&app, again).await;
+            assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE);
+
+            // Poll the list until the job finishes; the snapshot appears
+            // without any other transport.
+            let name = tokio::time::timeout(std::time::Duration::from_secs(30), async {
+                loop {
+                    let list = Request::builder()
+                        .uri("/api/sessions/pager/snapshots")
+                        .body(Body::empty())
+                        .unwrap();
+                    let (status, json, _) = json_response(&app, list).await;
+                    assert_eq!(status, StatusCode::OK);
+                    assert_eq!(json["capture"]["captureId"], capture_id);
+                    match json["capture"]["state"].as_str() {
+                        Some("done") => {
+                            break json["capture"]["snapshot"].as_str().unwrap().to_string();
+                        }
+                        Some("failed") => {
+                            panic!("capture failed: {}", json["capture"]["reason"]);
+                        }
+                        _ => {}
+                    }
+                    tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+                }
+            })
+            .await
+            .expect("capture job finishes within 30s");
 
             let html = std::fs::read_to_string(dir.join("pager").join(format!("{name}.html")))
                 .expect("deep snapshot written");
             assert!(html.contains(r#"<meta name="ttyx-snapshot:type" content="deep">"#));
-            // Multi-screen: content from well beyond the first 24-row page.
             assert!(html.contains("content line 1"));
             assert!(html.contains("content line 100"));
             assert!(html.contains("content line 250"));
 
-            // Eligibility rides the list response for the UI to poll.
             let list = Request::builder()
                 .uri("/api/sessions/pager/snapshots")
                 .body(Body::empty())
@@ -2168,6 +2267,138 @@ mod tests {
             let (status, json, _) = json_response(&app, list).await;
             assert_eq!(status, StatusCode::OK);
             assert_eq!(json["snapshots"][0]["type"], "deep");
+
+            let _ = tokio::fs::remove_dir_all(&dir).await;
+        }
+
+        /// A capture agent that exits without finishing surfaces as a failed
+        /// capture with its reason in the list response, and no snapshot.
+        #[cfg(target_os = "linux")]
+        #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+        async fn deep_snapshot_route_reports_failed_capture() {
+            let has_more = std::process::Command::new("/bin/sh")
+                .arg("-c")
+                .arg("command -v more")
+                .output()
+                .map(|output| output.status.success())
+                .unwrap_or(false);
+            if !has_more {
+                eprintln!("skipping: `more` not installed");
+                return;
+            }
+            let dir = temp_root().await;
+            let mut cfg = config_for(None, "", None);
+            cfg.snapshot_dir = Some(dir.clone());
+            cfg.writable = true;
+            let config = Arc::new(cfg);
+            let sessions = SessionManager::new(100, None, None);
+            let mut engines = std::collections::BTreeMap::new();
+            engines.insert(
+                "dsh-capture".to_string(),
+                crate::config::EngineTemplate {
+                    cmd: "/bin/sh".to_string(),
+                    args: vec!["-c".to_string(), "printf 'leaving early'".to_string()],
+                    env: std::collections::BTreeMap::new(),
+                    prompt_via: crate::config::PromptVia::Stdin,
+                    resume_flag: vec![],
+                    models: vec![],
+                    base_url: None,
+                },
+            );
+            let state = AppState {
+                snapshot_dir: dir.clone(),
+                config: config.clone(),
+                captures: Arc::new(crate::snapshot::capture::state::CaptureManager::new(
+                    sessions.clone(),
+                )),
+                sessions: sessions.clone(),
+                hostname: "test".to_string(),
+                file_service: None,
+                git_service: None,
+                theme_catalog: None,
+                agents: Arc::new(crate::agent::AgentManager::new(
+                    crate::config::EngineRegistry::from_templates(engines),
+                    dir.join("agent-runs"),
+                )),
+                lsp: Arc::new(crate::lsp::LspRegistry::default()),
+                watch_registry: Arc::new(crate::WatchRegistry::new()),
+            };
+            let app = app_router(config, state);
+
+            assert!(sessions.create("pager", 80, 24));
+            let long_file = dir.join("long.txt");
+            std::fs::write(
+                &long_file,
+                (1..=300)
+                    .map(|i| format!("content line {i}"))
+                    .collect::<Vec<_>>()
+                    .join("\n"),
+            )
+            .unwrap();
+            let handle = crate::pty::spawn(
+                "pager".to_string(),
+                vec![
+                    "/bin/sh".to_string(),
+                    "-mc".to_string(),
+                    format!("more {}", long_file.display()),
+                ],
+                None,
+                "xterm-256color".to_string(),
+                80,
+                24,
+                sessions.clone(),
+                15,
+            )
+            .expect("spawn");
+            sessions.with("pager", |s| s.pty = Some(Arc::new(handle)));
+            tokio::time::timeout(std::time::Duration::from_secs(5), async {
+                loop {
+                    if crate::snapshot::deep::eligibility(&sessions, "pager", true).eligible {
+                        break;
+                    }
+                    tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+                }
+            })
+            .await
+            .expect("pager becomes eligible");
+
+            let create = Request::builder()
+                .method("POST")
+                .uri("/api/sessions/pager/snapshots?deep=1")
+                .body(Body::empty())
+                .unwrap();
+            let (status, _, _) = json_response(&app, create).await;
+            assert_eq!(status, StatusCode::ACCEPTED);
+
+            tokio::time::timeout(std::time::Duration::from_secs(15), async {
+                loop {
+                    let list = Request::builder()
+                        .uri("/api/sessions/pager/snapshots")
+                        .body(Body::empty())
+                        .unwrap();
+                    let (_, json, _) = json_response(&app, list).await;
+                    if json["capture"]["state"] == "failed" {
+                        assert_eq!(
+                            json["capture"]["reason"],
+                            "agent run exited without finishing"
+                        );
+                        assert!(json["snapshots"].as_array().unwrap().is_empty());
+                        break;
+                    }
+                    tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+                }
+            })
+            .await
+            .expect("failed capture reported");
+
+            // The lock is free again (the pager is still foreground).
+            let again = Request::builder()
+                .method("POST")
+                .uri("/api/sessions/pager/snapshots?deep=1")
+                .body(Body::empty())
+                .unwrap();
+            let (status, _, _) = json_response(&app, again).await;
+            assert_eq!(status, StatusCode::ACCEPTED);
 
             let _ = tokio::fs::remove_dir_all(&dir).await;
         }

@@ -116,6 +116,27 @@ describe("NotebookModel — cells, snapshot discipline (task 4.1)", () => {
     });
   });
 
+  it("ignores explicit undefined config values instead of clobbering defaults", () => {
+    // TS allows `{ cwd: undefined }` in a Partial; it must mean "unset".
+    const model = new NotebookModel({
+      initialConfig: { cwd: undefined, engine: undefined },
+    });
+    expect(model.getSnapshot().config).toMatchObject({
+      engine: "dsh-headless",
+      cwd: "",
+    });
+
+    model.setConfig({ cwd: undefined, model: undefined });
+    const unchanged = model.getSnapshot();
+    expect(unchanged.config.cwd).toBe("");
+    const version = unchanged.version;
+    model.setConfig({ cwd: undefined }); // all-undefined patch is a no-op
+    expect(model.getSnapshot().version).toBe(version);
+
+    model.hydrate({ config: { cwd: undefined }, cells: [] });
+    expect(model.getSnapshot().config.cwd).toBe("");
+  });
+
   it("sets and clears an agent cell title", () => {
     const model = new NotebookModel();
     const cellId = model.insertAgentCell({ prompt: "hello" });

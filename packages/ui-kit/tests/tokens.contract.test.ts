@@ -144,7 +144,7 @@ describe("theme token system", () => {
       ".oc-raised-button",
       ".oc-glass-popover",
       ".oc-glass-tooltip",
-      ".dark .oc-raised",
+      "--oc-shadow-raised",
       "--oc-safe-area-top",
     ]) {
       expect(tokensCss, needle).toContain(needle);
@@ -187,6 +187,88 @@ describe("theme token system", () => {
     expect(hover).toBeGreaterThanOrEqual(1.25);
     expect(active).toBeGreaterThanOrEqual(1.45);
     expect(active).toBeGreaterThan(hover);
+  });
+
+  for (const selector of [":root", ".dark"]) {
+    it(`keeps text and focus readable across ${selector} surfaces`, () => {
+      const theme = block(generated, selector);
+      const pick = (token: string) => {
+        const match = theme.match(new RegExp(`\\n\\s*${token}:\\s*([^;]+);`));
+        if (!match) throw new Error(`missing ${token} in ${selector}`);
+        return rgba(match[1]);
+      };
+      for (const surface of ["--background", "--card", "--muted"]) {
+        const background = pick(surface);
+        for (const foreground of ["--foreground", "--muted-foreground"]) {
+          expect(
+            ratio(over(pick(foreground), background), background),
+            `${foreground} on ${surface}`,
+          ).toBeGreaterThanOrEqual(4.5);
+        }
+        expect(
+          ratio(over(pick("--interactive-focus-ring"), background), background),
+          `focus on ${surface}`,
+        ).toBeGreaterThanOrEqual(3);
+        const selection = over(pick("--interactive-selection"), background);
+        expect(
+          ratio(
+            over(pick("--interactive-selection-foreground"), selection),
+            selection,
+          ),
+          `selection on ${surface}`,
+        ).toBeGreaterThanOrEqual(4.5);
+        for (const [seed, text, tint] of [
+          [
+            "--primary-base",
+            "--primary-text",
+            selector === ".dark" ? 0.3 : 0.22,
+          ],
+          ["--status-error", "--error-text", selector === ".dark" ? 0.2 : 0.16],
+          ["--status-info", "--info-text", 0.15],
+        ] as const) {
+          const tinted = over({ ...pick(seed), a: tint }, background);
+          expect(
+            ratio(over(pick(text), tinted), tinted),
+            `${text} on tinted ${surface}`,
+          ).toBeGreaterThanOrEqual(4.5);
+        }
+      }
+      for (const family of [
+        "primary",
+        "status-error",
+        "status-warning",
+        "status-success",
+        "status-info",
+      ]) {
+        expect(
+          ratio(pick(`--${family}-foreground`), pick(`--${family}`)),
+          `${family} label`,
+        ).toBeGreaterThanOrEqual(4.5);
+      }
+    });
+  }
+
+  it("shows keyboard focus instead of globally suppressing it", () => {
+    expect(tokensCss).toContain(
+      "outline: 2px solid var(--interactive-focus-ring) !important",
+    );
+    expect(tokensCss).not.toContain("--tw-ring-color: transparent");
+    expect(tokensCss).toContain("--oc-field-edge-width: 2px");
+    expect(tokensCss).toContain("--oc-raised-edge: var(--status-error)");
+  });
+
+  it("limits button movement to enabled controls and respects reduced motion", () => {
+    expect(tokensCss).toContain("(hover: hover) and (pointer: fine)");
+    expect(tokensCss).toMatch(
+      /:not\(\s*:disabled,\s*\[aria-disabled="true"\],\s*\[role="tab"\]\s*\):hover/,
+    );
+    expect(tokensCss).toContain("translate: 0 -1px");
+    expect(tokensCss).toContain("translate: 0 1px");
+    expect(tokensCss).toContain("scale: 0.985");
+    const reduced = block(tokensCss, "@media (prefers-reduced-motion: reduce)");
+    expect(reduced).toContain("translate: none");
+    expect(reduced).toContain("scale: none");
+    expect(reduced).toContain("transition: none");
   });
 
   it("has no hardcoded hex colors outside the generated token blocks", () => {
