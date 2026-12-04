@@ -35,24 +35,55 @@ manager, git integration, and a coding-agent launcher. We checked. Good steps.
 
 ## Quick start
 
-```bash
-cargo build --bin ttyd
-target/debug/ttyd                # zsh if installed, else $SHELL, on :7681
-target/debug/ttyd -- bash        # ...or bring your own shell
-```
-
-Open <http://localhost:7681>. To serve the web UI from the same process:
+Build the web UI once first — both flows below serve (or embed)
+`packages/app/dist`:
 
 ```bash
 cd packages/app && pnpm install && pnpm run build
-target/debug/ttyd -D packages/app/dist
 ```
+
+### 1. Client/server architecture
+
+```bash
+cargo build && ./bin/ttyx serve
+```
+
+`bin/ttyx` finds the freshly built `ttyd` in `target/` and starts it with the
+`config.json` in the current directory: its `env` and `args`, plus automatic
+`--engines-config`/`--lsp-config` wiring when the config defines `engines` or
+`lsp`. The bundled sample config serves the web UI on port 7861 — open
+<http://localhost:7861>.
+
+### 2. Desktop
+
+```bash
+cd tauri && cargo build && ../bin/ttyx
+```
+
+With no subcommand, `bin/ttyx` launches the `ttyd-desktop` Tauri shell
+instead (the window embeds the UI build from step one).
 
 Yes, it serves a shell over HTTP. If strangers can reach your socket, act
 accordingly — `-c` exists; treat it like a seatbelt:
 
 ```bash
 target/debug/ttyd -S -C cert.pem -K key.pem -c admin:correct-horse-battery-staple
+```
+
+## Docker image
+
+Everything bundled — server, web UI, appearance catalog — in one image:
+
+```bash
+docker pull sikexibai/rustty:0.0.4
+docker run --rm -p 7681:7681 sikexibai/rustty:0.0.4
+```
+
+The container serves the web UI on port 7681 with its workspace rooted at
+`/workspace`; mount your own files to work on them:
+
+```bash
+docker run --rm -p 7681:7681 -v "$PWD:/workspace" sikexibai/rustty:0.0.4
 ```
 
 ## Server flags
@@ -172,6 +203,8 @@ what to run — see `packages/app/README.md` for the full choreography.
 ## Repository layout
 
 - `src/` — the Rust server (`ttyd` binary and `tty_rust` library).
+- `bin/` — the `ttyx` launcher: `serve` starts `ttyd` with `./config.json`;
+  no subcommand starts the desktop shell.
 - `packages/app` — the React web UI (see `packages/app/README.md`).
 - `packages/ui-kit` — the design system package (and Monaco build artifact).
 - `packages/xterm-kit` — the xterm.js integration kit for the UI.
