@@ -101,13 +101,13 @@ test.describe('Session Mode', () => {
       .locator('[aria-label="Close del-sess"]')
       .click();
 
-    // Double-click delete (confirm pattern): the row action reads "Del",
-    // arms to "Confirm" on the first click. Hover the row first — the action
-    // reaches in over the row's end only while the row is hovered.
+    // Two-step delete: the hover action is a trash icon; the first click
+    // arms it into a destructive "Delete" plus a cancel. Hover the row
+    // first — the action reaches in over the row's end only on hover.
     const row = page.getByRole('list', { name: 'Sessions' }).getByRole('listitem');
     await row.hover();
-    await row.getByRole('button', { name: 'Del', exact: true }).click();
-    const confirm = row.getByRole('button', { name: 'Confirm', exact: true });
+    await row.getByRole('button', { name: 'Delete session del-sess' }).click();
+    const confirm = row.getByRole('button', { name: 'Delete', exact: true });
     await expect(confirm).toBeVisible({ timeout: 2000 });
     await confirm.click();
 

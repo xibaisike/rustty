@@ -530,11 +530,34 @@
 
 /* ── Floating floor: minimized zone pills (DockFloatingBar) ──────────────── */
 
+/* The floor rises once when the first zone minimizes; each later pill fades
+   in where the flying card ghost (use-minimize-flight) will land. */
+@keyframes ttyd-floating-bar-in {
+  from {
+    opacity: 0;
+    transform: translateX(-50%) translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(-50%) translateY(0);
+  }
+}
+
+@keyframes ttyd-floating-pill-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
 .ttyd-floating-bar {
   position: fixed;
   left: 50%;
   bottom: 14px;
   transform: translateX(-50%);
+  animation: ttyd-floating-bar-in 160ms ease-out;
   /* Above the floating cards (50/51), below the dock's drop hint (60) and
      the drawers. */
   z-index: 55;
@@ -572,6 +595,7 @@
   cursor: pointer;
   font-size: 12px;
   font-weight: 500;
+  animation: ttyd-floating-pill-in 140ms ease-out;
   transition:
     color var(--transition-fast),
     background-color var(--transition-fast);
@@ -608,7 +632,9 @@
 @media (prefers-reduced-motion: reduce) {
   .ttyd-zone--floating,
   .ttyd-zone--floating-minimized,
+  .ttyd-floating-bar,
   .ttyd-floating-bar__pill {
+    animation: none;
     transition: none;
   }
 }
@@ -1243,6 +1269,36 @@
   padding-bottom: var(--ttyd-context-rail-height);
 }
 
+/* With the rail hidden, the floating pill bar is the narrow floor: reserve
+   its fixed footprint (14px inset + 38px bar + a 4px breath) so the host
+   never runs under the pills. */
+.ttyd-shell:has(.ttyd-floating-bar) .ttyd-narrow-center {
+  padding-bottom: 56px;
+}
+
+/* The narrow pills are the rail's replacement, so they stay reachable while
+   the drawer is open: above the backdrop (80) and the drawer (90), below the
+   hamburger (100). The drawer pays the bar's footprint in return. */
+.ttyd-shell:has(.ttyd-narrow-center) .ttyd-floating-bar {
+  z-index: 95;
+}
+
+.ttyd-shell:has(.ttyd-floating-bar) .ttyd-sidebar-overlay {
+  padding-bottom: 56px;
+}
+
+/* The rail foot's controls without the rail: a small cluster at the shell's
+   end-top corner, opposite the hamburger, above the drawer (z 100). */
+.ttyd-narrow-actions {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  z-index: 100;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
 /* ── Narrow-viewport drawer ──────────────────────────────────────────────── */
 
 .ttyd-hamburger {
@@ -1252,9 +1308,6 @@
   z-index: 100;
   width: 36px;
   height: 36px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-md);
-  background: var(--card);
   color: var(--foreground);
   cursor: pointer;
   display: flex;
@@ -1270,10 +1323,6 @@
   fill: currentColor;
 }
 
-.ttyd-hamburger:hover {
-  background: color-mix(in srgb, var(--foreground) 6%, var(--card));
-}
-
 .ttyd-hamburger:active {
   background: var(--interactive-active);
 }
@@ -1286,9 +1335,11 @@
 /* The drawer toggle owns the narrow center's start-top corner, so the
    center's tab strip reserves its footprint the way the wide layout's
    cluster reserve pays the sidebar toggle: 36px button + 4px inset + 4px
-   gutter. */
+   gutter. The end-top corner belongs to the rail-foot cluster (three 28px
+   buttons + gaps + inset). */
 .ttyd-narrow-center [data-terminal-strip] {
   padding-inline-start: 44px;
+  padding-inline-end: 100px;
 }
 
 .ttyd-sidebar-overlay {
@@ -1519,30 +1570,16 @@
   border-radius: var(--radius-sm);
   line-height: 1;
   cursor: pointer;
-  opacity: 0.7;
+  opacity: 0;
   transition:
     opacity var(--transition-fast),
     background-color var(--transition-fast);
 }
 
-.ttyd-zone-tabs__close svg {
-  width: 12px;
-  height: 12px;
-  fill: currentColor;
-}
-
-.ttyd-zone-tabs__close:hover {
-  opacity: 1;
-  background: var(--interactive-hover);
-}
-
-.ttyd-zone-tabs__close:active {
-  background: var(--interactive-active);
-}
-
-.ttyd-zone-tabs__close:focus-visible {
-  outline: 1px solid var(--primary);
-  outline-offset: -1px;
+[data-slot="tab"][aria-selected="true"] > .ttyd-zone-tabs__close,
+[data-slot="tab"]:hover > .ttyd-zone-tabs__close,
+[data-slot="tab"]:focus-within > .ttyd-zone-tabs__close {
+  opacity: 0.7;
 }
 
 .ttyd-zone-tabs__tab--dragging {

@@ -248,12 +248,31 @@ function useShellLayoutResult() {
     setSidebarOpen(true);
   }, [setSidebarOpen]);
 
-  // A rail icon click: the surface's zone is open on it → the zone closes;
-  // otherwise the surface activates in its zone.
+  // A rail icon click (a bottom-bar pill in narrow): the surface's zone is
+  // open on it → the zone closes; otherwise the surface activates in its
+  // zone. Narrow resolves the same toggle onto the overlay drawer: the pill
+  // opens the drawer on the surface, and tapping the shown surface's pill
+  // again puts the drawer away.
   const handleToggleSurface = useCallback(
     (id: string) => {
-      const zone = zoneOfSurface(getSurfaceZonesState(), id);
+      const state = getSurfaceZonesState();
+      const zone = zoneOfSurface(state, id);
       model.touchHost({ kind: "zone", zone });
+      const shell = model.store.getState();
+      if (shell.isNarrow) {
+        if (
+          shell.overlayOpen &&
+          shell.overlayHost?.kind === "zone" &&
+          shell.overlayHost.zone === zone &&
+          activeSurfaceOfZone(state, zone) === id
+        ) {
+          model.closeOverlay();
+          return;
+        }
+        activateSurface(id);
+        model.openOverlay({ kind: "zone", zone });
+        return;
+      }
       toggleSurface(id);
     },
     [model],

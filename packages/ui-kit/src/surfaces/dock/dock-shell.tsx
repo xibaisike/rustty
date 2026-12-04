@@ -233,7 +233,7 @@ export function DockShell({
           aria-label={hamburgerLabel ?? strings.dock.toggleShellDrawer}
           onClick={onToggleDrawer}
         >
-          <Icon name="menu" />
+          <Icon name="layout-left" />
         </button>
         {overlay?.open && overlay.content ? (
           <>
@@ -242,7 +242,12 @@ export function DockShell({
               onClick={overlay.onBackdropClick}
               aria-hidden="true"
             />
-            <div className="ttyd-sidebar-overlay oc-glass-floating">
+            <div
+              className={cn(
+                "ttyd-sidebar-overlay oc-glass-floating",
+                overlay.side && `ttyd-sidebar-overlay--${overlay.side}`,
+              )}
+            >
               {overlay.content}
             </div>
           </>

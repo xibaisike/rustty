@@ -40,6 +40,7 @@ import {
 } from "./dock-zone-frame-shared";
 import { ZoneHeaderActions } from "./dock-zone-header";
 import type { DockZone } from "./types";
+import { useMinimizeFlight } from "./use-minimize-flight";
 import { useOpenUntilSettled } from "./use-open-until-settled";
 
 export {
@@ -255,6 +256,14 @@ function DockedZoneFrame({
 }: DockZoneFrameProps): ReactElement {
   const strings = useUiKitStrings();
   const isMinimized = minimized === true;
+  // The minimize gesture: a ghost of the card flies into the bottom bar's
+  // pill while the zone's seat collapses underneath.
+  const { cardRef: minimizeCardRef, begin: beginMinimizeFlight } =
+    useMinimizeFlight(zone, isMinimized);
+  const handleMinimize = useCallback(() => {
+    beginMinimizeFlight();
+    onMinimize?.();
+  }, [beginMinimizeFlight, onMinimize]);
   // Minimized, the zone takes no seat and its chrome goes inert, like a
   // closed zone — but `open` stays true, so its body keeps running.
   const isShown = isOpen && !isMinimized;
@@ -633,6 +642,7 @@ function DockedZoneFrame({
         style={panelStyle}
       >
         <div
+          ref={minimizeCardRef}
           data-zone-card=""
           className={`ttyd-zone__card${!isShown ? " ttyd-zone__card--closed" : ""}${isResizing ? " ttyd-zone__card--resizing" : ""}`}
           style={cardStyle}
@@ -649,7 +659,7 @@ function DockedZoneFrame({
             <ZoneHeaderActions
               isExpanded={isExpanded}
               onFloat={onFloat}
-              onMinimize={onMinimize}
+              onMinimize={onMinimize ? handleMinimize : undefined}
               onToggleExpanded={onToggleExpanded}
               onClose={onClose}
               expandLabels={{
