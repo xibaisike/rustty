@@ -1218,6 +1218,50 @@ mod tests {
         );
     }
 
+    /// The repository config.json must also carry the capture engine
+    /// (add-agent-driven-deep-capture, design D6). Structural assertions only:
+    /// patch paths are per-deployment, so only the invariants the capture
+    /// orchestrator relies on are pinned.
+    #[test]
+    fn repository_config_json_provides_the_dsh_capture_engine() {
+        let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("config.json");
+        let text = std::fs::read_to_string(&path).expect("config.json readable");
+        let registry = EngineRegistry::from_config_json(&text).expect("registry parses");
+        let template = registry
+            .get(crate::snapshot::capture::orchestrator::CAPTURE_ENGINE)
+            .expect("dsh-capture engine registered");
+        assert_eq!(template.cmd, "dsh");
+        assert!(
+            template.args.iter().any(|arg| arg == "headless"),
+            "dsh-capture must boot the headless app, got {:?}",
+            template.args
+        );
+        // Both overlays: the LLM route patch and the capture MCP patch.
+        let patches: Vec<&str> = template
+            .args
+            .iter()
+            .enumerate()
+            .filter(|(_, arg)| *arg == "--patch")
+            .filter_map(|(i, _)| template.args.get(i + 1).map(String::as_str))
+            .collect();
+        assert!(
+            patches.iter().any(|p| p.ends_with("dsh-llm-patch.yml")),
+            "dsh-capture must apply the LLM patch, got {patches:?}"
+        );
+        assert!(
+            patches.iter().any(|p| p.ends_with("dsh-capture-patch.yml")),
+            "dsh-capture must apply the capture patch, got {patches:?}"
+        );
+        assert_eq!(
+            template.env.get("DEEPSEEK_API_KEY").map(String::as_str),
+            Some("${secret:DEEPSEEK_API_KEY}")
+        );
+        // Headless takes the task as a positional argument; no resume flag
+        // (a capture run is one-shot even though it carries a session id).
+        assert_eq!(template.prompt_via, PromptVia::ArgvLast);
+        assert!(template.resume_flag.is_empty());
+    }
+
     /// Task 6.1: template resolution — a full engines document parses into
     /// templates, defaults apply, and unknown engines stay unknown.
     #[test]

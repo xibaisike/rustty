@@ -30,7 +30,7 @@
 //!   process group (the child is a session leader via setsid), so orphaned
 //!   descendants cannot keep the stdout pipe open.
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -210,6 +210,9 @@ pub struct RunRequest<'a> {
     pub model: Option<&'a str>,
     /// Enabled skill ids, resolved by the manager before the prompt is built.
     pub skills: &'a [String],
+    /// Per-run env merged over the resolved template env (e.g. capture MCP
+    /// wiring). Never exposed through the HTTP create-run body.
+    pub extra_env: BTreeMap<String, String>,
 }
 
 /// Server-authoritative run registry (the agent sibling of `SessionManager`):
@@ -336,7 +339,13 @@ impl AgentManager {
                 other => SpawnError::Plan(other.to_string()),
             })?;
         let argv = plan.argv;
-        let env = plan.env;
+        let mut env = plan.env;
+        env.extend(
+            request
+                .extra_env
+                .iter()
+                .map(|(key, value)| (key.clone(), value.clone())),
+        );
 
         let id = self.next_run_id();
         tokio::fs::create_dir_all(&self.log_dir)
@@ -648,6 +657,7 @@ mod tests {
                 session_id: None,
                 model: None,
                 skills: &[],
+                extra_env: BTreeMap::new(),
             })
             .await
             .expect("first run spawns");
@@ -667,6 +677,7 @@ mod tests {
                 session_id: None,
                 model: None,
                 skills: &[],
+                extra_env: BTreeMap::new(),
             })
             .await
             .expect("second run spawns with the new template");
@@ -712,6 +723,7 @@ mod tests {
                 session_id: None,
                 model: Some("slow"),
                 skills: &[],
+                extra_env: BTreeMap::new(),
             })
             .await
             .expect("model run spawns");
@@ -729,6 +741,7 @@ mod tests {
                 session_id: None,
                 model: None,
                 skills: &[],
+                extra_env: BTreeMap::new(),
             })
             .await
             .expect("default model run spawns");
@@ -747,6 +760,7 @@ mod tests {
                 session_id: None,
                 model: None,
                 skills: &[],
+                extra_env: BTreeMap::new(),
             })
             .await
             .expect("plain run spawns");
@@ -793,6 +807,7 @@ mod tests {
                 session_id: None,
                 model: None,
                 skills: &[],
+                extra_env: BTreeMap::new(),
             })
             .await
             .expect("spawn");
@@ -858,6 +873,7 @@ mod tests {
                 session_id: None,
                 model: None,
                 skills: &[],
+                extra_env: BTreeMap::new(),
             })
             .await
             .expect("spawn");
@@ -900,6 +916,7 @@ mod tests {
                 session_id: Some("sess-9"),
                 model: None,
                 skills: &[],
+                extra_env: BTreeMap::new(),
             })
             .await
             .expect("spawn");
@@ -918,6 +935,7 @@ mod tests {
                 session_id: None,
                 model: None,
                 skills: &[],
+                extra_env: BTreeMap::new(),
             })
             .await
             .expect("spawn");
@@ -952,6 +970,7 @@ mod tests {
                 session_id: None,
                 model: None,
                 skills: &[],
+                extra_env: BTreeMap::new(),
             })
             .await
             .expect("spawn");
@@ -992,6 +1011,7 @@ mod tests {
                 session_id: None,
                 model: None,
                 skills: &[],
+                extra_env: BTreeMap::new(),
             })
             .await
             .expect("spawn");
@@ -1045,6 +1065,7 @@ mod tests {
                 session_id: None,
                 model: None,
                 skills: &[],
+                extra_env: BTreeMap::new(),
             }
         }
 
@@ -1079,6 +1100,61 @@ mod tests {
             .map(|entries| entries.count())
             .unwrap_or(0);
         assert_eq!(created, 0, "no log file may be created");
+
+        let _ = tokio::fs::remove_dir_all(&dir).await;
+    }
+
+    /// extra_env reaches the child and overrides the template env; an empty
+    /// map leaves the resolved template env byte-identical.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn extra_env_merges_over_the_template_env() {
+        let dir = temp_dir("extra-env").await;
+        let mut templates = BTreeMap::new();
+        let mut engine = template(
+            "/bin/sh",
+            &["-c", r#"printf '%s|%s' "$GREETING" "$TTYX_CAPTURE_TOKEN""#],
+        );
+        engine
+            .env
+            .insert("GREETING".to_string(), "template".to_string());
+        templates.insert("e".to_string(), engine);
+        let manager =
+            AgentManager::new(EngineRegistry::from_templates(templates), dir.join("logs"));
+
+        let mut extra = BTreeMap::new();
+        extra.insert("GREETING".to_string(), "run".to_string());
+        extra.insert("TTYX_CAPTURE_TOKEN".to_string(), "tok-123".to_string());
+        let run = manager
+            .create_run(RunRequest {
+                engine: "e",
+                cwd: dir.to_str().unwrap(),
+                prompt: "x",
+                session_id: None,
+                model: None,
+                skills: &[],
+                extra_env: extra,
+            })
+            .await
+            .expect("run spawns");
+        exited(&run).await;
+        let log = tokio::fs::read_to_string(&run.log_path).await.unwrap();
+        assert_eq!(log, "run|tok-123");
+
+        let plain = manager
+            .create_run(RunRequest {
+                engine: "e",
+                cwd: dir.to_str().unwrap(),
+                prompt: "x",
+                session_id: None,
+                model: None,
+                skills: &[],
+                extra_env: BTreeMap::new(),
+            })
+            .await
+            .expect("run spawns");
+        exited(&plain).await;
+        let log = tokio::fs::read_to_string(&plain.log_path).await.unwrap();
+        assert_eq!(log, "template|");
 
         let _ = tokio::fs::remove_dir_all(&dir).await;
     }

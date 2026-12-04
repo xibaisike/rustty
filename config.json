@@ -15,14 +15,22 @@
       "args": [
         "headless",
         "--patch",
-        "/home/xibai/ttyx/dsh-llm-patch.yml",
+        "/mnt/dev1/projects/ttyx/dsh-llm-patch.yml",
         "--json"
       ],
-      "env": {
-        "DEEPSEEK_API_KEY": "${secret:DEEPSEEK_API_KEY}"
-      },
       "prompt_via": "stdin",
       "resume_flag": ["--session-id", "{sessionId}"]
+    },
+    "dsh-capture": {
+      "cmd": "dsh",
+      "args": [
+        "headless",
+        "--patch",
+        "/mnt/dev1/projects/ttyx/dsh-llm-patch.yml",
+        "--patch",
+        "/mnt/dev1/projects/ttyx/dsh-capture-patch.yml"
+      ],
+      "prompt_via": "argv-last"
     }
   },
   "lsp": {
