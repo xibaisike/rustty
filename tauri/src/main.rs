@@ -7,11 +7,11 @@ use tauri::{Manager, WebviewWindowBuilder};
 
 use server::ServerManager;
 
-/// Repository-relative path anchored at build time (`src-tauri`'s parent).
+/// Repository-relative path anchored at build time (`tauri`'s parent).
 fn repo_path(relative: &str) -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))
         .parent()
-        .expect("src-tauri lives inside the project root")
+        .expect("tauri lives inside the project root")
         .join(relative)
 }
 

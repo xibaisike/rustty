@@ -41,7 +41,7 @@ jobs:
           frontend_container=$(docker create --entrypoint /bin/true ttyx/frontend:build)
           backend_container=$(docker create --entrypoint /bin/true ttyx/backend:build)
           docker cp "$frontend_container:/dist/." frontend/dist
-          docker cp "$backend_container:/ttyd" backend/ttyd
+          docker cp "$backend_container:/rustty" backend/rustty
           docker cp "$backend_container:/catalog/." backend/catalog
           docker rm "$frontend_container" "$backend_container"
 

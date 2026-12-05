@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 #[derive(Parser, Debug, Clone)]
-#[command(name = "ttyd", about = "Share terminal over the web")]
+#[command(name = "rustty", about = "Share terminal over the web")]
 pub struct Config {
     /// Port to listen on (0 = random)
     #[arg(short, long, default_value_t = 7681)]
@@ -841,7 +841,7 @@ fn default_data_dir_from(xdg_data_home: Option<&str>, home: Option<&str>, leaf: 
 }
 
 /// Fully-populated baseline for tests that construct a `Config` directly
-/// (the crate's tests and src-tauri both build struct literals, so every
+/// (the crate's tests and tauri both build struct literals, so every
 /// new field needs one canonical default here).
 #[cfg(test)]
 impl Config {
@@ -954,19 +954,19 @@ mod tests {
             PathBuf::from("/home/u")
         );
 
-        let mut config = Config::try_parse_from(["ttyd"]).expect("parse");
+        let mut config = Config::try_parse_from(["rustty"]).expect("parse");
         config.apply_runtime_defaults();
         assert_eq!(config.file_root, Some(default_file_root()));
 
         let config =
-            Config::try_parse_from(["ttyd", "--file-root", "/srv/workspace"]).expect("parse");
+            Config::try_parse_from(["rustty", "--file-root", "/srv/workspace"]).expect("parse");
         assert_eq!(config.file_root, Some(PathBuf::from("/srv/workspace")));
     }
 
     #[test]
     fn explicit_snapshot_dir_wins_over_the_default() {
         let config =
-            Config::try_parse_from(["ttyd", "--snapshot-dir", "/var/tmp/snaps"]).expect("parse");
+            Config::try_parse_from(["rustty", "--snapshot-dir", "/var/tmp/snaps"]).expect("parse");
         assert_eq!(config.snapshot_dir(), PathBuf::from("/var/tmp/snaps"));
     }
 
@@ -994,17 +994,17 @@ mod tests {
     #[test]
     fn ignore_pattern_flag_parses_into_the_config() {
         let config =
-            Config::try_parse_from(["ttyd", "--ignore-pattern", "/srv/.watchignore"]).expect("parse");
+            Config::try_parse_from(["rustty", "--ignore-pattern", "/srv/.watchignore"]).expect("parse");
         assert_eq!(config.ignore_pattern, Some(PathBuf::from("/srv/.watchignore")));
 
-        let config = Config::try_parse_from(["ttyd"]).expect("parse");
+        let config = Config::try_parse_from(["rustty"]).expect("parse");
         assert!(config.ignore_pattern.is_none());
     }
 
 
     #[test]
     fn help_lists_the_snapshot_dir_flag() {
-        let err = Config::try_parse_from(["ttyd", "--help"]).unwrap_err();
+        let err = Config::try_parse_from(["rustty", "--help"]).unwrap_err();
         assert!(err.to_string().contains("--snapshot-dir"));
     }
 
@@ -1012,7 +1012,7 @@ mod tests {
     /// `--static-dir`; an explicit `--index` replaces that lookup.
     #[test]
     fn index_candidates_prefer_the_explicit_file_then_the_static_dir_default() {
-        let mut config = Config::try_parse_from(["ttyd"]).expect("parse");
+        let mut config = Config::try_parse_from(["rustty"]).expect("parse");
         assert!(config.index_candidates().is_empty());
 
         config.static_dir = Some("/srv/web".to_string());
@@ -1033,7 +1033,7 @@ mod tests {
 
     #[test]
     fn help_lists_the_agent_channel_flags() {
-        let err = Config::try_parse_from(["ttyd", "--help"]).unwrap_err();
+        let err = Config::try_parse_from(["rustty", "--help"]).unwrap_err();
         let help = err.to_string();
         assert!(help.contains("--engines-config"));
         assert!(help.contains("--agent-log-dir"));
@@ -1044,7 +1044,7 @@ mod tests {
     #[test]
     fn explicit_themes_dir_wins_over_the_default() {
         let config =
-            Config::try_parse_from(["ttyd", "--themes-dir", "/srv/catalog"]).expect("parse");
+            Config::try_parse_from(["rustty", "--themes-dir", "/srv/catalog"]).expect("parse");
         assert_eq!(config.themes_dir(), Some(PathBuf::from("/srv/catalog")));
     }
 
@@ -1055,7 +1055,7 @@ mod tests {
             PathBuf::from("/opt/ttyx/catalog")
         );
         assert_eq!(
-            default_themes_dir_for(Path::new("ttyd")),
+            default_themes_dir_for(Path::new("rustty")),
             PathBuf::from("catalog")
         );
         // The real resolution consults the running executable (the test
@@ -1073,14 +1073,14 @@ mod tests {
 
     #[test]
     fn help_lists_the_themes_dir_flag() {
-        let err = Config::try_parse_from(["ttyd", "--help"]).unwrap_err();
+        let err = Config::try_parse_from(["rustty", "--help"]).unwrap_err();
         assert!(err.to_string().contains("--themes-dir"));
     }
 
     #[test]
     fn agent_flags_parse_into_the_config() {
         let config = Config::try_parse_from([
-            "ttyd",
+            "rustty",
             "--engines-config",
             "/srv/config.json",
             "--agent-log-dir",
@@ -1100,17 +1100,17 @@ mod tests {
     #[test]
     fn lsp_config_flag_parses_into_the_config() {
         let config =
-            Config::try_parse_from(["ttyd", "--lsp-config", "/srv/config.json"]).expect("parse");
+            Config::try_parse_from(["rustty", "--lsp-config", "/srv/config.json"]).expect("parse");
         assert_eq!(config.lsp_config, Some(PathBuf::from("/srv/config.json")));
 
-        let config = Config::try_parse_from(["ttyd"]).expect("parse");
+        let config = Config::try_parse_from(["rustty"]).expect("parse");
         assert!(config.lsp_config.is_none());
         assert!(config.lsp_detect_path.is_none());
     }
 
     #[test]
     fn help_lists_the_lsp_config_flag() {
-        let err = Config::try_parse_from(["ttyd", "--help"]).unwrap_err();
+        let err = Config::try_parse_from(["rustty", "--help"]).unwrap_err();
         assert!(err.to_string().contains("--lsp-config"));
     }
 

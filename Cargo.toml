@@ -8,7 +8,7 @@ name = "tty_rust"
 path = "src/lib.rs"
 
 [[bin]]
-name = "ttyd"
+name = "rustty"
 path = "src/main.rs"
 
 [dependencies]

@@ -21,7 +21,7 @@ import type { Page } from "@playwright/test";
 
 const APP_DIR = path.resolve(import.meta.dirname, "..");
 const REPO_ROOT = path.resolve(APP_DIR, "..", "..");
-const TTYD_BIN = path.join(REPO_ROOT, "target", "debug", "ttyd");
+const TTYD_BIN = path.join(REPO_ROOT, "target", "debug", "rustty");
 const CATALOG_DIR = path.join(REPO_ROOT, "build-in", "catalog");
 const DIST_DIR = path.join(APP_DIR, "dist");
 
@@ -60,7 +60,7 @@ export async function waitForPortFree(
 }
 
 /**
- * Boots `target/debug/ttyd` on `port` serving the app's `dist/`. With
+ * Boots `target/debug/rustty` on `port` serving the app's `dist/`. With
  * `catalog: true` the generated catalog (`build-in/catalog`) is registered
  * via --themes-dir; with `catalog: false` the flag is omitted and the
  * appearance routes answer 503 (the default `catalog/` beside the executable

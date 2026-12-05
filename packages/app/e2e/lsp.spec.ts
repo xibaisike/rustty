@@ -51,7 +51,7 @@ test.describe("LSP editor integration", () => {
   }) => {
     test.skip(
       !TTYD_BIN_EXISTS,
-      "target/debug/ttyd is missing — run cargo build --bin ttyd",
+      "target/debug/rustty is missing — run cargo build --bin rustty",
     );
     test.skip(
       !DIST_EXISTS,

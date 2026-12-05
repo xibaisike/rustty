@@ -69,7 +69,7 @@ cargo run --bin ttyd -- --port 7681 --index packages/app/dist/index.html --stati
 Then open the app with `?mode=desktop` or use the bundled Tauri wrapper:
 
 ```bash
-cargo run --manifest-path src-tauri/Cargo.toml
+cargo run --manifest-path tauri/Cargo.toml
 ```
 
 The desktop shell starts the backend on `http://127.0.0.1:7681/?mode=desktop` and renders the same web UI inside a native window.
