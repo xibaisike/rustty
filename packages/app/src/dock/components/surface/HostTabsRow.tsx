@@ -30,12 +30,12 @@ import type { PaneHost } from "../../zone/zoneHosts";
 
 const PATH_SPLIT = /[/\\]/;
 
-/** A tab's path when it is a path-like surface; terminals label by id. */
+/** A tab's path when it is a path-like surface; terminals label by kind. */
 const tabPath = (tab: {
   surfaceId: InstanceSurfaceId;
   id: string;
 }): string | null => {
-  if (tab.surfaceId === TERMINAL_SURFACE_ID) return null;
+  if (tab.surfaceId === TERMINAL_SURFACE_ID) return "terminal";
   if (tab.surfaceId === "diff") {
     try {
       return decodeGitDiffTarget(tab.id).path;
@@ -50,7 +50,7 @@ const tabPath = (tab: {
  * The tab label: a basename, disambiguating with folder tails when other
  * tabs of the host share one (the reference's tab-label rule). Files and
  * diffs disambiguate against each other across their surfaces; terminals
- * label by session id.
+ * label by kind.
  */
 export function instanceLabel(
   surfaceId: InstanceSurfaceId,

@@ -54,11 +54,13 @@ const listFixture: SnapshotListResponse = {
     { name: "man-ls", type: "deep", size: 84, createdAt: 1704174300 },
   ],
   deep: { eligible: true, app: "man" },
+  capture: null,
 };
 
 const emptyEligible: SnapshotListResponse = {
   snapshots: [],
   deep: { eligible: true, app: "more" },
+  capture: null,
 };
 
 function jsonResponse(body: unknown, status = 200): Response {
@@ -254,12 +256,12 @@ describe("SnapshotsSectionView actions", () => {
     expect(props.onCreateDeep).toHaveBeenCalledTimes(1);
     unmount();
 
-    // A non-pager foreground app disables the button and says why.
+    // The session shell in the foreground disables the button and says why.
     render(
       <SnapshotsSectionView
         {...viewProps({
           view: {
-            data: { ...listFixture, deep: { eligible: false, app: "vim" } },
+            data: { ...listFixture, deep: { eligible: false, app: "zsh" } },
             loading: false,
             stale: false,
           },
@@ -268,7 +270,8 @@ describe("SnapshotsSectionView actions", () => {
     );
     const denied = screen.getByTestId("snapshot-create-deep") as HTMLButtonElement;
     expect(denied.disabled).toBe(true);
-    expect(denied.title).toContain("vim");
+    expect(denied.title).toContain("zsh");
+    expect(denied.title).toMatch(/not the shell/);
     cleanup();
 
     // No PTY yet: generic reason, still disabled.
@@ -285,7 +288,80 @@ describe("SnapshotsSectionView actions", () => {
     );
     const noApp = screen.getByTestId("snapshot-create-deep") as HTMLButtonElement;
     expect(noApp.disabled).toBe(true);
-    expect(noApp.title).toMatch(/more, man, or htop/);
+    expect(noApp.title).toMatch(/app running in the session foreground/);
+  });
+
+  it("shows a pending state and locks the deep button while a capture runs", () => {
+    render(
+      <SnapshotsSectionView
+        {...viewProps({
+          view: {
+            data: {
+              ...emptyEligible,
+              capture: { captureId: "capture-1", state: "running", reason: null, pages: 4, snapshot: null },
+            },
+            loading: false,
+            stale: false,
+          },
+        })}
+      />,
+    );
+    const pending = screen.getByTestId("snapshots-capture-pending");
+    expect(pending.textContent).toContain("running");
+    expect(pending.textContent).toContain("4 pages");
+    const deep = screen.getByTestId("snapshot-create-deep") as HTMLButtonElement;
+    expect(deep.disabled).toBe(true);
+    // Full snapshots stay available while the deep job runs.
+    expect((screen.getByTestId("snapshot-create-full") as HTMLButtonElement).disabled).toBe(false);
+    expect(screen.queryByTestId("snapshots-capture-failed")).toBeNull();
+  });
+
+  it("surfaces a failed capture's reason without hiding the list", () => {
+    render(
+      <SnapshotsSectionView
+        {...viewProps({
+          view: {
+            data: {
+              ...listFixture,
+              capture: {
+                captureId: "capture-1",
+                state: "failed",
+                reason: "agent run exited without finishing",
+                pages: 2,
+                snapshot: null,
+              },
+            },
+            loading: false,
+            stale: false,
+          },
+        })}
+      />,
+    );
+    const failed = screen.getByTestId("snapshots-capture-failed");
+    expect(failed.textContent).toContain("agent run exited without finishing");
+    expect(screen.getByTestId("snapshots-list")).toBeTruthy();
+    expect(screen.queryByTestId("snapshots-capture-pending")).toBeNull();
+    // The job is over: the deep button is offered again.
+    expect((screen.getByTestId("snapshot-create-deep") as HTMLButtonElement).disabled).toBe(false);
+  });
+
+  it("shows no capture line once the job is done", () => {
+    render(
+      <SnapshotsSectionView
+        {...viewProps({
+          view: {
+            data: {
+              ...listFixture,
+              capture: { captureId: "capture-1", state: "done", reason: null, pages: 12, snapshot: "man-ls" },
+            },
+            loading: false,
+            stale: false,
+          },
+        })}
+      />,
+    );
+    expect(screen.queryByTestId("snapshots-capture-pending")).toBeNull();
+    expect(screen.queryByTestId("snapshots-capture-failed")).toBeNull();
   });
 
   it("disables create buttons while a mutation is in flight", () => {
@@ -319,6 +395,7 @@ describe("SnapshotsSection container", () => {
     const otherSession: SnapshotListResponse = {
       snapshots: [{ name: "other", type: "full", size: 2, createdAt: 1 }],
       deep: { eligible: false, app: "sh" },
+      capture: null,
     };
     const fetchMock = vi.fn(async (input: RequestInfo | URL) =>
       jsonResponse(String(input).includes("web-2") ? otherSession : listFixture),
@@ -412,6 +489,108 @@ describe("SnapshotsSection container", () => {
       await vi.advanceTimersByTimeAsync(3000);
     });
     expect(fetchMock.mock.calls.map(([, init]) => init?.method ?? "GET")).toContain("GET");
+  });
+
+  it("starts a deep capture via 202 and follows it to done through polling", async () => {
+    vi.useFakeTimers();
+    let phase: "idle" | "running" | "done" = "idle";
+    const fetchMock = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
+      if (init?.method === "POST") {
+        phase = "running";
+        return jsonResponse({ captureId: "capture-1", runId: "run-9", state: "running" }, 202);
+      }
+      if (phase === "running") {
+        return jsonResponse({
+          ...emptyEligible,
+          capture: { captureId: "capture-1", state: "running", pages: 3 },
+        });
+      }
+      if (phase === "done") {
+        return jsonResponse({
+          snapshots: [{ name: "man-ls", type: "deep", size: 84, createdAt: 2 }],
+          deep: { eligible: true, app: "man" },
+          capture: { captureId: "capture-1", state: "done", pages: 12, snapshot: "man-ls" },
+        });
+      }
+      return jsonResponse(emptyEligible);
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    render(<Driver />);
+    act(() => screen.getByText("activate web-1").click());
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0);
+    });
+
+    fireEvent.click(screen.getByTestId("snapshot-create-deep"));
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    // The 202 POST carried deep=1; the immediate refresh shows the pending job.
+    const post = fetchMock.mock.calls.find(([, init]) => init?.method === "POST");
+    expect(String(post![0])).toBe("/api/sessions/web-1/snapshots?deep=1");
+    expect(screen.getByTestId("snapshots-capture-pending")).toBeTruthy();
+    expect((screen.getByTestId("snapshot-create-deep") as HTMLButtonElement).disabled).toBe(true);
+
+    // The next poll completes the job: the snapshot appears, pending clears.
+    phase = "done";
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(3000);
+    });
+    expect(screen.queryByTestId("snapshots-capture-pending")).toBeNull();
+    expect(screen.getByText("man-ls")).toBeTruthy();
+    expect((screen.getByTestId("snapshot-create-deep") as HTMLButtonElement).disabled).toBe(false);
+  });
+
+  it("surfaces a failed capture's reason from the list without a mutation error", async () => {
+    vi.useFakeTimers();
+    let phase: "idle" | "running" | "failed" = "idle";
+    const fetchMock = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
+      if (init?.method === "POST") {
+        phase = "running";
+        return jsonResponse({ captureId: "capture-1", runId: "run-9", state: "running" }, 202);
+      }
+      if (phase === "running") {
+        return jsonResponse({
+          ...emptyEligible,
+          capture: { captureId: "capture-1", state: "running", pages: 1 },
+        });
+      }
+      if (phase === "failed") {
+        return jsonResponse({
+          ...emptyEligible,
+          capture: {
+            captureId: "capture-1",
+            state: "failed",
+            reason: "agent run exited without finishing",
+            pages: 1,
+          },
+        });
+      }
+      return jsonResponse(emptyEligible);
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    render(<Driver />);
+    act(() => screen.getByText("activate web-1").click());
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    fireEvent.click(screen.getByTestId("snapshot-create-deep"));
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0);
+    });
+
+    phase = "failed";
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(3000);
+    });
+    expect(screen.getByTestId("snapshots-capture-failed").textContent).toContain(
+      "agent run exited without finishing",
+    );
+    // The failure came from the job, not the request: no mutation error banner.
+    expect(screen.queryByTestId("snapshots-error")).toBeNull();
+    expect(screen.queryByTestId("snapshots-capture-pending")).toBeNull();
   });
 
   it("two-tap deletes a snapshot and refreshes the list", async () => {

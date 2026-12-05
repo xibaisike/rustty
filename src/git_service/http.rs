@@ -542,6 +542,9 @@ mod tests {
         let state = AppState {
             snapshot_dir: root.join("snapshots"),
             config: Arc::new(config.clone()),
+            captures: Arc::new(crate::snapshot::capture::state::CaptureManager::new(
+                sessions.clone(),
+            )),
             sessions: sessions.clone(),
             hostname: "test".to_string(),
             file_service: Some(Arc::new(

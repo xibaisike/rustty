@@ -3,6 +3,9 @@ import type { Meta, StoryObj } from "@storybook/react";
 import { docs, source } from "../lib/story-docs";
 
 const ROLES = [
+  ["typography-h1", "Heading 1 · 20px", "Workspace overview"],
+  ["typography-h2", "Heading 2 · 17px", "Active sessions"],
+  ["typography-h3", "Heading 3 · 15px", "Session details"],
   ["typography-ui-header", "UI header", "Sessions"],
   ["typography-ui-label", "UI label", "Rename session"],
   ["typography-meta", "Meta", "3 minutes ago"],
@@ -30,6 +33,10 @@ const SETTINGS = [
 function Typography() {
   return (
     <div className="flex w-full max-w-2xl flex-col gap-4 p-4">
+      <p className="typography-meta text-muted-foreground">
+        Epilogue for interface text and JetBrains Mono for code ship as bundled
+        local normal variable fonts, with system fallbacks for missing glyphs.
+      </p>
       {ROLES.map(([className, role, sample]) => (
         <div
           key={className}
@@ -87,8 +94,13 @@ const meta: Meta = {
     ...docs(
       `Chrome text uses a role class, never a raw \`text-sm\` / \`leading-5\`. The role chooses size and line-height together, so two labels at the same role always align.
 
+Epilogue for interface text and JetBrains Mono for code are shipped as bundled local normal variable fonts. System font fallbacks supply missing glyphs.
+
 | Role | Use for |
 | --- | --- |
+| \`typography-h1\` | Primary headings, 20px. |
+| \`typography-h2\` | Section headings, 17px. |
+| \`typography-h3\` | Subsection headings, 15px. |
 | \`typography-ui-header\` | Panel and page headers. |
 | \`typography-ui-label\` | Rows, buttons, field labels. |
 | \`typography-meta\` | Secondary detail: timestamps, counts, hints. |
@@ -111,7 +123,10 @@ type Story = StoryObj;
 
 export const Roles: Story = {
   render: () => <Typography />,
-  ...source(`<h2 className="typography-ui-header">Sessions</h2>
+  ...source(`<h1 className="typography-h1">Workspace overview</h1>
+<h2 className="typography-h2">Active sessions</h2>
+<h3 className="typography-h3">Session details</h3>
+<h2 className="typography-ui-header">Sessions</h2>
 <p className="typography-ui-label">Rename session</p>
 <p className="typography-meta text-muted-foreground">3 minutes ago</p>
 <code className="typography-code">ttyx::session-42</code>`),

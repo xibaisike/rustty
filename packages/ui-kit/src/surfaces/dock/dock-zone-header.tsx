@@ -13,6 +13,7 @@ import {
 } from "react";
 import { useUiKitStrings } from "../../i18n";
 import { Icon } from "../../icon/Icon";
+import { VscVersions, VscWindow } from "react-icons/vsc";
 
 /** The rename session a header title edits, shared by both presentations. */
 export interface DockZoneRename {
@@ -193,7 +194,7 @@ export function ZoneHeaderActions({
           title={strings.dock.floatPanel}
           aria-label={strings.dock.floatPanel}
         >
-          <Icon name="external-link" />
+          <VscVersions />
         </button>
       ) : null}
       {onEmbedToCenter ? (
@@ -204,7 +205,8 @@ export function ZoneHeaderActions({
           title={strings.dock.embedPanel}
           aria-label={strings.dock.embedPanel}
         >
-          <Icon name="swap-box" />
+          <VscWindow />
+
         </button>
       ) : null}
       {onMinimize ? (

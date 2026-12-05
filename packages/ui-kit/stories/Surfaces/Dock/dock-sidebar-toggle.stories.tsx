@@ -1,9 +1,6 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { useState } from "react";
-import {
-  DockRailActions,
-  DockSidebarToggle,
-} from "../../../src/index";
+import { DockRailActions, DockSidebarToggle } from "../../../src/index";
 import { cn } from "../../../src/lib/utils";
 import { docs } from "../../lib/story-docs";
 import { storyNote, storySource } from "./utils";
@@ -41,12 +38,12 @@ export default {
 export const ToggleStates: Story = {
   render: () => {
     return (
-      <div className="relative flex h-56 w-[420px] flex-col gap-3 rounded-lg border border-dashed p-4">
+      <div className="relative flex w-[460px] flex-col gap-3 rounded-lg border border-dashed p-4">
         <p className="text-xs">
-          The toggle floats at the corner on z-70; below, an open and a
-          closed state side by side.
+          The toggle floats at the corner on z-70; below, an open and a closed
+          state side by side.
         </p>
-        <div className="absolute left-3 top-3 flex gap-2 rounded-lg border border-dashed p-2">
+        <div className="flex gap-2 rounded-lg border border-dashed p-2">
           <div className="bg-card relative flex h-[140px] w-[200px] rounded-lg border">
             <DockSidebarToggle sidebarOpen onToggleSidebar={() => {}} />
             <span className="m-auto text-xs opacity-70">open · pressed</span>
@@ -152,9 +149,7 @@ export const ReservePolicy: Story = {
             data-terminal-strip=""
             className="bg-card flex h-10 items-center gap-2 rounded-tr-lg border-b px-2 text-xs"
           >
-            <span className="rounded bg-[hsl(var(--muted))] px-2 py-0.5">
-              terminal-1
-            </span>
+            <span className="rounded bg-muted px-2 py-0.5">terminal-1</span>
           </div>
           <div className="p-3 text-xs opacity-70">
             work area — click the corner toggle
@@ -165,7 +160,7 @@ export const ReservePolicy: Story = {
   },
   parameters: {
     ...storyNote(
-      "[data-cluster-reserve=\"strip\"] pays the footprint",
+      '[data-cluster-reserve="strip"] pays the footprint',
       "Close the sidebar: the strip pays `--ttyd-cluster-reserve` as leading padding, sliding with the kit layout duration; open it and the reservation vanishes — the toggle overlays the sidebar's topbar instead.",
     ),
   },

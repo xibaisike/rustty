@@ -26,6 +26,7 @@ import {
   resetSurfaceZonesStoreForTests,
   toggleSurface,
   toggleZoneExpanded,
+  zoneActiveInstance,
 } from "../controller/SurfaceZonesController";
 import { activateSidebarPanel } from "../sidebarActions";
 import {
@@ -649,6 +650,78 @@ describe("DockShell digit surface switching", () => {
     expect(getByTestId("panel-git")).toBeTruthy();
   });
 
+  test("Mod+digit activates the Nth tab of the focused host", () => {
+    registerDefaultPanels();
+    registerTerminalProbe();
+    render(<DockShell />);
+    act(() => {
+      openSurface(TERMINAL_SURFACE_ID, "s1");
+      openSurface(TERMINAL_SURFACE_ID, "s2");
+    });
+    // A press inside the center makes it the focused host.
+    act(() => {
+      fireEvent.pointerDown(paneEl("s2")!);
+    });
+
+    pressKey("1", MOD);
+
+    expect(tabEl("s1")?.getAttribute("aria-selected")).toBe("true");
+    expect(paneEl("s1")!.dataset.paneVisible).toBe("true");
+  });
+
+  test("Mod+digit switches the focused zone's tabs", () => {
+    registerDefaultPanels();
+    registerSidebarPanel(makePanel("editor", "right"));
+    registerPaneContent(EDITOR_SURFACE_ID, (path) => (
+      <TermProbe instanceId={path} />
+    ));
+    const { container } = render(<DockShell />);
+    act(() => {
+      openSurface(EDITOR_SURFACE_ID, "a.ts");
+      openSurface(EDITOR_SURFACE_ID, "b.ts");
+    });
+    const right = zoneAside(container, "right");
+    act(() => {
+      fireEvent.pointerDown(right);
+    });
+
+    pressKey("1", MOD);
+
+    expect(zoneActiveInstance(getSurfaceZonesState(), "right")?.id).toBe(
+      "a.ts",
+    );
+  });
+
+  test("a focused host with tabs owns its digits; out-of-range positions stop there", () => {
+    registerRightThree();
+    registerTerminalProbe();
+    const { getByTestId } = render(<DockShell />);
+    act(() => {
+      openSurface(TERMINAL_SURFACE_ID, "s1");
+    });
+    // The center holds one tab: digit 2 addresses the center, not the rail.
+    act(() => {
+      fireEvent.pointerDown(paneEl("s1")!);
+    });
+
+    pressKey("2", MOD);
+
+    expect(getByTestId("panel-info")).toBeTruthy();
+  });
+
+  test("a focused host without tabs leaves the digits to the rail order", () => {
+    registerRightThree();
+    const { container, getByTestId } = render(<DockShell />);
+    // The right zone shows a panel, not a strip: it has no tabs to count.
+    act(() => {
+      fireEvent.pointerDown(zoneAside(container, "right"));
+    });
+
+    pressKey("2", MOD);
+
+    expect(getByTestId("panel-files")).toBeTruthy();
+  });
+
   test("holding the modifier reveals order numbers; a digit consumes them", () => {
     vi.useFakeTimers();
     try {
@@ -742,6 +815,35 @@ describe("DockShell digit surface switching", () => {
       vi.useRealTimers();
     }
   });
+
+  test("Mod+digit hands focus back to the activated tab's last focused element", async () => {
+    registerDefaultPanels();
+    registerTerminalProbe();
+    render(<DockShell />);
+    act(() => {
+      openSurface(TERMINAL_SURFACE_ID, "s1");
+      openSurface(TERMINAL_SURFACE_ID, "s2");
+    });
+
+    const input1 = paneEl("s1")!.querySelector("input") as HTMLInputElement;
+    const input2 = paneEl("s2")!.querySelector("input") as HTMLInputElement;
+
+    // Each tab remembers where focus last was inside it.
+    act(() => input1.focus());
+    act(() => input2.focus());
+    // Hiding the outgoing pane drops focus to the body, as the browser does.
+    act(() => (document.activeElement as HTMLElement).blur());
+
+    // Focusing the content made the center the focused host, so the digit
+    // switches the center's tabs.
+    pressKey("1", MOD);
+    // Flush the requestAnimationFrame that restores focus.
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 30));
+    });
+
+    expect(document.activeElement).toBe(input1);
+  });
 });
 
 describe("DockShell narrow viewport", () => {
@@ -789,6 +891,41 @@ describe("DockShell narrow viewport", () => {
     fireEvent.click(container.querySelector(".ttyd-hamburger") as HTMLElement);
     // Left rail is open by default, so the overlay hosts sessions.
     expect(getByTestId("panel-sessions")).toBeTruthy();
+  });
+
+  test("the rail hides; its surfaces become pills that drive the drawer", () => {
+    const { container, getByTestId, queryByTestId } = renderNarrow();
+
+    // No rail strip in narrow — the surfaces live in the bottom bar.
+    expect(container.querySelector(".ttyd-context-rail")).toBeNull();
+    const pill = (id: string) =>
+      container.querySelector(`[data-floating-pill="surface:${id}"]`);
+    expect(pill("info")).not.toBeNull();
+    expect(pill("files")).not.toBeNull();
+    expect(pill("git")).not.toBeNull();
+    // The rail foot's controls keep a seat without the rail.
+    const actions = container.querySelector(".ttyd-narrow-actions");
+    expect(actions).not.toBeNull();
+    expect(
+      actions!.querySelector('[aria-label="New terminal"]'),
+    ).not.toBeNull();
+
+    // Tapping a pill opens the drawer on that surface.
+    fireEvent.click(pill("files")!);
+    expect(getByTestId("panel-files")).toBeTruthy();
+    expect(
+      container.querySelector(".ttyd-sidebar-overlay--right"),
+    ).not.toBeNull();
+
+    // Another pill switches the drawer's surface.
+    fireEvent.click(pill("git")!);
+    expect(getByTestId("panel-git")).toBeTruthy();
+    expect(queryByTestId("panel-files")).toBeNull();
+
+    // Tapping the shown surface's pill again puts the drawer away.
+    fireEvent.click(pill("git")!);
+    expect(container.querySelector(".ttyd-sidebar-overlay")).toBeNull();
+    expect(queryByTestId("panel-git")).toBeNull();
   });
 
   test("widening dismisses the overlay with zone state restored as it was", () => {
@@ -941,7 +1078,8 @@ describe("DockShell terminal workspace", () => {
       openSurface(TERMINAL_SURFACE_ID, "s2");
     });
     const pane1 = paneEl("s1");
-    fireEvent.click(document.querySelector('[aria-label="Close s2"]')!);
+    // Terminal tabs all label "terminal"; target s2's close button by tab key.
+    fireEvent.click(tabEl("s2")!.querySelector(".ttyd-zone-tabs__close")!);
     expect(paneEl("s2")).toBeNull();
     expect(paneEl("s1")).toBe(pane1);
     expect(termMounts).toBe(2); // nothing remounted to promote the sibling

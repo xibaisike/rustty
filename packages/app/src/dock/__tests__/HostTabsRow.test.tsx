@@ -13,13 +13,13 @@ import {
 } from "../../models/ThemeCatalogModel";
 import { testThemeCatalog } from "../../testkit/themeCatalog";
 import { setIconTheme } from "../../theme";
+import { ContextPanel } from "../adapters/ZoneFrame";
 import { HostTabsRow, instanceLabel } from "../components/surface/HostTabsRow";
 import {
   registerPaneContent,
   resetPaneContentForTests,
   SurfacePanes,
 } from "../components/surface/SurfacePanes";
-import { ContextPanel } from "../adapters/ZoneFrame";
 import {
   activateSurface,
   getSurfaceZonesState,
@@ -175,13 +175,13 @@ describe("instanceLabel disambiguation", () => {
     ];
     // Diff ids encode their target; the label still disambiguates by path.
     expect(instanceLabel(EDITOR_SURFACE_ID, "src/a.ts", open)).toBe("src/a.ts");
-    // Both surface ids see the same sibling set: terminals never do.
+    // Terminals label by kind, outside the path disambiguation entirely.
     expect(
       instanceLabel(TERMINAL_SURFACE_ID, "s1", [
         ...open,
         tabRef(TERMINAL_SURFACE_ID, "s2"),
       ]),
-    ).toBe("s1");
+    ).toBe("terminal");
   });
 });
 
@@ -412,7 +412,7 @@ describe("HostTabsRow themed tab icons (catalog glyphs)", () => {
     ));
   });
 
-  test("editor and notebook tabs carry the theme glyph; terminal tabs carry none", () => {
+  test("editor and notebook tabs carry the theme glyph; terminals the generic file glyph", () => {
     setIconTheme("webstorm");
     openSurface(EDITOR_SURFACE_ID, "src/app.ts", { home: "right" });
     openSurface(NOTEBOOK_SURFACE_ID, "docs/note.md", { home: "right" });
@@ -425,9 +425,11 @@ describe("HostTabsRow themed tab icons (catalog glyphs)", () => {
     expect(tabIconSrc(`${NOTEBOOK_SURFACE_ID}::docs/note.md`)).toBe(
       asset("webstorm", "markdown"),
     );
-    // The terminal tab is present but carries no file icon.
+    // The terminal tab labels by kind and carries the generic file glyph.
     expect(stripTabIds()).toContain(`${TERMINAL_SURFACE_ID}::s1`);
-    expect(tabIconSrc(`${TERMINAL_SURFACE_ID}::s1`)).toBeNull();
+    expect(tabIconSrc(`${TERMINAL_SURFACE_ID}::s1`)).toBe(
+      asset("webstorm", "file"),
+    );
   });
 
   test("a decodable diff target gets its file glyph", () => {

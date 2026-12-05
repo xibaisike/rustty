@@ -4,7 +4,7 @@ import {
   type DockRailItemDescriptor,
   type DockZone,
 } from "@ttyx/ui-kit";
-import { useCallback, useEffect, useRef } from "react";
+import { useCallback, useEffect, useMemo, useRef } from "react";
 import { useSharedGitRepository } from "../../components/git/useSharedGitRepository";
 import {
   getSurfaceZonesState,
@@ -27,6 +27,7 @@ import {
 } from "../surface/SidebarRegistry";
 import { isInstanceSurface } from "../surface/surfaceInstances";
 import { useFloatingZones } from "./FloatingZones";
+import { useMinimizedPanel } from "./MinimizedPanels";
 
 /** arrayMove without pulling dnd-kit back into the app: the DnD chrome lives in
  * the kit now (design D5); the app only maps two dropped ids into a full order. */
@@ -155,12 +156,40 @@ interface Props {
   onLeavePanel?: () => void;
   peekedSurfaceId?: string | null;
   /**
-   * The shell's narrow viewport: the rail runs horizontally along the
-   * shell's bottom edge. The zone drag-out gesture stays off — the overlay
-   * layout has no zones to drop into.
+   * The shell's narrow viewport: the rail hides entirely — its surfaces
+   * join the shell's bottom bar as pills (`MinimizedPanels`) and the foot
+   * controls stay reachable at the shell's end-top corner.
    */
   narrow?: boolean;
   children?: React.ReactNode;
+}
+
+/**
+ * Narrow: one rail surface as a pill in the shell's bottom bar. Renders
+ * nothing itself — the bar owns the chrome; tapping the pill runs the same
+ * toggle the rail icon would (the controller resolves it to the overlay
+ * drawer in narrow).
+ */
+function NarrowSurfacePill({
+  panel,
+  badgeCount,
+  onToggle,
+}: {
+  panel: SidebarPanelDef;
+  badgeCount: number | null;
+  onToggle: (id: string) => void;
+}) {
+  const restore = useCallback(() => onToggle(panel.id), [onToggle, panel.id]);
+  const label =
+    badgeCount != null && badgeCount > 0
+      ? `${panel.label} (${badgeCount > 99 ? "99+" : badgeCount})`
+      : panel.label;
+  useMinimizedPanel(`surface:${panel.id}`, {
+    label,
+    icon: panel.icon,
+    restore,
+  });
+  return null;
 }
 
 /**
@@ -193,21 +222,30 @@ export function ContextPanelRail({
       ? gitSnapshot.data.changes.entries.length
       : 0;
 
+  const floatingZones = useFloatingZones();
+  const setFloated = floatingZones.setFloated;
+
+  // A popped-out panel's icon leaves the strip for the shell's bottom bar
+  // (`MinimizedPanels`): the zone frame registers the pill for as long as the
+  // pop-out holds, so the rail must not offer a second seat for it.
+  const railPanels = useMemo(() => {
+    const floatedIds = new Set<string>(Object.values(floatingZones.floated));
+    return panels.filter((panel) => !floatedIds.has(panel.id));
+  }, [panels, floatingZones.floated]);
+
   // The move menu's "current zone" per surface, resolved live through a
   // shallow projection: the rail re-renders only when a surface's zone really
   // changes, so the menu (inside each kit item) never shows a stale zone.
   const currentZoneById = useSurfaceZones(
     useShallow((state) => {
       const zones: Record<string, SurfaceZone> = {};
-      for (const panel of panels) {
+      for (const panel of railPanels) {
         zones[panel.id] = zoneOfSurface(state, panel.id);
       }
       return zones;
     }),
   );
 
-  const floatingZones = useFloatingZones();
-  const setFloated = floatingZones.setFloated;
   const zoneGestureRef = useRef<ZoneDragGesture | null>(null);
   useEffect(() => () => zoneGestureRef.current?.cancel(), []);
 
@@ -275,7 +313,7 @@ export function ContextPanelRail({
     else moveSurfaceToZone(id, zone);
   }, []);
 
-  const items = panels.map((panel) => {
+  const items = railPanels.map((panel) => {
     const badge = computeRailBadge(panel, lit, changedCount);
     return {
       id: panel.id,
@@ -293,6 +331,26 @@ export function ContextPanelRail({
           : null,
     };
   });
+
+  // Narrow: no rail at all — every surface becomes a bottom-bar pill, and
+  // the foot controls (new terminal, settings, theme) keep a seat at the
+  // shell's end-top corner, opposite the hamburger.
+  if (narrow) {
+    return (
+      <>
+        {railPanels.map((panel) => (
+          <NarrowSurfacePill
+            key={panel.id}
+            panel={panel}
+            badgeCount={computeRailBadge(panel, lit, changedCount).badgeCount}
+            onToggle={onTogglePanel}
+          />
+        ))}
+        {footer ? <div className="ttyd-narrow-actions">{footer}</div> : null}
+        {children}
+      </>
+    );
+  }
 
   return (
     <DockContextRail
