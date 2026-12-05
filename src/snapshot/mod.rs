@@ -5,6 +5,7 @@
 //! through the HTTP API.
 
 pub mod api;
+pub mod capture;
 pub mod deep;
 pub mod html;
 pub mod store;

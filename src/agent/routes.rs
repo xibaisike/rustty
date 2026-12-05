@@ -195,6 +195,7 @@ pub async fn create_run(
         session_id: body.session_id.as_deref(),
         model: body.model.as_deref(),
         skills: &body.skills,
+        extra_env: Default::default(),
     };
     match agents.create_run(request).await {
         Ok(run) => (StatusCode::CREATED, Json(report(&run))).into_response(),

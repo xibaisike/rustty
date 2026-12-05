@@ -17,9 +17,33 @@ export interface SnapshotDeepEligibility {
   app: string | null;
 }
 
+export type SnapshotCaptureState = "running" | "done" | "failed";
+
+/** The session's current deep-capture job, as carried by the list response. */
+export interface SnapshotCaptureStatus {
+  captureId: string;
+  state: SnapshotCaptureState;
+  /** Failure reason; null unless state is "failed". */
+  reason: string | null;
+  /** Pages accumulated so far (final count once terminated). */
+  pages: number;
+  /** Created snapshot name once state is "done"; null otherwise. */
+  snapshot: string | null;
+}
+
 export interface SnapshotListResponse {
   snapshots: SnapshotEntry[];
   deep: SnapshotDeepEligibility;
+  /** Null when the session has no deep-capture job. */
+  capture: SnapshotCaptureStatus | null;
+}
+
+/** Handle returned by `POST ?deep=1` (HTTP 202): the job runs asynchronously
+ * and its outcome arrives through the list response's `capture` field. */
+export interface DeepCaptureHandle {
+  captureId: string;
+  runId: string;
+  state: "running";
 }
 
 /** Typed failure for snapshot API calls, carrying the HTTP status so the UI
@@ -89,6 +113,21 @@ export function parseSnapshotEntry(value: unknown): SnapshotEntry {
   };
 }
 
+export function parseSnapshotCaptureStatus(value: unknown): SnapshotCaptureStatus {
+  const capture = object(value, "Snapshot capture");
+  return {
+    captureId: string(capture.captureId, "Snapshot capture"),
+    state: enumValue(
+      capture.state,
+      ["running", "done", "failed"] as const,
+      "Snapshot capture",
+    ),
+    reason: optionalString(capture.reason, "Snapshot capture"),
+    pages: number(capture.pages, "Snapshot capture"),
+    snapshot: optionalString(capture.snapshot, "Snapshot capture"),
+  };
+}
+
 export function parseSnapshotListResponse(value: unknown): SnapshotListResponse {
   const body = object(value, "Snapshot list");
   const deep = object(body.deep, "Snapshot eligibility");
@@ -103,6 +142,23 @@ export function parseSnapshotListResponse(value: unknown): SnapshotListResponse 
             })(),
       app: optionalString(deep.app, "Snapshot eligibility"),
     },
+    capture:
+      body.capture === undefined || body.capture === null
+        ? null
+        : parseSnapshotCaptureStatus(body.capture),
+  };
+}
+
+export function parseDeepCaptureHandle(value: unknown): DeepCaptureHandle {
+  const handle = object(value, "Deep capture");
+  const state = string(handle.state, "Deep capture");
+  if (state !== "running") {
+    throw new Error("Deep capture response is malformed.");
+  }
+  return {
+    captureId: string(handle.captureId, "Deep capture"),
+    runId: string(handle.runId, "Deep capture"),
+    state,
   };
 }
 
@@ -121,21 +177,11 @@ async function errorFrom(response: Response): Promise<SnapshotApiError> {
   return new SnapshotApiError(response.status, message);
 }
 
-async function fetchJson(
+async function fetchJson<T>(
   input: string,
   init: RequestInit | undefined,
-  parse: (value: unknown) => SnapshotEntry,
-): Promise<SnapshotEntry>;
-async function fetchJson(
-  input: string,
-  init: RequestInit | undefined,
-  parse: (value: unknown) => SnapshotListResponse,
-): Promise<SnapshotListResponse>;
-async function fetchJson(
-  input: string,
-  init: RequestInit | undefined,
-  parse: (value: unknown) => SnapshotEntry | SnapshotListResponse,
-): Promise<SnapshotEntry | SnapshotListResponse> {
+  parse: (value: unknown) => T,
+): Promise<T> {
   const response = await fetch(input, init);
   if (!response.ok) throw await errorFrom(response);
   return parse(await response.json());
@@ -162,11 +208,10 @@ export async function fetchSnapshots(
 
 export async function createSnapshot(
   session: string,
-  opts?: { name?: string; deep?: boolean; signal?: AbortSignal },
+  opts?: { name?: string; signal?: AbortSignal },
 ): Promise<SnapshotEntry> {
   const params = new URLSearchParams();
   if (opts?.name) params.set("name", opts.name);
-  if (opts?.deep) params.set("deep", "1");
   const query = params.toString();
   return fetchJson(
     query ? `${snapshotsUrl(session)}?${query}` : snapshotsUrl(session),
@@ -175,6 +220,24 @@ export async function createSnapshot(
       signal: opts?.signal,
     },
     parseSnapshotEntry,
+  );
+}
+
+/** Start an agent-driven deep capture: the server answers 202 with a job
+ * handle; the snapshot appears in the list when the job finishes. */
+export async function startDeepCapture(
+  session: string,
+  opts?: { name?: string; signal?: AbortSignal },
+): Promise<DeepCaptureHandle> {
+  const params = new URLSearchParams({ deep: "1" });
+  if (opts?.name) params.set("name", opts.name);
+  return fetchJson(
+    `${snapshotsUrl(session)}?${params.toString()}`,
+    {
+      method: "POST",
+      signal: opts?.signal,
+    },
+    parseDeepCaptureHandle,
   );
 }
 

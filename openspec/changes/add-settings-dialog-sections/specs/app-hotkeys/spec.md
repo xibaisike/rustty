@@ -8,7 +8,7 @@ Defines the app's global keyboard actions as a discoverable, rebindable catalog:
 
 ### Requirement: Rebindable action catalog
 
-The app SHALL define a catalog of global actions: toggle sidebar, toggle right zone, activate surface 1 through surface 10, and find in terminal. Each action SHALL have a default chord and a current chord. The Settings Hotkeys section SHALL list every action with its default and current chord, using platform-appropriate key labels.
+The app SHALL define a catalog of global actions: toggle sidebar, toggle right zone, activate surface 1 through surface 10 (the Nth tab of the focused host while it lists tabs, otherwise the Nth visible surface), and find in terminal. Each action SHALL have a default chord and a current chord. The Settings Hotkeys section SHALL list every action with its default and current chord, using platform-appropriate key labels.
 
 #### Scenario: Catalog lists defaults and current bindings
 - **WHEN** the Hotkeys section renders with no overrides
@@ -24,11 +24,19 @@ The app SHALL define a catalog of global actions: toggle sidebar, toggle right z
 
 ### Requirement: Default chords
 
-The default bindings SHALL be: toggle sidebar `Mod+B`; toggle right zone `Mod+J`; activate surfaces 1 through 9 `Mod+1` through `Mod+9`; activate surface 10 `Mod+0`; find in terminal `Mod+F`. `Mod` SHALL resolve to Command on macOS and Control elsewhere.
+The default bindings SHALL be: toggle sidebar `Mod+B`; toggle right zone `Mod+J`; activate surfaces 1 through 9 `Mod+1` through `Mod+9`; activate surface 10 `Mod+0`; find in terminal `Mod+F`. `Mod` SHALL resolve to Command on macOS and Control elsewhere. The surface-activate chords SHALL target the focused pane host while it lists tabs — `Mod+1` activating its first tab — and SHALL open the Nth visible surface in its current zone otherwise.
 
 #### Scenario: Existing shell chords are the defaults
 - **WHEN** the user has no overrides
-- **THEN** `Mod+B` toggles the sidebar, `Mod+J` toggles the right zone, and `Mod+1` through `Mod+0` activate surfaces 1 through 10
+- **THEN** `Mod+B` toggles the sidebar, `Mod+J` toggles the right zone, and `Mod+1` through `Mod+0` are bound to surface positions 1 through 10
+
+#### Scenario: Digit defaults switch the focused host's tabs
+- **WHEN** a host that lists at least three tabs has focus and the user presses `Mod+3`
+- **THEN** the host's third tab becomes the shown tab and no rail surface changes
+
+#### Scenario: Digit defaults fall back to the rail order
+- **WHEN** the focused host lists no tabs, or no host is focused, and the user presses `Mod+3` with at least three visible surfaces
+- **THEN** the third visible surface becomes active in its current zone
 
 #### Scenario: Terminal find is bound by default
 - **WHEN** a terminal has focus and the user presses `Mod+F`

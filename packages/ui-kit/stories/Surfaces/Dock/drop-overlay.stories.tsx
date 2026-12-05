@@ -53,11 +53,11 @@ type Story = StoryObj<typeof meta>;
 
 export const DropTargets: Story = {
   render: ({ drag, hovered }) => (
-    <div className="relative h-[420px] overflow-hidden bg-[hsl(var(--background))] p-4 w-[760px]">
+    <div className="relative h-[420px] overflow-hidden bg-background p-4 w-[760px]">
       <div className="flex h-full gap-2">
-        <div className="w-40 rounded-[10px] bg-[hsl(var(--muted)/0.6)]" />
-        <div className="flex-1 rounded-[10px] bg-[hsl(var(--muted)/0.6)]" />
-        <div className="w-40 rounded-[10px] bg-[hsl(var(--muted)/0.6)]" />
+        <div className="w-40 rounded-[10px] bg-muted/60" />
+        <div className="flex-1 rounded-[10px] bg-muted/60" />
+        <div className="w-40 rounded-[10px] bg-muted/60" />
       </div>
       <DockZoneDropOverlay drag={drag} hovered={hovered} />
     </div>

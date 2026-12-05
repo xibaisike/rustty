@@ -52,7 +52,7 @@ export function StubPanel({ lines }: { lines: number }) {
       {Array.from({ length: lines }, (_, i) => (
         <div
           key={i}
-          className="rounded-md bg-[hsl(var(--muted))]"
+          className="rounded-md bg-muted"
           style={{ height: 14, width: `${88 - ((i * 13) % 40)}%` }}
         />
       ))}
@@ -64,7 +64,7 @@ export function WorkArea({ note }: { note: ReactNode }) {
   return (
     <div
       data-work-area=""
-      className="typography-micro flex min-w-0 flex-1 items-center justify-center self-stretch rounded-[10px] bg-[hsl(var(--muted)/0.6)] text-muted-foreground"
+      className="typography-micro flex min-w-0 flex-1 items-center justify-center self-stretch rounded-[10px] bg-muted/60 text-muted-foreground"
     >
       {note}
     </div>
@@ -92,13 +92,16 @@ export function DockRow({
   return (
     <div
       data-workspace-row=""
-      className={`relative flex bg-[hsl(var(--background))]${vertical ? " flex-col" : ""}`}
+      className={`relative flex bg-background${vertical ? " flex-col" : ""}`}
       style={{
         height,
-        width,
+        // The strip hangs at `left: 100%` of the row, so the row must give
+        // up the strip's width itself — a flex child does that for free,
+        // but this block-level workbench row has to subtract it.
+        width: rail
+          ? `calc(${typeof width === "number" ? `${width}px` : width} - var(--ttyd-context-rail-width, 44px))`
+          : width,
         minWidth: 560,
-        // The strip is `left: 100%` against the row: the row reserves its
-        // width at the end, exactly as the app's shell does.
         marginRight: rail ? "var(--ttyd-context-rail-width, 44px)" : 0,
       }}
     >
@@ -188,7 +191,7 @@ function SettingsRailButton() {
   return (
     <button
       type="button"
-      className="ttyd-context-rail__add"
+      className="ttyd-context-rail__configure"
       aria-label="Configure rail surfaces"
     >
       <Icon name="settings" />

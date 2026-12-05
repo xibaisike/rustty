@@ -7,11 +7,10 @@
 // `--ttyd-cluster-width/--ttyd-cluster-height` publication the workspace
 // reserve policy reads.
 // provenance: extract-dock-layout-into-ui-kit (openspec)
-import { VscLayoutSidebarLeft} from "react-icons/vsc";
 import {
+  type PointerEvent as ReactPointerEvent,
   useEffect,
   useRef,
-  type PointerEvent as ReactPointerEvent,
 } from "react";
 import {
   Tooltip,
@@ -19,6 +18,7 @@ import {
   TooltipTrigger,
 } from "../../components/tooltip";
 import { useUiKitStrings } from "../../i18n";
+import { Icon } from "../../icon/Icon";
 
 // Same hover delay as the context rail's tooltips.
 const TOGGLE_TOOLTIP_DELAY_MS = 150;
@@ -74,7 +74,11 @@ export function DockSidebarToggle({
   }, []);
 
   return (
-    <div ref={toggleRef} className="ttyd-control-cluster" data-control-cluster="">
+    <div
+      ref={toggleRef}
+      className="ttyd-control-cluster"
+      data-control-cluster=""
+    >
       <Tooltip delayDuration={TOGGLE_TOOLTIP_DELAY_MS}>
         <TooltipTrigger asChild>
           <button
@@ -86,8 +90,7 @@ export function DockSidebarToggle({
             onPointerEnter={peekTriggerHandlers?.onPointerEnter}
             onPointerLeave={peekTriggerHandlers?.onPointerLeave}
           >
-                <VscLayoutSidebarLeft />
-            {/*<Icon name="layout-left" width={18} height={18} />*/}
+            <Icon name="layout-left" />
           </button>
         </TooltipTrigger>
         <TooltipContent side="bottom" sideOffset={6}>

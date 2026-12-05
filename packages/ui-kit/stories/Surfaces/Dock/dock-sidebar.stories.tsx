@@ -1,8 +1,8 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { useState } from "react";
 import {
-  DockSidebarToggle,
   DockSidebar,
+  DockSidebarToggle,
   useDockSidebarPeek,
 } from "../../../src/index";
 import { docs } from "../../lib/story-docs";
@@ -96,22 +96,24 @@ export const Peeking: Story = {
       layoutAnimationMs: 120,
     });
     return (
-      <div className="ttyd-shell relative flex h-80 w-[360px] rounded-lg border border-border">
-        <DockSidebarToggle
-          sidebarOpen={open}
-          onToggleSidebar={() => setOpen((value) => !value)}
-          peekTriggerHandlers={peek.triggerHandlers}
-        />
-        <DockSidebar
-          open={open}
-          width={280}
-          onWidthChange={() => {}}
-          peek={peek}
-        >
-          <Sessions />
-        </DockSidebar>
-        <div className="m-auto text-xs opacity-60">
-          rest on the corner toggle
+      <div className="h-80 w-[360px]">
+        <div className="ttyd-shell relative flex rounded-lg border border-border">
+          <DockSidebarToggle
+            sidebarOpen={open}
+            onToggleSidebar={() => setOpen((value) => !value)}
+            peekTriggerHandlers={peek.triggerHandlers}
+          />
+          <DockSidebar
+            open={open}
+            width={280}
+            onWidthChange={() => {}}
+            peek={peek}
+          >
+            <Sessions />
+          </DockSidebar>
+          <div className="m-auto text-xs opacity-60">
+            rest on the corner toggle
+          </div>
         </div>
       </div>
     );

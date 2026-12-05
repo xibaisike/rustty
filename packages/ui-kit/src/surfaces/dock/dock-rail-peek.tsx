@@ -124,8 +124,8 @@ export function DockRailPeek({
       onPointerLeave={onPointerLeave}
       onAnimationEnd={onAnimationEnd}
     >
-      <div className="ttyd-zone__card ">
-        <header className="ttyd-zone__header header-glass-panel">
+      <div className="ttyd-zone__card oc-glass-floating">
+        <header className="ttyd-zone__header">
           <div className="ttyd-zone__title">{title}</div>
           <div ref={onHeaderSlotMount} className="ttyd-zone__toolbar" />
           <div className="ttyd-zone__actions">

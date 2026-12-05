@@ -1,0 +1,57 @@
+# Capture-agent patch: mount the ttyx MCP client, disable native execution
+# tools. Applied after dsh-llm-patch.yml (dsh --patch is repeatable).
+- insert:
+    - id: mcp-ttyx
+      name: '@deepseek-ai/dsh-mcp-client'
+      config:
+        serverName: ttyx
+        transport: streamable-http
+        url: !!js process.env.TTYX_CAPTURE_URL
+        headers:
+          Authorization: !!js '`Bearer ${process.env.TTYX_CAPTURE_TOKEN}`'
+        failOnStartupError: true
+        reconnect:
+          enabled: false
+
+# Native execution tools off: the capture agent acts only through MCP.
+- id: tool-bash
+  disabled: true
+- id: tool-pwsh
+  disabled: true
+- id: tool-jobs
+  disabled: true
+- id: tool-fs
+  disabled: true
+- id: tool-fs-search
+  disabled: true
+- id: tool-skill
+  disabled: true
+- id: tool-subagent-control
+  disabled: true
+- id: tool-subagent-list-agents
+  disabled: true
+- id: tool-subagent
+  disabled: true
+- id: tool-subagent-fork
+  disabled: true
+- id: tool-subagent-report
+  disabled: true
+- id: tool-workflow
+  disabled: true
+- id: tool-todo
+  disabled: true
+- id: tool-goal
+  disabled: true
+- id: tool-ralph
+  disabled: true
+- id: tool-str-replace-editor
+  disabled: true
+- id: tool-web
+  disabled: true
+- id: code-runtime
+  disabled: true
+# The local ~/.dsh/.credentials.yaml has a numeric version this dsh build
+# rejects; the capture engine gets its key from env, so credentials-local
+# is unneeded here.
+- id: credentials
+  disabled: true
