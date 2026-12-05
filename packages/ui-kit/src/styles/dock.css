@@ -1437,8 +1437,8 @@
 /* Collapsed and not peeking: faded out and inert (the shell sets `inert`);
    the column clips it at zero width. */
 .ttyd-session-sidebar__content:not(
-    .ttyd-session-sidebar__content--peek
-  )[inert] {
+  .ttyd-session-sidebar__content--peek
+)[inert] {
   opacity: 0;
   user-select: none;
   pointer-events: none;
