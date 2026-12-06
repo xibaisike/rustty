@@ -8,7 +8,7 @@
  * (`consumerRegisteredNames`); after adding one here, run
  * `npm run icons:generate` in packages/ui-kit.
  *
- * Decorative illustrations (e.g. WelcomePage terminal SVG) are NOT icons and
+ * Decorative illustrations (e.g. WelcomePage terminal art) are NOT icons and
  * remain inline in their respective components.
  */
 import { Icon, type IconName } from "@ttyx/ui-kit";

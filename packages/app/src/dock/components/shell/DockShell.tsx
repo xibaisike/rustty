@@ -2,6 +2,7 @@ import { DockShell as DockShellSurface } from "@ttyx/ui-kit";
 import { CommandPalette } from "../../../components/palette/CommandPalette";
 import { WelcomePage } from "../../../components/welcome/WelcomePage";
 import { ContextPanelRail } from "../../adapters/ContextRail";
+import { FloatingPanelCards } from "../../adapters/FloatingPanelCards";
 import { FloatingZonesProvider } from "../../adapters/FloatingZones";
 import { FloatZone } from "../../adapters/FloatZone";
 import {
@@ -85,9 +86,9 @@ export function DockShell(_props: Props) {
       // The context rail is the shell's right column: the right zone and its
       // preview card sit in it beside the icon strip, so the panel and the
       // strip join as one surface instead of two floating cards. On a narrow
-      // viewport the shell lays the column along its bottom edge, so the
-      // column becomes the rail alone — `narrow` turns the strip horizontal,
-      // and the zone and its peek card leave (zones do not render narrow).
+      // viewport the rail hides entirely: its surfaces join the bottom pill
+      // bar, the foot controls keep an end-top corner seat, and the zone and
+      // its peek card leave (zones do not render narrow).
       rightColumn={
         <ContextPanelRail
           narrow={shell.isNarrow}
@@ -143,11 +144,17 @@ export function DockShell(_props: Props) {
           />
         </>
       }
-      // The floating layer hosts any number of cards; today the `float` host's
-      // card is the only one. The frame itself lifts whichever card the user
-      // presses or focuses above the others, so more cards can simply sit
-      // beside this one.
-      floatingZones={<FloatZone />}
+      // The floating layer hosts any number of cards: the `float` host's card
+      // plus every zone's popped-out panel card. Panel pop-outs live here, out
+      // of the rail/zone subtree, so a rail click or a zone closing never takes
+      // the card away. The frame itself lifts whichever card the user presses
+      // or focuses above the others.
+      floatingZones={
+        <>
+          <FloatZone />
+          <FloatingPanelCards />
+        </>
+      }
       // One bottom bar for every minimized zone: the frames register their
       // pills with the provider around the shell (a docked pill names its
       // zone; a floating card keeps its surface label).

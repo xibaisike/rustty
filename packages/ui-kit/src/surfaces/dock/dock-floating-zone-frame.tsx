@@ -8,6 +8,7 @@ import {
   type CSSProperties,
   type ReactElement,
   type KeyboardEvent as ReactKeyboardEvent,
+  type MouseEvent as ReactMouseEvent,
   type PointerEvent as ReactPointerEvent,
   useCallback,
   useEffect,
@@ -28,6 +29,7 @@ import {
   ZoneHeaderActions,
   ZoneHeaderTitle,
 } from "./dock-zone-header";
+import { useMinimizeFlight } from "./use-minimize-flight";
 
 type FloatingZoneFrameSharedProps = Pick<
   DockZoneFrameProps,
@@ -210,12 +212,20 @@ export function DockFloatingZoneFrame({
 }: DockFloatingZoneFrameProps): ReactElement | null {
   const rect = floatingRect ?? FLOATING_DEFAULT_RECT;
   const rename = useZoneRename({ name, onRenameCommit });
-  const canRename = rename.canRename;
   const canMove = onRectCommit !== undefined && !isExpanded && !minimized;
   const canResize = onRectCommit !== undefined && !isExpanded && !minimized;
 
   const strings = useUiKitStrings();
   const panelRef = useRef<HTMLElement | null>(null);
+
+  // The minimize gesture: a ghost of the card flies into the bottom bar's
+  // pill while the card itself fades out underneath.
+  const { cardRef: minimizeCardRef, begin: beginMinimizeFlight } =
+    useMinimizeFlight(zone, minimized);
+  const handleMinimize = useCallback(() => {
+    beginMinimizeFlight();
+    onMinimize?.();
+  }, [beginMinimizeFlight, onMinimize]);
 
   // Stacking follows the last interaction: whichever floating card the user
   // clicked into or focused sits above its peers, regardless of mount order.
@@ -283,6 +293,17 @@ export function DockFloatingZoneFrame({
       event.preventDefault();
     },
     [canMove, rect],
+  );
+
+  // Double-click on the bare title bar toggles maximize, like a native
+  // window; the header's own controls keep their gestures.
+  const handleHeaderDoubleClick = useCallback(
+    (event: ReactMouseEvent<HTMLElement>) => {
+      const target = event.target instanceof Element ? event.target : null;
+      if (target?.closest("button, input, [data-zone-no-drag]")) return;
+      onToggleExpanded();
+    },
+    [onToggleExpanded],
   );
 
   // Window-level listeners, like the docked resize: pointer capture on a
@@ -497,7 +518,11 @@ export function DockFloatingZoneFrame({
       onFocusCapture={raiseFloatingZone}
       style={panelStyle}
     >
-      <div data-zone-card="" className="ttyd-zone__card">
+      <div
+        ref={minimizeCardRef}
+        data-zone-card=""
+        className="ttyd-zone__card oc-glass-floating"
+      >
         <header
           className={cn(
             "ttyd-zone__header",
@@ -505,6 +530,7 @@ export function DockFloatingZoneFrame({
             canMove && "ttyd-zone__header--movable",
           )}
           onPointerDown={handleHeaderPointerDown}
+          onDoubleClick={handleHeaderDoubleClick}
         >
           <ZoneHeaderTitle title={title} name={name} rename={rename} />
           {/* The active surface's own toolbar lands here. Its controls opt
@@ -514,10 +540,8 @@ export function DockFloatingZoneFrame({
           <div ref={onHeaderSlotMount} className="ttyd-zone__toolbar" />
           <ZoneHeaderActions
             isExpanded={isExpanded}
-            canRename={canRename}
-            onStartRename={rename.startRename}
             onEmbedToCenter={onEmbedToCenter}
-            onMinimize={onMinimize}
+            onMinimize={onMinimize ? handleMinimize : undefined}
             onToggleExpanded={onToggleExpanded}
             onClose={onClose}
             expandLabels={{

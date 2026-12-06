@@ -13,13 +13,17 @@ import {
 } from "../../models/ThemeCatalogModel";
 import { testThemeCatalog } from "../../testkit/themeCatalog";
 import { setIconTheme } from "../../theme";
+import { ContextPanel } from "../adapters/ZoneFrame";
 import { HostTabsRow, instanceLabel } from "../components/surface/HostTabsRow";
+import {
+  __resetActiveSessionForTests,
+  activeSessionApi,
+} from "../controller/ActiveSessionController";
 import {
   registerPaneContent,
   resetPaneContentForTests,
   SurfacePanes,
 } from "../components/surface/SurfacePanes";
-import { ContextPanel } from "../adapters/ZoneFrame";
 import {
   activateSurface,
   getSurfaceZonesState,
@@ -110,6 +114,7 @@ beforeEach(() => {
   resetZoneHostsForTests();
   resetPaneContentForTests();
   resetZoneDragForTests();
+  __resetActiveSessionForTests();
   localStorage.clear();
   class RO {
     observe() {}
@@ -128,6 +133,7 @@ afterEach(() => {
   resetSurfaceZonesStoreForTests();
   resetSidebarRegistry();
   resetZoneDragForTests();
+  __resetActiveSessionForTests();
   __resetThemeCatalogForTests();
   vi.unstubAllGlobals();
 });
@@ -175,13 +181,64 @@ describe("instanceLabel disambiguation", () => {
     ];
     // Diff ids encode their target; the label still disambiguates by path.
     expect(instanceLabel(EDITOR_SURFACE_ID, "src/a.ts", open)).toBe("src/a.ts");
-    // Both surface ids see the same sibling set: terminals never do.
+    // Terminals without a reported cwd label by kind.
     expect(
       instanceLabel(TERMINAL_SURFACE_ID, "s1", [
         ...open,
         tabRef(TERMINAL_SURFACE_ID, "s2"),
       ]),
-    ).toBe("s1");
+    ).toBe("terminal");
+  });
+
+  test("terminals with a session cwd join the path disambiguation", () => {
+    const open = [
+      tabRef(TERMINAL_SURFACE_ID, "s1"),
+      tabRef(TERMINAL_SURFACE_ID, "s2"),
+    ];
+    const cwds = { s1: "/work/app", s2: "/play/app" };
+    expect(instanceLabel(TERMINAL_SURFACE_ID, "s1", open, cwds)).toBe(
+      "work/app",
+    );
+    expect(instanceLabel(TERMINAL_SURFACE_ID, "s2", open, cwds)).toBe(
+      "play/app",
+    );
+    // A unique cwd basename stays bare.
+    expect(
+      instanceLabel(TERMINAL_SURFACE_ID, "s1", open, {
+        s1: "/work/app",
+        s2: "/play/other",
+      }),
+    ).toBe("app");
+  });
+});
+
+describe("terminal tab cwd labels", () => {
+  test("a terminal tab labels by its session cwd once reported", () => {
+    openSurface(TERMINAL_SURFACE_ID, "s1", { home: "right" });
+    renderShell();
+    expect(
+      document.querySelector("[aria-label='Close terminal']"),
+    ).not.toBeNull();
+    act(() => {
+      activeSessionApi.publishCwd("s1", "/Users/dev/projects/ttyx");
+    });
+    expect(document.querySelector("[aria-label='Close ttyx']")).not.toBeNull();
+  });
+
+  test("two terminals sharing a cwd basename grow folder tails", () => {
+    openSurface(TERMINAL_SURFACE_ID, "s1", { home: "right" });
+    openSurface(TERMINAL_SURFACE_ID, "s2", { home: "right" });
+    act(() => {
+      activeSessionApi.publishCwd("s1", "/work/app");
+      activeSessionApi.publishCwd("s2", "/play/app");
+    });
+    renderShell();
+    expect(
+      document.querySelector("[aria-label='Close work/app']"),
+    ).not.toBeNull();
+    expect(
+      document.querySelector("[aria-label='Close play/app']"),
+    ).not.toBeNull();
   });
 });
 
@@ -412,7 +469,7 @@ describe("HostTabsRow themed tab icons (catalog glyphs)", () => {
     ));
   });
 
-  test("editor and notebook tabs carry the theme glyph; terminal tabs carry none", () => {
+  test("editor and notebook tabs carry the theme glyph; terminals the tty mark", () => {
     setIconTheme("webstorm");
     openSurface(EDITOR_SURFACE_ID, "src/app.ts", { home: "right" });
     openSurface(NOTEBOOK_SURFACE_ID, "docs/note.md", { home: "right" });
@@ -425,9 +482,14 @@ describe("HostTabsRow themed tab icons (catalog glyphs)", () => {
     expect(tabIconSrc(`${NOTEBOOK_SURFACE_ID}::docs/note.md`)).toBe(
       asset("webstorm", "markdown"),
     );
-    // The terminal tab is present but carries no file icon.
-    expect(stripTabIds()).toContain(`${TERMINAL_SURFACE_ID}::s1`);
-    expect(tabIconSrc(`${TERMINAL_SURFACE_ID}::s1`)).toBeNull();
+    // The terminal tab carries the kit's tty sprite mark, not a theme glyph.
+    const terminalTab = document.querySelector(
+      `[data-zone-tab='${TERMINAL_SURFACE_ID}::s1']`,
+    );
+    expect(terminalTab?.querySelector("img")).toBeNull();
+    expect(terminalTab?.querySelector("use")?.getAttribute("href")).toBe(
+      "#kit-tty",
+    );
   });
 
   test("a decodable diff target gets its file glyph", () => {

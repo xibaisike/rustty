@@ -105,11 +105,11 @@ describe("strip labels — shared disambiguation rule", () => {
     ).toBe("other/alpha.md");
   });
 
-  test("terminals keep labeling by session id next to notebooks", () => {
+  test("terminals label by kind next to notebooks", () => {
     expect(
       instanceLabel(TERMINAL_SURFACE_ID, "zsh-1", [
         { surfaceId: NOTEBOOK_SURFACE_ID, id: "notes/zsh-1" },
       ]),
-    ).toBe("zsh-1");
+    ).toBe("terminal");
   });
 });

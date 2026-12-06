@@ -459,7 +459,7 @@ export function DockContextRail({
         // never fires its own pointerleave.
         onPointerLeave={onLeaveItems}
       >
-        <div className=" ttyd-context-rail__content">
+        <div className="ttyd-context-rail__content">
           <div
             className="ttyd-context-rail__items"
             role="toolbar"

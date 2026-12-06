@@ -1,10 +1,7 @@
-//! Pager deep capture: eligibility detection for the foreground pager, and
-//! (in the engine below) the scroll-through capture itself.
+//! Deep capture foundations: foreground detection and eligibility, plus the
+//! settle/stitch machinery reused by the agent-driven capture tools.
 
 use crate::session::SessionManager;
-
-/// Foreground programs deep capture knows how to scroll and restore.
-pub const PAGER_ALLOWLIST: [&str; 3] = ["more", "man", "htop"];
 
 /// Whether a session may be deep-captured right now, and which foreground
 /// app was detected (so the UI can explain a disabled deep button).
@@ -14,34 +11,121 @@ pub struct DeepEligibility {
     pub app: Option<String>,
 }
 
+/// Process names treated as the session's shell when the foreground leader
+/// is the session's root process.
+const SHELL_NAMES: [&str; 14] = [
+    "sh",
+    "bash",
+    "zsh",
+    "fish",
+    "dash",
+    "ksh",
+    "mksh",
+    "csh",
+    "tcsh",
+    "nu",
+    "elvish",
+    "pwsh",
+    "powershell",
+    "cmd",
+];
+
 /// Deep capture requires a writable server (it types into the user's PTY)
-/// and a foreground app on the pager allowlist.
+/// and a foreground process that is not the session's shell: any full-screen
+/// app may be captured, but capture keys must never land in a shell.
 pub fn eligibility(sessions: &SessionManager, name: &str, writable: bool) -> DeepEligibility {
     let app = foreground_app(sessions, name);
-    DeepEligibility {
-        eligible: writable
-            && app
-                .as_deref()
-                .is_some_and(|app| PAGER_ALLOWLIST.contains(&app)),
-        app,
-    }
+    let eligible = writable && app.is_some() && !foreground_is_shell(sessions, name);
+    DeepEligibility { eligible, app }
+}
+
+/// Whether the foreground process-group leader is the session's own shell.
+fn foreground_is_shell(sessions: &SessionManager, name: &str) -> bool {
+    let Some(leader) = foreground_leader(sessions, name) else {
+        return true;
+    };
+    let is_root = sessions
+        .with(name, |s| match s.pty_root_pid {
+            Some(root) if root as i32 == leader => {
+                match (s.pty_root_start, crate::processes::current_start_time(root)) {
+                    (Some(root_start), Some(now)) => root_start == now,
+                    _ => true,
+                }
+            }
+            Some(_) => false,
+            None => true,
+        })
+        .unwrap_or(true);
+    // A command session's shell may have exec'd into the app itself (same
+    // pid and start time), so the process name has the final say.
+    is_root && comm_basename(leader).is_some_and(|comm| SHELL_NAMES.contains(&comm.as_str()))
 }
 
 /// Basename of the session's foreground process (unix only).
 fn foreground_app(sessions: &SessionManager, name: &str) -> Option<String> {
     #[cfg(unix)]
     {
-        let leader = sessions
-            .with(name, |s| {
-                s.pty.as_ref().and_then(|pty| pty.process_group_leader())
-            })
-            .flatten()?;
+        let leader = foreground_leader(sessions, name)?;
         comm_basename(leader)
     }
     #[cfg(not(unix))]
     {
         let _ = (sessions, name);
         None
+    }
+}
+
+/// Pid of the session's foreground process-group leader (unix only).
+fn foreground_leader(sessions: &SessionManager, name: &str) -> Option<i32> {
+    #[cfg(unix)]
+    {
+        sessions
+            .with(name, |s| {
+                s.pty.as_ref().and_then(|pty| pty.process_group_leader())
+            })
+            .flatten()
+            .filter(|pid| *pid > 0)
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = (sessions, name);
+        None
+    }
+}
+
+/// Identity of the foreground app at capture start: pid plus process start
+/// time (pid-reuse safe) and comm as a fallback when start times are
+/// unavailable.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AppIdentity {
+    pub pid: i32,
+    pub start: Option<u64>,
+    pub comm: Option<String>,
+}
+
+/// Snapshot the current foreground app's identity, if any.
+pub fn app_identity(sessions: &SessionManager, name: &str) -> Option<AppIdentity> {
+    let pid = foreground_leader(sessions, name)?;
+    Some(AppIdentity {
+        pid,
+        start: crate::processes::current_start_time(pid as u32),
+        comm: comm_basename(pid),
+    })
+}
+
+/// Whether the session's foreground is still exactly the recorded app.
+/// Every capture PTY write is gated on this, so keys can never land in a
+/// shell (or a different app) after the original pager exits.
+pub fn foreground_is(sessions: &SessionManager, name: &str, original: &AppIdentity) -> bool {
+    let Some(current) = app_identity(sessions, name) else {
+        return false;
+    };
+    if current.pid != original.pid {
+        return false;
+    }
+    match (original.start, current.start) {
+        (Some(started), Some(now)) => started == now,
+        _ => current.comm == original.comm,
     }
 }
 
@@ -62,13 +146,16 @@ fn comm_basename(_pid: i32) -> Option<String> {
     None
 }
 
-// ---- Deep capture engine ----
+#[cfg(not(unix))]
+fn comm_basename(_pid: i32) -> Option<String> {
+    None
+}
 
-use std::sync::atomic::Ordering;
+// ---- Capture machinery (settle / hash / stitch) ----
+
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use crate::pty::PtyHandle;
 use crate::term::{HistoryRow, ScreenSnapshot};
 
 use super::capture_visible;
@@ -76,85 +163,10 @@ use super::capture_visible;
 /// Poll cadence while waiting for a page to settle after a scroll key.
 const SETTLE_POLL: Duration = Duration::from_millis(75);
 /// A page is accepted as settled after this long even if it keeps changing.
-const PAGE_TIMEOUT: Duration = Duration::from_secs(1);
-/// Hard bounds on a capture; hitting either fails the request, and the
-/// pager is still restored before the engine reports the failure.
-const MAX_PAGES: usize = 512;
-const OVERALL_TIMEOUT: Duration = Duration::from_secs(30);
-
-/// The content of a finished deep capture, ready to render as HTML.
-pub struct DeepCapture {
-    pub title: Option<String>,
-    pub rows: Vec<HistoryRow>,
-    pub pages: usize,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum CaptureError {
-    /// Foreground app is not on the pager allowlist (or the server is
-    /// read-only).
-    NotEligible,
-    /// Another deep capture is already running on this session.
-    InProgress,
-    /// The session or its PTY disappeared mid-capture.
-    SessionGone,
-    /// A page-count or overall-time bound was hit; nothing was exported.
-    BoundsExceeded,
-}
-
-/// Which key pages a pager down, and which keys bring it back.
-fn page_down_key(app: &str) -> &'static [u8] {
-    match app {
-        "htop" => b"\x1b[6~", // PgDn
-        _ => b" ",            // more/man: SPACE
-    }
-}
-
-/// Keys that return the pager to (the closest equivalent of) its position
-/// before the capture: `man` (less-like) jumps to the top with `g`, `htop`
-/// scrolls back one PgUp per page paged down, and `more` exits at content
-/// end on its own so there is nothing to send.
-fn restore_keys(app: &str, pages: usize) -> Vec<u8> {
-    match app {
-        "man" => b"g".to_vec(),
-        "htop" => b"\x1b[5~".repeat(pages),
-        _ => Vec::new(),
-    }
-}
-
-/// Restore the pager view on every exit path — success, failure, panic —
-/// so the user's live session is not left displaced.
-struct DeepCaptureGuard {
-    pty: Arc<PtyHandle>,
-    app: String,
-    pages: usize,
-}
-
-impl Drop for DeepCaptureGuard {
-    fn drop(&mut self) {
-        let keys = restore_keys(&self.app, self.pages);
-        if !keys.is_empty() {
-            let _ = self.pty.write(&keys);
-        }
-    }
-}
-
-/// Release the per-session capture flag on every exit path.
-struct FlagGuard {
-    sessions: Arc<SessionManager>,
-    name: String,
-}
-
-impl Drop for FlagGuard {
-    fn drop(&mut self) {
-        self.sessions.with(&self.name, |s| {
-            s.capture_in_progress.store(false, Ordering::SeqCst);
-        });
-    }
-}
+pub(crate) const PAGE_TIMEOUT: Duration = Duration::from_secs(1);
 
 /// Hash the visible grid (cells + attributes) for settle/stall comparisons.
-fn frame_hash(snapshot: &ScreenSnapshot) -> u64 {
+pub(crate) fn frame_hash(snapshot: &ScreenSnapshot) -> u64 {
     use std::hash::{Hash, Hasher};
     let mut hasher = std::collections::hash_map::DefaultHasher::new();
     for row in &snapshot.screen {
@@ -184,7 +196,7 @@ fn frame_hash(snapshot: &ScreenSnapshot) -> u64 {
 
 /// Poll the grid until two consecutive polls hash equally (quiescence), or
 /// the per-page cap elapses — then accept the latest frame as settled.
-async fn settle(
+pub(crate) async fn settle(
     sessions: &Arc<SessionManager>,
     name: &str,
     cap: Duration,
@@ -220,97 +232,6 @@ pub fn stitch_pages(accumulated: &[HistoryRow], page: &[HistoryRow]) -> Vec<Hist
     let mut rows = accumulated.to_vec();
     rows.extend_from_slice(&page[overlap..]);
     rows
-}
-
-/// Drive an allowlisted pager through its content, stitch the pages, and
-/// leave the pager where it was (guard restore on every path).
-pub async fn capture_deep(
-    sessions: &Arc<SessionManager>,
-    name: &str,
-    writable: bool,
-) -> Result<DeepCapture, CaptureError> {
-    let eligibility = eligibility(sessions, name, writable);
-    if !eligibility.eligible {
-        return Err(CaptureError::NotEligible);
-    }
-    let app = eligibility.app.expect("eligible implies a detected app");
-
-    // Per-session capture lock: two captures typing scroll keys into one
-    // PTY would interleave, so the second one is turned away.
-    let acquired = sessions
-        .with(name, |s| {
-            s.capture_in_progress
-                .compare_exchange(false, true, Ordering::SeqCst, Ordering::SeqCst)
-                .is_ok()
-        })
-        .ok_or(CaptureError::SessionGone)?;
-    if !acquired {
-        return Err(CaptureError::InProgress);
-    }
-    let _flag = FlagGuard {
-        sessions: sessions.clone(),
-        name: name.to_string(),
-    };
-
-    let pty = sessions
-        .with(name, |s| s.pty.clone())
-        .flatten()
-        .ok_or(CaptureError::SessionGone)?;
-    let mut guard = DeepCaptureGuard {
-        pty,
-        app: app.clone(),
-        pages: 0,
-    };
-
-    let deadline = Instant::now() + OVERALL_TIMEOUT;
-    let mut frames: Vec<ScreenSnapshot> = Vec::new();
-    let first = settle(sessions, name, PAGE_TIMEOUT)
-        .await
-        .ok_or(CaptureError::SessionGone)?;
-    let mut previous_hash = frame_hash(&first);
-    frames.push(first);
-
-    loop {
-        if frames.len() >= MAX_PAGES || Instant::now() >= deadline {
-            return Err(CaptureError::BoundsExceeded);
-        }
-        guard
-            .pty
-            .write(page_down_key(&app))
-            .map_err(|_| CaptureError::SessionGone)?;
-        let frame = settle(sessions, name, PAGE_TIMEOUT)
-            .await
-            .ok_or(CaptureError::SessionGone)?;
-        let hash = frame_hash(&frame);
-        frames.push(frame);
-        guard.pages += 1;
-
-        // End of content: `more` exits at EOF (the foreground app leaves
-        // the allowlist; a SPACE would otherwise land in the shell), and
-        // non-exiting pagers (`man`, `htop`) stop changing their grid.
-        if foreground_app(sessions, name).as_deref() != Some(app.as_str()) {
-            // `more` streams content into the normal screen (no alternate
-            // buffer), so its final lines are still visible above the
-            // returned shell prompt: keep this last frame so the captured
-            // stream stays complete, even though it includes a row or two
-            // of shell chrome at the bottom.
-            break;
-        }
-        if hash == previous_hash {
-            // Stall on an unchanged grid: drop the duplicate page.
-            frames.pop();
-            guard.pages -= 1;
-            break;
-        }
-        previous_hash = hash;
-    }
-
-    let title = frames.last().and_then(|frame| frame.title.clone());
-    let pages = frames.len();
-    let rows = frames
-        .iter()
-        .fold(Vec::new(), |acc, frame| stitch_pages(&acc, &frame.screen));
-    Ok(DeepCapture { title, rows, pages })
 }
 
 #[cfg(test)]
@@ -365,41 +286,14 @@ mod pure_tests {
         assert_eq!(texts(&stitch_pages(&[], &page_b)), vec!["b"]);
         assert_eq!(texts(&stitch_pages(&page_a, &[])), vec!["a"]);
     }
-
-    #[test]
-    fn restore_keys_scroll_each_pager_back() {
-        // man (less-like) jumps to the top.
-        assert_eq!(restore_keys("man", 7), b"g");
-        // htop: one PgUp per page paged down.
-        assert_eq!(restore_keys("htop", 3), b"\x1b[5~\x1b[5~\x1b[5~");
-        assert_eq!(restore_keys("htop", 0), b"");
-        // more exits at content end by itself.
-        assert_eq!(restore_keys("more", 99), b"");
-    }
-
-    #[test]
-    fn scroll_keys_map_to_each_pager() {
-        assert_eq!(page_down_key("more"), b" ");
-        assert_eq!(page_down_key("man"), b" ");
-        assert_eq!(page_down_key("htop"), b"\x1b[6~");
-    }
 }
 
-#[cfg(all(test, unix))]
+#[cfg(all(test, target_os = "linux"))]
 mod tests {
     use super::*;
     use crate::pty;
     use std::sync::Arc;
     use std::time::Duration;
-
-    fn command_exists(program: &str) -> bool {
-        std::process::Command::new("/bin/sh")
-            .arg("-c")
-            .arg(format!("command -v {program}"))
-            .output()
-            .map(|output| output.status.success())
-            .unwrap_or(false)
-    }
 
     fn spawn_session(sessions: &Arc<SessionManager>, name: &str, argv: Vec<String>) {
         assert!(sessions.create(name, 80, 24));
@@ -417,135 +311,53 @@ mod tests {
         sessions.with(name, |s| s.pty = Some(Arc::new(handle)));
     }
 
-    async fn wait_for_app(sessions: &Arc<SessionManager>, name: &str) -> Option<String> {
+    async fn wait_for_app(sessions: &Arc<SessionManager>, name: &str, expected: &str) {
         tokio::time::timeout(Duration::from_secs(5), async {
             loop {
-                if let result @ Some(_) = foreground_app(sessions, name) {
-                    break result;
+                if foreground_app(sessions, name).as_deref() == Some(expected) {
+                    break;
                 }
                 tokio::time::sleep(Duration::from_millis(20)).await;
             }
         })
         .await
-        .expect("foreground app detected within 5s")
+        .expect("expected foreground app within 5s");
     }
 
-    /// Wait until the foreground settles on the expected app (the shell
-    /// shows up first while it is still starting the pager).
-    async fn wait_for_named_app(
-        sessions: &Arc<SessionManager>,
-        name: &str,
-        expected: &str,
-    ) -> Option<String> {
-        tokio::time::timeout(Duration::from_secs(5), async {
-            loop {
-                let app = foreground_app(sessions, name);
-                if app.as_deref() == Some(expected) {
-                    break app;
-                }
-                tokio::time::sleep(Duration::from_millis(20)).await;
-            }
-        })
-        .await
-        .expect("expected foreground app within 5s")
-    }
-
-    /// A real pager is scrolled through long content: the capture sees more
-    /// than one screenful, renders as type `deep`, and does not leave the
-    /// pager parked at content end (`more` exits back to the shell, the
-    /// closest achievable restore).
-    #[cfg(target_os = "linux")]
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-    async fn capture_deep_pages_through_more_and_restores() {
-        if !command_exists("more") {
-            eprintln!("skipping: `more` not installed");
-            return;
-        }
-        let long_file = std::env::temp_dir().join(format!(
-            "ttyx-deep-capture-{}-{}",
-            std::process::id(),
-            std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .unwrap()
-                .as_nanos()
-        ));
-        let last_line = 300;
-        std::fs::write(
-            &long_file,
-            (1..=last_line)
-                .map(|i| format!("content line {i}\n"))
-                .collect::<String>(),
-        )
-        .unwrap();
-
+    async fn eligibility_gates_on_non_shell_foreground() {
         let sessions = SessionManager::new(100, None, None);
+
+        // Interactive shell foreground: not eligible even when writable.
+        spawn_session(&sessions, "shell", vec!["/bin/sh".into()]);
+        wait_for_app(&sessions, "shell", "sh").await;
+        let gate = eligibility(&sessions, "shell", true);
+        assert!(!gate.eligible);
+        assert_eq!(gate.app.as_deref(), Some("sh"));
+
+        // Any non-shell app is eligible — no allowlist.
         spawn_session(
             &sessions,
-            "pager",
-            vec![
-                "/bin/sh".to_string(),
-                // Job control (`-m`) gives the pager its own process group,
-                // like an interactive shell would.
-                "-mc".to_string(),
-                format!("more {}; echo CAPTURE_DONE_MARKER", long_file.display()),
-            ],
+            "app",
+            vec!["/bin/sh".into(), "-mc".into(), "sleep 30".into()],
         );
-        assert_eq!(
-            wait_for_named_app(&sessions, "pager", "more")
-                .await
-                .as_deref(),
-            Some("more")
+        wait_for_app(&sessions, "app", "sleep").await;
+        assert!(eligibility(&sessions, "app", true).eligible);
+        assert!(!eligibility(&sessions, "app", false).eligible);
+
+        // A command shell that exec'd into the app keeps the root pid, but
+        // the foreground is the app, not a shell.
+        spawn_session(
+            &sessions,
+            "exec",
+            vec!["/bin/sh".into(), "-c".into(), "exec sleep 30".into()],
         );
+        wait_for_app(&sessions, "exec", "sleep").await;
+        assert!(eligibility(&sessions, "exec", true).eligible);
 
-        let capture = capture_deep(&sessions, "pager", true)
-            .await
-            .expect("deep capture succeeds");
-
-        // Multi-screen content: far more rows than a single 24-row screen,
-        // covering both the first and last lines of the file.
-        assert!(capture.pages >= 3, "pages: {}", capture.pages);
-        assert!(capture.rows.len() > 24, "rows: {}", capture.rows.len());
-        let all_text: String = capture
-            .rows
-            .iter()
-            .flat_map(|row| row.cells.iter().map(|cell| cell.text.as_str()))
-            .collect();
-        assert!(all_text.contains("content line 1"), "{all_text:?}");
-        assert!(
-            all_text.contains(&format!("content line {last_line}")),
-            "final content line missing"
-        );
-
-        // The document renders as a deep snapshot.
-        let html = crate::snapshot::html::render_document(
-            &capture.rows,
-            "pager",
-            capture.title.as_deref(),
-            super::super::SnapshotKind::Deep,
-        );
-        assert!(html.contains(r#"<meta name="ttyx-snapshot:type" content="deep">"#));
-
-        // The session was left usable: `more` exited and the shell moved on.
-        let settled = settle(&sessions, "pager", Duration::from_secs(5))
-            .await
-            .expect("session alive");
-        let screen_text: String = settled
-            .screen
-            .iter()
-            .flat_map(|row| row.cells.iter().map(|cell| cell.text.as_str()))
-            .collect();
-        assert!(
-            screen_text.contains("CAPTURE_DONE_MARKER"),
-            "pager was left behind: {screen_text:?}"
-        );
-        assert_ne!(foreground_app(&sessions, "pager").as_deref(), Some("more"));
-
-        // The capture flag is released for the next request.
-        let in_progress = sessions
-            .with("pager", |s| s.capture_in_progress.load(Ordering::SeqCst))
-            .unwrap();
-        assert!(!in_progress);
-
-        let _ = std::fs::remove_file(&long_file);
+        // Unknown session: not eligible, no app.
+        let gate = eligibility(&sessions, "missing", true);
+        assert!(!gate.eligible);
+        assert_eq!(gate.app, None);
     }
 }

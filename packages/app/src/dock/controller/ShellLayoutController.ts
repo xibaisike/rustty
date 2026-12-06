@@ -1,9 +1,6 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useDockShellKeyboard, useDockSidebarPeek } from "@ttyx/ui-kit";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useStore } from "zustand";
-import {
-  useDockShellKeyboard,
-  useDockSidebarPeek,
-} from "@ttyx/ui-kit";
 import { getEffectiveChords, isRecording } from "../../hotkeys/store";
 import type { HotkeyActionId } from "../../hotkeys/types";
 import { LAYOUT_ANIMATION_MS } from "../layoutAnimation";
@@ -22,17 +19,20 @@ import {
   type InstanceSurfaceId,
   isInstanceSurface,
 } from "../surface/surfaceInstances";
-import { setZoneBody } from "../zone/zoneHosts";
+import { getZoneBody, paneHostOfElement, setZoneBody } from "../zone/zoneHosts";
 import { useRailPeekController } from "./RailPeekController";
 import {
+  activateInstance,
   activateSurface,
   activeSurfaceOfZone,
   centerActiveInstance,
   getSurfaceZonesState,
   hasZonedTab,
+  hostTabs,
   isZoneExpanded,
   isZoneOpen,
   litSurfaces,
+  type PaneHost,
   type SurfaceZone,
   subscribeSurfaceZones,
   toggleSurface,
@@ -248,20 +248,82 @@ function useShellLayoutResult() {
     setSidebarOpen(true);
   }, [setSidebarOpen]);
 
-  // A rail icon click: the surface's zone is open on it → the zone closes;
-  // otherwise the surface activates in its zone.
+  // A rail icon click (a bottom-bar pill in narrow): the surface's zone is
+  // open on it → the zone closes; otherwise the surface activates in its
+  // zone. Narrow resolves the same toggle onto the overlay drawer: the pill
+  // opens the drawer on the surface, and tapping the shown surface's pill
+  // again puts the drawer away.
   const handleToggleSurface = useCallback(
     (id: string) => {
-      const zone = zoneOfSurface(getSurfaceZonesState(), id);
+      const state = getSurfaceZonesState();
+      const zone = zoneOfSurface(state, id);
       model.touchHost({ kind: "zone", zone });
+      const shell = model.store.getState();
+      if (shell.isNarrow) {
+        if (
+          shell.overlayOpen &&
+          shell.overlayHost?.kind === "zone" &&
+          shell.overlayHost.zone === zone &&
+          activeSurfaceOfZone(state, zone) === id
+        ) {
+          model.closeOverlay();
+          return;
+        }
+        activateSurface(id);
+        model.openOverlay({ kind: "zone", zone });
+        return;
+      }
       toggleSurface(id);
     },
     [model],
   );
 
+  // --- The focused pane host: the zone, center, or floating card the user
+  // --- last pointed at or focused. The digit chords read it at press time
+  // --- (Mod+N = the Nth tab of the focused host), so it stays event-time
+  // --- state rather than a rendered fact. A press outside every host (the
+  // --- rail, the sidebar, a dialog) clears it and leaves the chords to the
+  // --- rail's visible-surface order.
+  const focusedHostRef = useRef<PaneHost | null>(null);
+  // The element each pane last had focus on, keyed by the pane's wrapper
+  // element (stable for the tab's whole life). Switching tabs hides the
+  // outgoing pane with `display: none`, which drops focus to the body; the
+  // digit chords hand it back to the incoming pane's remembered element.
+  const paneFocusRef = useRef(new WeakMap<HTMLElement, HTMLElement>());
+  useEffect(() => {
+    const track = (event: Event): void => {
+      focusedHostRef.current = paneHostOfElement(event.target);
+      if (event.type !== "focusin" || !(event.target instanceof HTMLElement)) {
+        return;
+      }
+      const pane = event.target.closest<HTMLElement>("[data-pane-id]");
+      if (pane !== null) paneFocusRef.current.set(pane, event.target);
+    };
+    window.addEventListener("pointerdown", track, true);
+    window.addEventListener("focusin", track, true);
+    return () => {
+      window.removeEventListener("pointerdown", track, true);
+      window.removeEventListener("focusin", track, true);
+    };
+  }, []);
+
+  // Focus the shown pane's remembered element. Deferred a frame because the
+  // pane stays `display: none` until React commits the activation; focusing a
+  // hidden element is a no-op.
+  const focusShownPane = useCallback((host: PaneHost): void => {
+    window.requestAnimationFrame(() => {
+      const pane = getZoneBody(host)?.querySelector<HTMLElement>(
+        '[data-pane-visible="true"]',
+      );
+      const element = pane ? paneFocusRef.current.get(pane) : undefined;
+      if (element?.isConnected) element.focus({ preventScroll: true });
+    });
+  }, []);
+
   // --- The shell's own bindings come from the shared catalog: Mod+B toggles
   // --- the session sidebar, Mod+J the right zone, Mod+0..9 the Nth visible
-  // --- surface in its zone. The kit owns the capture-phase listener, the
+  // --- surface in its zone — or, while a host with tabs is focused, the Nth
+  // --- tab of that host. The kit owns the capture-phase listener, the
   // --- chord matching, and the hold-to-reveal timing (useDockShellKeyboard);
   // --- this controller resolves the effective chords from the app's
   // --- rebindable store and routes the intents back into the models.
@@ -285,11 +347,30 @@ function useShellLayoutResult() {
         toggleZone("right");
       },
       onActivateSurface: (position) => {
+        const state = getSurfaceZonesState();
+        const host = focusedHostRef.current;
+        if (host !== null) {
+          const tabs = hostTabs(state, host);
+          if (tabs.length > 0) {
+            const tab = tabs[position - 1];
+            if (tab !== undefined) {
+              if (host !== "center" && host !== "float") {
+                model.touchHost({ kind: "zone", zone: host });
+              }
+              activateInstance(tab.surfaceId, tab.id);
+              focusShownPane(host);
+            }
+            // A focused host with tabs owns the digits: an out-of-range
+            // position does nothing rather than reaching the rail.
+            return;
+          }
+        }
         const panel = visibleRight[position - 1];
         if (panel) {
-          const zone = zoneOfSurface(getSurfaceZonesState(), panel.id);
+          const zone = zoneOfSurface(state, panel.id);
           model.touchHost({ kind: "zone", zone });
           activateSurface(panel.id);
+          focusShownPane(zone);
         }
       },
     },

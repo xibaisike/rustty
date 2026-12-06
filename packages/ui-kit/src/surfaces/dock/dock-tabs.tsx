@@ -33,6 +33,7 @@ import {
 } from "../../components/context-menu";
 import { Tab, Tabs } from "../../components/tabs";
 import { useUiKitStrings } from "../../i18n";
+import { Icon } from "../../icon/Icon";
 import { cn } from "../../lib/utils";
 import { DOCK_DROP_HOSTS, type DockDropHost } from "./types";
 
@@ -225,12 +226,12 @@ function DockTabStrip({
         ref={rowRef}
         data-terminal-strip=""
         data-zone-tabs="center"
-        className=" flex h-9 shrink-0 items-center gap-1 border-b px-2"
+        className="flex h-9 shrink-0 items-center gap-1 border-b px-2"
       >
         <Tabs
           value={activeKey ?? ""}
           onValueChange={onActivate}
-          variant="chrome"
+          variant="button"
           overflow="hidden"
           aria-label="Center tabs"
           className="h-full min-w-0 shrink flex-1"
@@ -247,7 +248,7 @@ function DockTabStrip({
       <Tabs
         value={activeKey ?? ""}
         onValueChange={onActivate}
-        variant="chrome"
+        variant="button"
         overflow="hidden"
         aria-label={`${host} zone tabs`}
         className="min-w-0"
@@ -326,12 +327,7 @@ function HostTab({
             aria-label={`Close ${tab.label}`}
             title="Close"
             className={
-              isCenter
-                ? cn(
-                    "-me-1 shrink-0 rounded-sm px-1 text-sm leading-none opacity-70",
-                    "hover:bg-interactive-hover hover:opacity-100",
-                  )
-                : "ttyd-zone-tabs__close"
+              isCenter ? "ttyd-zone-tabs__close -me-1" : "ttyd-zone-tabs__close"
             }
             onClick={(event) => {
               event.stopPropagation();
@@ -340,7 +336,7 @@ function HostTab({
             // Keep the close click out of the sortable drag listeners.
             onPointerDown={(event) => event.stopPropagation()}
           >
-            ×
+            <Icon name="close" />
           </button>
         </ContextMenuTrigger>
       </Tab>

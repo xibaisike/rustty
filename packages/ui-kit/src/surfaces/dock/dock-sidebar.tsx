@@ -7,13 +7,13 @@
 // provenance: extract-dock-layout-into-ui-kit (openspec)
 
 import {
+  type AnimationEvent as ReactAnimationEvent,
+  type ReactNode,
+  type PointerEvent as ReactPointerEvent,
   useEffect,
   useLayoutEffect,
   useRef,
   useState,
-  type AnimationEvent as ReactAnimationEvent,
-  type PointerEvent as ReactPointerEvent,
-  type ReactNode,
 } from "react";
 import { ScrollableOverlay } from "../../components/ScrollableOverlay";
 import { useUiKitStrings } from "../../i18n";
@@ -232,8 +232,10 @@ export function DockSidebar({
       <aside
         ref={peek?.overlayRef}
         data-sidebar-peek={peeking ? peekState : undefined}
-        className={` ttyd-session-sidebar__content${
-          peeking ? " ttyd-session-sidebar__content--peek" : ""
+        className={`ttyd-session-sidebar__content${
+          peeking
+            ? " ttyd-session-sidebar__content--peek oc-glass-floating"
+            : ""
         }`}
         style={{
           width: peek ? `${openWidth}px` : "100%",
@@ -241,12 +243,15 @@ export function DockSidebar({
             ? "0ms"
             : `${LAYOUT_ANIMATION_MS}ms`,
           animation: peekAnimation,
-          contentVisibility:
-            contentSkipped && !peeking ? "hidden" : undefined,
+          contentVisibility: contentSkipped && !peeking ? "hidden" : undefined,
         }}
         inert={(!open && !peeking) || undefined}
-        onPointerEnter={peeking ? peek?.overlayHandlers.onPointerEnter : undefined}
-        onPointerLeave={peeking ? peek?.overlayHandlers.onPointerLeave : undefined}
+        onPointerEnter={
+          peeking ? peek?.overlayHandlers.onPointerEnter : undefined
+        }
+        onPointerLeave={
+          peeking ? peek?.overlayHandlers.onPointerLeave : undefined
+        }
       >
         {/* Reserved strip under the persistent sidebar toggle so the panel
             content starts below it (the reference SidebarTopBar role). */}
@@ -260,7 +265,9 @@ export function DockSidebar({
         </ScrollableOverlay>
         {open ? (
           <div
-            className="ttyd-session-sidebar__resize-handle"
+            className={`ttyd-session-sidebar__resize-handle${
+              isResizing ? " ttyd-session-sidebar__resize-handle--active" : ""
+            }`}
             onPointerDown={handleResizePointerDown}
             role="separator"
             aria-orientation="vertical"

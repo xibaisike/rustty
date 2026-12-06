@@ -15,6 +15,7 @@ import {
   renameSnapshot,
   snapshotDownloadUrl,
   snapshotOpenUrl,
+  startDeepCapture,
   type SnapshotEntry,
   type SnapshotListResponse,
 } from "../../utils/snapshotApi";
@@ -32,9 +33,9 @@ function deepTooltip(deep: SnapshotListResponse["deep"]): string {
     return `Scroll ${deep.app} through its full content into one HTML file`;
   }
   if (deep.app) {
-    return `Deep capture needs more, man, or htop in the foreground "${deep.app}" is running)`;
+    return `Deep capture needs a foreground app that is not the shell (current: ${deep.app})`;
   }
-  return "Deep capture needs more, man, or htop running in the session foreground";
+  return "Deep capture needs an app running in the session foreground";
 }
 
 /** Backward-compatible view type for the snapshot list. */
@@ -247,6 +248,8 @@ export function SnapshotsSectionView({
   }
 
   const deep = view.data.deep;
+  const capture = view.data.capture;
+  const capturing = capture?.state === "running";
   const stale = view.stale ? <StaleNotice section="snapshots" /> : null;
   const actions = (
     <div className="snapshot-toolbar flex items-center gap-1 pb-1">
@@ -265,8 +268,8 @@ export function SnapshotsSectionView({
         variant="outline"
         className="snapshot-create snapshot-create--deep gap-1"
         data-testid="snapshot-create-deep"
-        disabled={busy || !deep.eligible}
-        title={deepTooltip(deep)}
+        disabled={busy || !deep.eligible || capturing}
+        title={capturing ? "A deep capture is already running" : deepTooltip(deep)}
         onClick={onCreateDeep}
       >
         <SnapshotCreateIcon /> Deep
@@ -278,6 +281,23 @@ export function SnapshotsSectionView({
     <div className="snapshot-panel flex min-w-0 flex-col gap-1">
       {actions}
       {stale}
+      {capturing && (
+        <p
+          className="snapshot-capture-pending m-0 typography-micro text-muted-foreground"
+          data-testid="snapshots-capture-pending"
+          role="status"
+        >
+          Deep capture running… {capture.pages} {capture.pages === 1 ? "page" : "pages"} so far
+        </p>
+      )}
+      {capture?.state === "failed" && (
+        <p
+          className="snapshot-capture-failed m-0 typography-micro text-[color:var(--destructive)]"
+          data-testid="snapshots-capture-failed"
+        >
+          Deep capture failed: {capture.reason ?? "unknown reason"}
+        </p>
+      )}
       {error !== null && (
         <p className="snapshot-error m-0 typography-micro text-[color:var(--destructive)]" data-testid="snapshots-error">
           {error}
@@ -372,7 +392,7 @@ export function SnapshotsSection() {
       busy={busy}
       error={error}
       onCreateFull={() => runMutation(() => createSnapshot(session as string))}
-      onCreateDeep={() => runMutation(() => createSnapshot(session as string, { deep: true }))}
+      onCreateDeep={() => runMutation(() => startDeepCapture(session as string))}
       onRename={(name, next) =>
         runMutation(() => renameSnapshot(session as string, name, next))
       }

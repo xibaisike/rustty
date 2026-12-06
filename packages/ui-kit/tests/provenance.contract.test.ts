@@ -26,6 +26,8 @@ const KIT_AUTHORED: Record<string, string> = {
     "minimized floating-zone pill bar, kit-authored over the zone frame grammar",
   "src/surfaces/dock/dock-zone-header.tsx":
     "shared dock zone header title/rename/window controls, kit-authored over the zone frame grammar",
+  "src/surfaces/dock/use-minimize-flight.ts":
+    "minimize-to-bar ghost flight, kit-authored over the zone frame grammar",
   "src/surfaces/panel-chrome.tsx":
     "surface exemplars, authored from the grammar",
   "src/surfaces/sectioned-panel.tsx":
@@ -74,6 +76,8 @@ const KIT_AUTHORED: Record<string, string> = {
 const DATA_FILES = [
   "src/styles/themes/openchamber-light.json",
   "src/styles/themes/openchamber-dark.json",
+  "src/styles/themes/ttyx-light.json",
+  "src/styles/themes/ttyx-dark.json",
 ];
 
 // An upstream lives either in the fork's origin or in this repo: change

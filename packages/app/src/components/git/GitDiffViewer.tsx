@@ -1,12 +1,40 @@
-import { useEffect, useState } from "react";
-import { DiffEditor, EditorHeader } from "@ttyx/ui-kit/monaco";
+import { Icon } from "@ttyx/ui-kit";
 import type { EditorAction } from "@ttyx/ui-kit/monaco";
-import { ColumnsIcon, RowsIcon } from "../icons";
-import { fetchFileDiff, type FileDiff } from "../../utils/gitApi";
+import { DiffEditor, EditorHeader } from "@ttyx/ui-kit/monaco";
+import { useEffect, useState } from "react";
+import { type FileDiff, fetchFileDiff } from "../../utils/gitApi";
 import { monacoLanguageForPath } from "../filesystem/languages";
+import { ColumnsIcon, RowsIcon, WarningIcon } from "../icons";
 import { decodeGitDiffTarget } from "./GitPanel";
 
 type Layout = "inline" | "sideBySide";
+
+/** Empty and blocked states sit centered in the editor's ground, the same
+    quiet idle grammar the search panel uses; failures wear a tinted card. */
+function DiffState({
+  icon,
+  spin = false,
+  children,
+}: {
+  icon: "loader" | "file-2";
+  spin?: boolean;
+  children: React.ReactNode;
+}) {
+  return (
+    <div
+      role="status"
+      className="flex h-full flex-col items-center justify-center gap-2 p-6 text-center typography-micro text-muted-foreground"
+    >
+      <Icon
+        name={icon}
+        width={20}
+        height={20}
+        className={spin ? "animate-spin motion-reduce:animate-none" : undefined}
+      />
+      <span>{children}</span>
+    </div>
+  );
+}
 
 function MonacoDiff({ diff, layout }: { diff: FileDiff; layout: Layout }) {
   return (
@@ -118,21 +146,32 @@ export function GitDiffView({
       {/* The row the kit's diff surface wears, taken directly so the same
           anatomy frames the states where no editor is mounted. */}
       <EditorHeader path={path ?? undefined} actions={actions} />
-      <div className="git-diff__content relative min-h-0 flex-1 overflow-auto" data-testid="git-diff-content">
-        {loading && <div className="m-3 typography-micro italic text-muted-foreground" role="status">Loading diff…</div>}
+      <div
+        className="git-diff__content relative min-h-0 flex-1 overflow-auto"
+        data-testid="git-diff-content"
+      >
+        {loading && (
+          <DiffState icon="loader" spin>
+            Loading diff…
+          </DiffState>
+        )}
         {error && (
-          <div role="alert" className="m-3 typography-micro text-[color:var(--destructive)]">
-            {error.message}
+          <div
+            role="alert"
+            className="m-3 flex items-start gap-1.5 rounded-md border border-[color-mix(in_srgb,var(--status-error)_24%,transparent)] bg-[color-mix(in_srgb,var(--status-error)_6%,transparent)] px-2 py-1.5 typography-micro text-[color:var(--destructive)]"
+          >
+            <WarningIcon size={14} className="mt-px shrink-0" />
+            <span>{error.message}</span>
           </div>
         )}
         {!loading && !error && diff?.availability === "binary" && (
-          <div className="m-3 typography-micro italic text-muted-foreground" role="status">Binary diff is unavailable.</div>
+          <DiffState icon="file-2">Binary diff is unavailable.</DiffState>
         )}
         {!loading && !error && diff?.availability === "oversized" && (
-          <div className="m-3 typography-micro italic text-muted-foreground" role="status">Diff exceeds the display limit.</div>
+          <DiffState icon="file-2">Diff exceeds the display limit.</DiffState>
         )}
         {!loading && !error && diff?.availability === "unavailable" && (
-          <div className="m-3 typography-micro italic text-muted-foreground" role="status">Diff is unavailable.</div>
+          <DiffState icon="file-2">Diff is unavailable.</DiffState>
         )}
         {!loading && !error && diff?.availability === "text" && (
           <MonacoDiff diff={diff} layout={layout} />

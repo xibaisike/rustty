@@ -22,6 +22,10 @@
  * the server base path; every request rides the same Basic token the main WS
  * uses (fetchAuthToken once, then a sync provider).
  *
+ * Default cwd: a document that records no cwd resolves to its OWN directory
+ * (workspace root from `?ws=` / the active session + file navigation), because
+ * runs require an absolute cwd. An explicit frontmatter cwd always wins.
+ *
  * The `openNotebookRuntime(path, infra?)` seam keeps this composition
  * unit-testable: tests inject InMemoryFileStorage + MockRunChannel; the
  * production default wires the singletons. `setNotebookRuntimeLoaderForTests`
@@ -46,7 +50,9 @@ import {
   sidecarPathFor,
 } from "@ttyx/xterm-kit";
 import { getAppConfig } from "../../dock/appConfig";
+import { activeSessionApi } from "../../dock/controller/ActiveSessionController";
 import { enabledSkillIds } from "../../skills/store";
+import { resolveFileNavigation } from "../../utils/fileApi";
 
 // ---------------------------------------------------------------------------
 // Shared infrastructure singletons
@@ -124,6 +130,63 @@ export function defaultWorkspaceCwd(): string {
   } catch {
     return "";
   }
+}
+
+/** Parent directory of a workspace-relative path ("" for a root-level file). */
+function parentDirectoryOf(path: string): string {
+  const normalized = path.replace(/^\/+|\/+$/g, "");
+  const slash = normalized.lastIndexOf("/");
+  return slash < 0 ? "" : normalized.slice(0, slash);
+}
+
+function isAbsolutePath(path: string): boolean {
+  return path.startsWith("/") || /^[A-Za-z]:[\\/]/.test(path);
+}
+
+function withoutTrailingSlash(path: string): string {
+  return path.replace(/\\/g, "/").replace(/\/+$/, "");
+}
+
+/**
+ * Absolute workspace root for the notebook's workspace-relative paths.
+ * `?ws=` (the dev/e2e harness) wins when present; otherwise derive it from
+ * the active terminal session's cwd through the file API's navigation
+ * resolver — the same root derivation the file explorer uses. Undefined when
+ * no absolute root can be established.
+ */
+async function absoluteWorkspaceRoot(
+  initialCwd: string,
+): Promise<string | undefined> {
+  if (isAbsolutePath(initialCwd)) return withoutTrailingSlash(initialCwd);
+  const sessionId = activeSessionApi.activeSessionId;
+  const sessionCwd =
+    sessionId !== null ? activeSessionApi.cwdBySession.get(sessionId) : undefined;
+  if (sessionCwd === undefined || !isAbsolutePath(sessionCwd)) return undefined;
+  const root = withoutTrailingSlash(sessionCwd);
+  const navigation = await resolveFileNavigation(root).catch(() => undefined);
+  if (navigation === undefined || navigation.state === "outsideWorkspace")
+    return undefined;
+  if (navigation.path === "") return root;
+  const suffix = `/${navigation.path}`;
+  return root.endsWith(suffix)
+    ? root.slice(0, -suffix.length) || "/"
+    : undefined;
+}
+
+/**
+ * Effective cwd for a notebook whose document records none: the notebook's
+ * own directory, resolved against the absolute workspace root. Undefined
+ * when no root is known (runs keep the existing behavior then).
+ */
+async function notebookCwdDefault(
+  path: string,
+  initialCwd: string,
+): Promise<string | undefined> {
+  const root = await absoluteWorkspaceRoot(initialCwd);
+  if (root === undefined) return undefined;
+  const directory = parentDirectoryOf(path);
+  if (directory === "") return root;
+  return `${withoutTrailingSlash(root)}/${directory}`;
 }
 
 // ---------------------------------------------------------------------------
@@ -275,6 +338,15 @@ export async function openNotebookRuntime(
       code: opened.invalidDocument.code,
       message: opened.invalidDocument.message,
     };
+  }
+
+  // Default cwd: a document that records no cwd pins its runs to the
+  // notebook's OWN directory (resolved against the workspace root). An
+  // explicit frontmatter cwd always wins — hydrate already applied it.
+  const recordedCwd = opened.doc.config.cwd;
+  if (recordedCwd === undefined || recordedCwd === "") {
+    const fallbackCwd = await notebookCwdDefault(path, resolved.initialCwd);
+    if (fallbackCwd !== undefined) model.setConfig({ cwd: fallbackCwd });
   }
 
   // 8.3 recovery: reattach the doc-recorded live runs, or mark their cells

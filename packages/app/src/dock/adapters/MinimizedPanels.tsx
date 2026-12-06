@@ -17,8 +17,12 @@ import {
 } from "react";
 import type { SurfaceZone } from "../zone/zoneHosts";
 
-/** A pane host that can minimize into the shell's one bottom bar. */
-export type MinimizedPanelKey = SurfaceZone | "float";
+/** A pane host that can minimize into the shell's one bottom bar, or a rail
+ * surface represented there directly (the narrow layout's rail replacement). */
+export type MinimizedPanelKey = SurfaceZone | "float" | `surface:${string}`;
+
+const isZoneKey = (key: MinimizedPanelKey): key is SurfaceZone =>
+  key === "left" || key === "bottom" || key === "right";
 
 /** What one minimized zone contributes to the dock's bottom bar. */
 export interface MinimizedPanelEntry {
@@ -131,7 +135,7 @@ export function MinimizedPanelsBar(): ReactElement | null {
   if (entries.length === 0) return null;
 
   const items: DockFloatingBarItem[] = entries.map((entry) =>
-    entry.label === undefined && entry.key !== "float"
+    entry.label === undefined && isZoneKey(entry.key)
       ? { key: entry.key, zone: entry.key }
       : {
           key: entry.key,

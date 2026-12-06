@@ -1,80 +1,505 @@
-// Decorative terminal illustration for the welcome screen (change
-// adopt-ui-kit-in-app, task 10.2): the animated SVG art — fills and motion
-// for the illustration itself, token-sourced, no chrome UI. The page layout,
-// title, subtitle, and session form are kit utilities/primitives in
-// WelcomePage.tsx (retiring the WelcomePage.scss chrome rules).
+// Welcome screen art: a live terminal preview over a phosphor aura, all
+// token-sourced so both kit themes repaint it. Safari 14 floor: color-mix()
+// only behind @supports, transform/opacity animations only, no @layer.
 
-.welcome-animation {
+.welcome-page {
+  --welcome-glow-min: 0.05;
+  --welcome-glow-max: 0.09;
+
+  position: relative;
+  display: flex;
   width: 100%;
-  max-width: 320px;
-  /* Safari 14 has no color-mix(); the mixed glow lives in the support query
-     below so the fallback still paints. */
-  filter: drop-shadow(0 0 24px var(--color-accent));
+  height: 100%;
+  overflow-x: hidden;
+  overflow-y: auto;
+  background: var(--color-status);
+  color: var(--color-text);
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-border-strong) transparent;
 }
 
-@supports (color: color-mix(in srgb, red, blue)) {
-  .welcome-animation {
-    filter: drop-shadow(
-      0 0 24px color-mix(in srgb, var(--color-accent) 30%, transparent)
-    );
-  }
+.dark .welcome-page {
+  --welcome-glow-min: 0.08;
+  --welcome-glow-max: 0.14;
 }
 
-.terminal-svg {
-  width: 100%;
-  height: auto;
+.welcome-page::-webkit-scrollbar {
+  width: 8px;
+}
+.welcome-page::-webkit-scrollbar-track {
+  background: transparent;
+}
+.welcome-page::-webkit-scrollbar-thumb {
+  background: var(--color-border-strong);
+  border-radius: 4px;
+}
+.welcome-page::-webkit-scrollbar-thumb:hover {
+  background: var(--color-text-muted);
 }
 
-.term-frame {
-  fill: var(--color-panel);
-  stroke: var(--color-border);
-  stroke-width: 1.5;
-}
-
-.term-titlebar {
-  fill: var(--color-surface);
-}
-
-.scanlines {
-  fill: url(#scanline-pattern);
-  opacity: 0.04;
+// Ambient ground: a terminal-cell grid fading toward the edges, with one
+// slow phosphor breath behind the stage.
+.welcome-aura {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
   pointer-events: none;
 }
 
-.dot-red {
-  fill: var(--color-danger);
-}
-.dot-yellow {
-  fill: var(--color-warning);
-}
-.dot-green {
-  fill: var(--color-accent);
-}
-
-.term-text {
-  fill: var(--color-text);
-}
-
-.line {
-  opacity: 0;
-}
-
-.line1 {
-  fill: var(--color-text-muted);
-  animation: fadeInLine 0.4s ease forwards 0.3s;
-}
-.line2 {
-  fill: var(--color-accent);
-  animation: fadeInLine 0.4s ease forwards 0.9s;
-}
-.line3 {
-  animation: fadeInLine 0.4s ease forwards 1.5s;
+.welcome-aura::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background-image:
+    repeating-linear-gradient(
+      to right,
+      var(--color-border) 0 1px,
+      transparent 1px 28px
+    ),
+    repeating-linear-gradient(
+      to bottom,
+      var(--color-border) 0 1px,
+      transparent 1px 28px
+    );
+  opacity: 0.35;
+  -webkit-mask-image: radial-gradient(
+    ellipse 70% 60% at 50% 45%,
+    black 30%,
+    transparent 75%
+  );
+  mask-image: radial-gradient(
+    ellipse 70% 60% at 50% 45%,
+    black 30%,
+    transparent 75%
+  );
 }
 
-@keyframes fadeInLine {
+.welcome-aura::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 42%;
+  width: 640px;
+  height: 480px;
+  transform: translate(-50%, -50%);
+  background: radial-gradient(
+    closest-side,
+    var(--color-accent),
+    transparent 72%
+  );
+  opacity: var(--welcome-glow-min);
+  animation: welcomeBreathe 7s ease-in-out infinite alternate;
+}
+
+.welcome-stage {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 22px;
+  width: 100%;
+  min-width: 0;
+  max-width: 600px;
+  margin: auto;
+  padding: 32px 24px;
+  box-sizing: border-box;
+}
+
+// Staged entrance, once on load; `backwards` (not `both`) so the finished
+// elements return to their natural transform and hover still moves them.
+.welcome-terminal {
+  animation: welcomeFadeUp 0.55s ease backwards;
+}
+.welcome-heading {
+  animation: welcomeFadeUp 0.55s ease 0.12s backwards;
+}
+.welcome-form {
+  animation: welcomeFadeUp 0.55s ease 0.24s backwards;
+}
+.welcome-hint {
+  animation: welcomeFadeUp 0.55s ease 0.36s backwards;
+}
+
+// The terminal preview.
+.welcome-terminal {
+  width: 100%;
+  min-width: 0;
+  max-width: 540px;
+  border: 1px solid var(--color-border);
+  border-radius: 10px;
+  background: var(--color-panel);
+  box-shadow: var(--oc-shadow-floating, 0 4px 16px -4px rgb(0 0 0 / 0.12));
+  font-family: var(
+    --font-mono,
+    ui-monospace,
+    "SF Mono",
+    Menlo,
+    Consolas,
+    monospace
+  );
+  font-size: 12.5px;
+  line-height: 1.75;
+  overflow: hidden;
+  transition: transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease;
+}
+
+.welcome-terminal:hover {
+  transform: translateY(-2px);
+  border-color: var(--color-border-strong);
+}
+
+@supports (color: color-mix(in srgb, red, blue)) {
+  .welcome-terminal {
+    box-shadow:
+      var(--oc-shadow-floating, 0 4px 16px -4px rgb(0 0 0 / 0.12)),
+      0 0 44px -8px color-mix(in srgb, var(--color-accent) 22%, transparent);
+  }
+  .welcome-terminal:hover {
+    box-shadow:
+      var(--oc-shadow-floating, 0 4px 16px -4px rgb(0 0 0 / 0.12)),
+      0 0 60px -6px color-mix(in srgb, var(--color-accent) 34%, transparent);
+  }
+}
+
+.wt-titlebar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 12px;
+  background: var(--color-surface);
+  border-bottom: 1px solid var(--color-border);
+}
+
+.wt-dots {
+  display: flex;
+  gap: 6px;
+}
+
+.wt-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+}
+.wt-dot-red {
+  background: var(--color-danger);
+}
+.wt-dot-yellow {
+  background: var(--color-warning);
+}
+.wt-dot-green {
+  background: var(--status-success);
+}
+
+.wt-title {
+  flex: 1 1 60px;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-align: center;
+  font-size: 11px;
+  letter-spacing: 0.04em;
+  color: var(--color-text-muted);
+}
+
+.wt-live {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin-left: auto;
+  font-size: 10.5px;
+  color: var(--color-text-muted);
+}
+
+.wt-live-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--status-success);
+  animation: welcomePulse 2.6s ease-in-out infinite;
+}
+
+.wt-body {
+  position: relative;
+  padding: 14px 16px 16px;
+  min-height: 104px;
+  box-sizing: border-box;
+}
+
+// Faint scanlines over the phosphor.
+.wt-body::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: repeating-linear-gradient(
+    to bottom,
+    var(--color-text) 0 1px,
+    transparent 1px 3px
+  );
+  opacity: 0.02;
+}
+
+.wt-line {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+.wt-prompt,
+.wt-ok {
+  flex-shrink: 0;
+}
+
+.wt-cmd,
+.wt-text,
+.wt-dim {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.wt-line-1 {
+  animation: welcomeLineIn 0.35s ease 0.35s backwards;
+}
+.wt-line-2 {
+  animation: welcomeLineIn 0.35s ease 0.8s backwards;
+}
+.wt-line-3 {
+  animation: welcomeLineIn 0.35s ease 1.25s backwards;
+}
+.wt-line-4 {
+  animation: welcomeLineIn 0.25s ease backwards;
+}
+
+.wt-prompt {
+  color: var(--color-accent);
+}
+.wt-line-1 .wt-cmd {
+  color: var(--color-text-muted);
+}
+.wt-ok {
+  color: var(--status-success);
+}
+.wt-dim {
+  color: var(--color-text-muted);
+}
+
+.wt-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--status-info);
+}
+.wt-name-empty {
+  color: var(--color-text-muted);
+}
+
+.wt-cursor {
+  flex-shrink: 0;
+  align-self: center;
+  width: 7px;
+  height: 15px;
+  background: var(--color-accent);
+  animation: welcomeBlink 1.1s step-end infinite;
+}
+
+.wt-ellipsis {
+  color: var(--color-text-muted);
+  animation: welcomePulse 1.2s ease-in-out infinite;
+}
+
+// Wordmark: the phosphor block reads as the cursor that started it all.
+.welcome-heading {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  text-align: center;
+}
+
+.welcome-title {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 0;
+  font-family: var(
+    --font-mono,
+    ui-monospace,
+    "SF Mono",
+    Menlo,
+    Consolas,
+    monospace
+  );
+  font-size: 30px;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  color: var(--color-text);
+}
+
+.welcome-title::before {
+  content: "";
+  width: 12px;
+  height: 26px;
+  border-radius: 2px;
+  background: var(--color-accent);
+}
+
+@supports (color: color-mix(in srgb, red, blue)) {
+  .welcome-title::before {
+    box-shadow: 0 0 16px
+      color-mix(in srgb, var(--color-accent) 55%, transparent);
+  }
+}
+
+.welcome-subtitle {
+  margin: 0;
+  font-size: 13px;
+  letter-spacing: 0.05em;
+  color: var(--color-text-muted);
+}
+
+.welcome-form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  width: 100%;
+  min-width: 0;
+  max-width: 400px;
+}
+
+.welcome-input {
+  flex: 1 1 140px;
+  min-width: 0;
+  width: auto;
+}
+
+.welcome-hint {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  margin: 0;
+  font-size: 12px;
+  text-align: center;
+  color: var(--color-text-muted);
+}
+
+.welcome-hint kbd {
+  padding: 1px 6px;
+  border: 1px solid var(--color-border-strong);
+  border-bottom-width: 2px;
+  border-radius: 5px;
+  background: var(--color-surface);
+  font-family: var(
+    --font-mono,
+    ui-monospace,
+    "SF Mono",
+    Menlo,
+    Consolas,
+    monospace
+  );
+  font-size: 11px;
+  color: var(--color-text);
+}
+
+// Short panes: tighten the stage so the whole scene still fits.
+@media (max-height: 600px) {
+  .welcome-stage {
+    gap: 14px;
+    padding: 20px 16px;
+  }
+  .wt-body {
+    min-height: 0;
+  }
+  .welcome-title {
+    font-size: 24px;
+  }
+  .welcome-title::before {
+    width: 10px;
+    height: 20px;
+  }
+}
+
+@media (max-width: 420px) {
+  .wt-title {
+    display: none;
+  }
+  .welcome-form {
+    flex-direction: column;
+  }
+  .welcome-input {
+    flex: 0 0 auto;
+    width: 100%;
+  }
+  .welcome-form [data-slot="button"] {
+    flex: 0 0 auto;
+    width: 100%;
+  }
+}
+
+// A sliver of a center pane: keep the wordmark and the action, drop the
+// decorative scene rather than overflow.
+.welcome-page[data-compact] .welcome-stage {
+  gap: 12px;
+  padding: 16px 8px;
+}
+.welcome-page[data-compact] .welcome-terminal,
+.welcome-page[data-compact] .welcome-hint {
+  display: none;
+}
+.welcome-page[data-compact] .welcome-title {
+  font-size: 20px;
+  gap: 8px;
+}
+.welcome-page[data-compact] .welcome-title::before {
+  width: 8px;
+  height: 16px;
+}
+.welcome-page[data-compact] .welcome-form {
+  flex-direction: column;
+}
+.welcome-page[data-compact] .welcome-form > * {
+  flex: 0 0 auto;
+  width: 100%;
+}
+.welcome-page[data-compact] .welcome-form [data-slot="button"] {
+  height: auto;
+  min-height: 32px;
+  white-space: normal;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .welcome-page,
+  .welcome-page *,
+  .welcome-page *::before,
+  .welcome-page *::after {
+    animation: none;
+    transition: none;
+  }
+}
+
+@keyframes welcomeFadeUp {
   from {
     opacity: 0;
-    transform: translateX(-4px);
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes welcomeLineIn {
+  from {
+    opacity: 0;
+    transform: translateX(-6px);
   }
   to {
     opacity: 1;
@@ -82,13 +507,7 @@
   }
 }
 
-.cursor-text {
-  fill: var(--color-accent);
-  animation: blink 1s step-end infinite 1.8s;
-  opacity: 0;
-}
-
-@keyframes blink {
+@keyframes welcomeBlink {
   0%,
   100% {
     opacity: 1;
@@ -98,93 +517,23 @@
   }
 }
 
-// Particles
-.particle {
-  fill: var(--color-accent);
-  opacity: 0;
-  animation: floatParticle 3s ease-in-out infinite;
-}
-.p1 {
-  animation-delay: 0s;
-  animation-duration: 3.2s;
-}
-.p2 {
-  animation-delay: 0.6s;
-  animation-duration: 2.8s;
-}
-.p3 {
-  animation-delay: 1.1s;
-  animation-duration: 3.5s;
-}
-.p4 {
-  animation-delay: 1.7s;
-  animation-duration: 2.6s;
-}
-.p5 {
-  animation-delay: 0.4s;
-  animation-duration: 3.8s;
-}
-
-@keyframes floatParticle {
-  0% {
-    opacity: 0;
-    transform: translateY(0);
-  }
-  20% {
-    opacity: 0.7;
-  }
-  80% {
-    opacity: 0.4;
-  }
+@keyframes welcomePulse {
+  0%,
   100% {
-    opacity: 0;
-    transform: translateY(-18px);
-  }
-}
-
-// Glow ring
-.glow-ring {
-  fill: none;
-  stroke: var(--color-accent);
-  stroke-width: 0.5;
-  opacity: 0;
-  animation: pulseRing 2.5s ease-in-out infinite 1s;
-}
-
-@keyframes pulseRing {
-  0% {
-    opacity: 0;
-    r: 60;
+    opacity: 1;
   }
   50% {
-    opacity: 0.15;
-  }
-  100% {
-    opacity: 0;
-    r: 90;
+    opacity: 0.35;
   }
 }
 
-@keyframes welcomeFadeUp {
+@keyframes welcomeBreathe {
   from {
-    opacity: 0;
-    transform: translateY(8px);
+    opacity: var(--welcome-glow-min);
+    transform: translate(-50%, -50%) scale(1);
   }
   to {
-    opacity: 1;
-    transform: translateY(0);
+    opacity: var(--welcome-glow-max);
+    transform: translate(-50%, -50%) scale(1.07);
   }
-}
-
-.term-prompt-user {
-  fill: var(--color-accent);
-}
-.term-prompt-at {
-  fill: var(--color-text-muted);
-}
-.term-prompt-host {
-  fill: var(--status-info);
-}
-.term-prompt-path {
-  fill: var(--color-text);
 }

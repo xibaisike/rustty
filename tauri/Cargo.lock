@@ -4055,6 +4055,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "rustty"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "tauri",
+ "tauri-build",
+ "tokio",
+ "tty-rust",
+ "url",
+]
+
+[[package]]
 name = "rustversion"
 version = "1.0.23"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -5438,6 +5450,7 @@ dependencies = [
  "gix-diff",
  "hex",
  "hostname",
+ "libc",
  "mime_guess",
  "notify",
  "portable-pty",
@@ -5453,18 +5466,6 @@ dependencies = [
  "tracing-appender",
  "tracing-subscriber",
  "vt100",
-]
-
-[[package]]
-name = "rustty"
-version = "0.1.0"
-dependencies = [
- "serde",
- "tauri",
- "tauri-build",
- "tokio",
- "tty-rust",
- "url",
 ]
 
 [[package]]

@@ -1,9 +1,10 @@
 import { type DockTab, DockTabs, Icon } from "@ttyx/ui-kit";
 import type React from "react";
 import { useCallback, useEffect, useMemo, useRef } from "react";
-import { fileGlyphNode } from "../../../components/common/ThemeIconImage";
+import { glyphSelector } from "../../../components/common/ThemeIconImage";
 import { decodeGitDiffTarget } from "../../../components/git/GitPanel";
 import { useResolvedIconTheme } from "../../../theme";
+import { useActiveSession } from "../../controller/ActiveSessionController";
 import {
   activateInstance,
   closeInstance,
@@ -30,12 +31,18 @@ import type { PaneHost } from "../../zone/zoneHosts";
 
 const PATH_SPLIT = /[/\\]/;
 
-/** A tab's path when it is a path-like surface; terminals label by id. */
-const tabPath = (tab: {
-  surfaceId: InstanceSurfaceId;
-  id: string;
-}): string | null => {
-  if (tab.surfaceId === TERMINAL_SURFACE_ID) return null;
+/** Session cwds by terminal instance id (a terminal tab's id is its session id). */
+type TerminalCwds = Readonly<Record<string, string | undefined>>;
+
+/** A tab's path when it is a path-like surface; terminals path by session cwd. */
+const tabPath = (
+  tab: {
+    surfaceId: InstanceSurfaceId;
+    id: string;
+  },
+  cwd?: string,
+): string | null => {
+  if (tab.surfaceId === TERMINAL_SURFACE_ID) return cwd ?? null;
   if (tab.surfaceId === "diff") {
     try {
       return decodeGitDiffTarget(tab.id).path;
@@ -50,15 +57,22 @@ const tabPath = (tab: {
  * The tab label: a basename, disambiguating with folder tails when other
  * tabs of the host share one (the reference's tab-label rule). Files and
  * diffs disambiguate against each other across their surfaces; terminals
- * label by session id.
+ * label by their session cwd (falling back to the kind before a cwd is
+ * reported) and join the same disambiguation.
  */
 export function instanceLabel(
   surfaceId: InstanceSurfaceId,
   instanceId: string,
   siblings: readonly { surfaceId: InstanceSurfaceId; id: string }[],
+  terminalCwds?: TerminalCwds,
 ): string {
-  const path = tabPath({ surfaceId, id: instanceId });
-  if (path === null) return instanceId;
+  const path = tabPath(
+    { surfaceId, id: instanceId },
+    terminalCwds?.[instanceId],
+  );
+  if (path === null) {
+    return surfaceId === TERMINAL_SURFACE_ID ? "terminal" : instanceId;
+  }
   const segments = path.split(PATH_SPLIT).filter(Boolean);
   const base = segments.length > 0 ? segments[segments.length - 1] : instanceId;
   const sameBase = siblings
@@ -66,7 +80,7 @@ export function instanceLabel(
       (sibling) =>
         !(sibling.surfaceId === surfaceId && sibling.id === instanceId),
     )
-    .map(tabPath)
+    .map((sibling) => tabPath(sibling, terminalCwds?.[sibling.id]))
     .filter((siblingPath): siblingPath is string => siblingPath !== null)
     .filter(
       (siblingPath) =>
@@ -129,23 +143,41 @@ export function HostTabsRow({ host }: { host: PaneHost }): React.ReactNode {
 
   const resolvedIconTheme = useResolvedIconTheme();
 
+  // The session cwds of this host's terminals, selected per tab id so a cwd
+  // frame for another session (or another host's terminal) never re-renders
+  // this row.
+  const terminalCwds = useActiveSession(
+    useShallow((state) => {
+      const cwds: Record<string, string | undefined> = {};
+      for (const tab of tabs) {
+        if (tab.surfaceId === TERMINAL_SURFACE_ID) {
+          cwds[tab.id] = state.cwdBySession.get(tab.id);
+        }
+      }
+      return cwds;
+    }),
+  );
+
   // The descriptors the kit renders: disambiguated labels plus the themed
-  // file glyph resolved here (terminals carry none). The kit only composes
-  // the chrome; it never decodes what a tab "is".
+  // file glyph resolved here (terminals carry the tty mark instead). The kit
+  // only composes the chrome; it never decodes what a tab "is".
+  const terminalIcon = (
+    <Icon name="tty" className="size-3.5 shrink-0 text-foreground/70" />
+  );
+  const fallbackFileIcon = (
+    <Icon name="file-2" className="size-3.5 shrink-0 text-foreground/70" />
+  );
   const descriptors: DockTab[] = tabs.map((tab) => {
-    const path = tabPath(tab);
+    const path = tabPath(tab, terminalCwds[tab.id]);
     const icon =
-      path === null
-        ? null
-        : (fileGlyphNode(resolvedIconTheme, path) ?? (
-            <Icon
-              name="file-2"
-              className="size-3.5 shrink-0 text-foreground/70"
-            />
-          ));
+      tab.surfaceId === TERMINAL_SURFACE_ID
+        ? terminalIcon
+        : path === null
+          ? null
+          : (glyphSelector(resolvedIconTheme, path) ?? fallbackFileIcon);
     return {
       key: tabKey(tab),
-      label: instanceLabel(tab.surfaceId, tab.id, tabs),
+      label: instanceLabel(tab.surfaceId, tab.id, tabs, terminalCwds),
       icon,
     };
   });

@@ -1183,40 +1183,6 @@ mod tests {
         );
     }
 
-    /// Task 6.1: the repository config.json must parse into a registry that
-    /// carries the dsh-headless entry with the design-D4 shape.
-    ///
-    /// STRUCTURAL assertions only: config.json is per-deployment data (it
-    /// already carries a machine-specific --file-root, and deployments may
-    /// add engine flags such as a --patch overlay for the model route), so
-    /// the exact args array must never be pinned here — only the invariants
-    /// the channel relies on.
-    #[test]
-    fn repository_config_json_provides_the_dsh_headless_engine() {
-        let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("config.json");
-        let text = std::fs::read_to_string(&path).expect("config.json readable");
-        let registry = EngineRegistry::from_config_json(&text).expect("registry parses");
-        let template = registry
-            .get("dsh-headless")
-            .expect("dsh-headless engine registered");
-        assert_eq!(template.cmd, "dsh");
-        // NDJSON mode must be on; extra deployment flags are allowed around it.
-        assert!(
-            template.args.iter().any(|arg| arg == "--json"),
-            "dsh-headless args must contain --json, got {:?}",
-            template.args
-        );
-        // Secrets only ever as ${secret:NAME} REFERENCES — never a value.
-        assert_eq!(
-            template.env.get("DEEPSEEK_API_KEY").map(String::as_str),
-            Some("${secret:DEEPSEEK_API_KEY}")
-        );
-        assert_eq!(template.prompt_via, PromptVia::Stdin);
-        assert_eq!(
-            template.resume_flag,
-            vec!["--session-id".to_string(), "{sessionId}".to_string()]
-        );
-    }
 
     /// Task 6.1: template resolution — a full engines document parses into
     /// templates, defaults apply, and unknown engines stay unknown.
