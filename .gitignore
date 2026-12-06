@@ -12,3 +12,4 @@ dist
 .yarnt
 storybook-static
 playwright-report
+.*-review

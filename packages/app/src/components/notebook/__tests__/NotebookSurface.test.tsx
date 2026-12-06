@@ -145,6 +145,26 @@ describe("NotebookSurface — ready state via the canonical composition", () => 
     const heading = screen.getByRole("heading", { level: 1, name: "finalized output" });
     expect(heading.textContent).toContain("finalized output");
   });
+
+  it("defaults an unset cwd to the notebook's own directory", async () => {
+    const storage = new InMemoryFileStorage();
+    await storage.writeText(
+      "notes/alpha.md",
+      encodeNotebookDoc({
+        version: NOTEBOOK_DOC_VERSION,
+        config: { engine: "dsh-headless" },
+        cells: [{ id: "cell-a", kind: "agent", text: "hello" }],
+      }),
+    );
+
+    const result = await openNotebookRuntime("notes/alpha.md", testInfra(storage));
+    expect(result.status).toBe("ready");
+    if (result.status !== "ready") return;
+    liveDisposers.push(result.runtime.dispose);
+    expect(result.runtime.controller.model.getSnapshot().config.cwd).toBe(
+      "/ws/e2e/notes",
+    );
+  });
 });
 
 describe("NotebookSurface — non-ready states", () => {

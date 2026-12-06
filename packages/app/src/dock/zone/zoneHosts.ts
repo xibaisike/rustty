@@ -80,6 +80,29 @@ export const setZoneHeaderSlot = (
 export const getZoneBody = (host: PaneHost): HTMLElement | null =>
   hosts.body[host];
 
+/**
+ * The pane host whose chrome contains `target`: a zone frame (docked or
+ * floating), the floating `float` card, or the center's host or strip.
+ * Event-time DOM read — the shell's digit chords target the host the user
+ * last pointed at or focused. The card's `data-context-zone` names the host
+ * whose tabs it lists, so a zone rendered as a floating card still reports
+ * its zone.
+ */
+export function paneHostOfElement(target: EventTarget | null): PaneHost | null {
+  if (!(target instanceof Element)) return null;
+  const zone = target
+    .closest("[data-context-zone]")
+    ?.getAttribute("data-context-zone");
+  if (zone === "float") return "float";
+  if (zone === "left" || zone === "right" || zone === "bottom") return zone;
+  if (
+    target.closest("[data-center-host], [data-zone-tabs='center']") !== null
+  ) {
+    return "center";
+  }
+  return null;
+}
+
 export const getZoneHeaderSlot = (host: PaneHost): HTMLElement | null =>
   hosts.headerSlot[host];
 

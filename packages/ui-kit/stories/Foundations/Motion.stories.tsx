@@ -4,14 +4,6 @@ import { useEffect, useState } from "react";
 import { Button } from "../../src/components/button";
 import { docs, source } from "../lib/story-docs";
 
-/**
- * Motion is deliberately narrow: interactive state changes animate colour
- * properties only, over the standard 150ms. Layout-affecting properties never
- * transition, which is what keeps a hover-revealed control from shoving the
- * row around it. While a theme swap is in flight the consuming app puts
- * `oc-theme-switching` on the root and every transition and animation stops —
- * no cross-fade through the middle of a re-colour.
- */
 function Motion() {
   const [held, setHeld] = useState(false);
   const [pressed, setPressed] = useState(false);
@@ -22,7 +14,12 @@ function Motion() {
   useEffect(() => {
     if (!held && !pressed) return;
     const timer = setTimeout(
-      () => setReport("colour only, 150ms ease-out — nothing moved"),
+      () =>
+        setReport(
+          pressed
+            ? "press: sink 1px and scale .985 over 90ms"
+            : "fine-pointer hover: lift 1px over 150ms",
+        ),
       200,
     );
     return () => clearTimeout(timer);
@@ -62,7 +59,7 @@ function Motion() {
         <p className="typography-meta text-muted-foreground">
           The button&apos;s transition list is{" "}
           <code className="typography-code">
-            background-color, border-color, color, opacity
+            background-color, border-color, color, opacity, translate, scale
           </code>
           .
         </p>
@@ -89,10 +86,12 @@ function Motion() {
           Respect for reduced motion
         </h3>
         <p className="typography-meta text-muted-foreground">
-          The fade utilities carry a{" "}
-          <code className="typography-code">motion-reduce:transition-none</code>{" "}
-          escape, so a reader who asked the platform for calm gets the state
-          change with no animation at all.
+          With{" "}
+          <code className="typography-code">
+            prefers-reduced-motion: reduce
+          </code>
+          , buttons turn off translate, scale and transitions. State changes and
+          the visible 2px keyboard focus outline remain.
         </p>
       </section>
     </div>
@@ -105,11 +104,13 @@ const meta: Meta = {
   tags: ["autodocs"],
   parameters: {
     ...docs(
-      `The motion rules are a short list, and they are enforced by what the utilities transition:
+      `The motion rules are a short list, enforced by \`[data-slot="button"]\` in \`src/styles/tokens.css\`:
 
-* **Colour properties only** — \`background-color\`, \`border-color\`, \`color\`, \`opacity\`. Nothing transitions \`width\`, \`height\`, \`margin\` or \`transform\`, so a hover reveal never shoves the row beside it.
-* **150ms, ease-out** — the standard interaction duration. Hover, press and focus all use it.
-* **Reduced motion** — the fade utilities add \`motion-reduce:transition-none\`; a reader who asks the platform for calm gets the state change with no animation.
+* **Colour and independent motion** — \`background-color\`, \`border-color\`, \`color\`, \`opacity\`, \`translate\` and \`scale\` transition without changing layout.
+* **Hover and press** — enabled buttons lift 1px on hover with a fine pointer, then sink 1px and scale to .985 on press. Hover uses 150ms; press uses 90ms. Both use \`cubic-bezier(.2,.8,.2,1)\`.
+* **Disabled controls and tabs stay still** — disabled buttons and buttons with \`role="tab"\` do not translate or scale.
+* **Reduced motion** — \`prefers-reduced-motion: reduce\` turns off button translate, scale and transitions.
+* **Keyboard focus stays visible** — \`:focus-visible\` supplies a 2px outline, including with reduced motion.
 * **Theme switches are instant** — put \`oc-theme-switching\` on \`<html>\` while the class or CSS variables swap, and every transition and animation stops. Remove it on the next frame; there is no cross-fade through a half-applied palette.
 
 Popups (dialog, menu, tooltip) animate opacity and a small scale on open, and Base UI handles their presence. Do not add entrance animations on top.`,
@@ -127,11 +128,9 @@ requestAnimationFrame(() => {
 export default meta;
 type Story = StoryObj;
 
-export const ColourOnly: Story = {
+export const HoverAndPress: Story = {
   render: () => <Motion />,
-  ...source(`<Button className="transition-[background-color,border-color,color,opacity] duration-150 ease-out">
-  Hover me
-</Button>`),
+  ...source(`<Button>Hover or press me</Button>`),
 };
 
 /** The theme-switch escape hatch is one class on the root, for one frame. */

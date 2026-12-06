@@ -10,6 +10,7 @@
 // provenance: extract-dock-layout-into-ui-kit (openspec)
 import type { ReactNode, Ref } from "react";
 import { useUiKitStrings } from "../../i18n";
+import { Icon } from "../../icon/Icon";
 import { cn } from "../../lib/utils";
 import {
   DockContextRail,
@@ -232,7 +233,7 @@ export function DockShell({
           aria-label={hamburgerLabel ?? strings.dock.toggleShellDrawer}
           onClick={onToggleDrawer}
         >
-          ☰
+          <Icon name="menu" />
         </button>
         {overlay?.open && overlay.content ? (
           <>
@@ -241,12 +242,7 @@ export function DockShell({
               onClick={overlay.onBackdropClick}
               aria-hidden="true"
             />
-            <div
-              className={cn(
-                "ttyd-sidebar-overlay",
-                overlay.side === "right" && "ttyd-sidebar-overlay--right",
-              )}
-            >
+            <div className="ttyd-sidebar-overlay oc-glass-floating">
               {overlay.content}
             </div>
           </>
@@ -270,7 +266,7 @@ export function DockShell({
       {clusterChrome}
       <div className="ttyd-workspace-row" data-workspace-row>
         {leftZone}
-        <div className="ttyd-workspace-column " data-workspace-dock>
+        <div className="ttyd-workspace-column" data-workspace-dock>
           {center}
           {bottomZone}
           {bottomPeek}

@@ -8,6 +8,7 @@ import {
   renameSnapshot,
   snapshotDownloadUrl,
   snapshotOpenUrl,
+  startDeepCapture,
 } from "../snapshotApi";
 import type { SnapshotListResponse } from "../snapshotApi";
 
@@ -19,6 +20,7 @@ const listFixture: SnapshotListResponse = {
     { name: "man-ls", type: "deep", size: 84, createdAt: 1704174300 },
   ],
   deep: { eligible: true, app: "man" },
+  capture: null,
 };
 
 function jsonResponse(body: unknown, status = 200): Response {
@@ -83,16 +85,14 @@ describe("fetchSnapshots", () => {
 });
 
 describe("createSnapshot", () => {
-  test("posts with deep and name query parameters", async () => {
-    const entry = { name: "mine", type: "deep", size: 40, createdAt: 1 };
+  test("posts a full-create with an optional name", async () => {
+    const entry = { name: "mine", type: "full", size: 40, createdAt: 1 };
     const fetchMock = vi
       .spyOn(globalThis, "fetch")
       .mockResolvedValue(jsonResponse(entry, 201));
-    await expect(
-      createSnapshot("web-1", { name: "mine", deep: true }),
-    ).resolves.toEqual(entry);
+    await expect(createSnapshot("web-1", { name: "mine" })).resolves.toEqual(entry);
     const [url, init] = fetchMock.mock.calls[0];
-    expect(url).toBe("/api/sessions/web-1/snapshots?name=mine&deep=1");
+    expect(url).toBe("/api/sessions/web-1/snapshots?name=mine");
     expect(init).toMatchObject({ method: "POST" });
   });
 
@@ -105,16 +105,121 @@ describe("createSnapshot", () => {
     await createSnapshot("web-1");
     expect(fetchMock.mock.calls[0][0]).toBe("/api/sessions/web-1/snapshots");
   });
+});
+
+describe("startDeepCapture", () => {
+  test("posts deep=1 and resolves the 202 job handle", async () => {
+    const handle = { captureId: "capture-1", runId: "run-9", state: "running" };
+    const fetchMock = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValue(jsonResponse(handle, 202));
+    await expect(startDeepCapture("web-1")).resolves.toEqual(handle);
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(url).toBe("/api/sessions/web-1/snapshots?deep=1");
+    expect(init).toMatchObject({ method: "POST" });
+  });
+
+  test("carries an optional snapshot name", async () => {
+    const fetchMock = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValue(
+        jsonResponse({ captureId: "c", runId: "r", state: "running" }, 202),
+      );
+    await startDeepCapture("web-1", { name: "man-ls" });
+    expect(fetchMock.mock.calls[0][0]).toBe(
+      "/api/sessions/web-1/snapshots?deep=1&name=man-ls",
+    );
+  });
 
   test("deep conflict surfaces as a typed 409", async () => {
     vi.spyOn(globalThis, "fetch").mockResolvedValue(
       jsonResponse({ error: "deep not eligible" }, 409),
     );
-    const failure = await createSnapshot("web-1", { deep: true }).catch(
-      (err: unknown) => err,
-    );
+    const failure = await startDeepCapture("web-1").catch((err: unknown) => err);
     expect(failure).toBeInstanceOf(SnapshotApiError);
     expect((failure as SnapshotApiError).status).toBe(409);
+    expect((failure as SnapshotApiError).message).toContain("deep not eligible");
+  });
+
+  test("a held capture lock surfaces as a typed 503", async () => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      jsonResponse({ error: "capture in progress" }, 503),
+    );
+    const failure = await startDeepCapture("web-1").catch((err: unknown) => err);
+    expect(failure).toBeInstanceOf(SnapshotApiError);
+    expect((failure as SnapshotApiError).status).toBe(503);
+  });
+
+  test("rejects a malformed handle instead of trusting the wire", () => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      jsonResponse({ captureId: "c", runId: "r", state: "done" }, 202),
+    );
+    return expect(startDeepCapture("web-1")).rejects.toThrow(/malformed/);
+  });
+});
+
+describe("capture state in the list response", () => {
+  test("absent or null capture parses as null", () => {
+    const { capture: _omit, ...without } = listFixture;
+    expect(parseSnapshotListResponse(without).capture).toBeNull();
+    expect(parseSnapshotListResponse(listFixture).capture).toBeNull();
+  });
+
+  test("running, done and failed states parse with their fields", () => {
+    const running = {
+      captureId: "capture-1",
+      state: "running",
+      pages: 3,
+    };
+    expect(parseSnapshotListResponse({ ...listFixture, capture: running }).capture).toEqual({
+      captureId: "capture-1",
+      state: "running",
+      reason: null,
+      pages: 3,
+      snapshot: null,
+    });
+
+    const done = {
+      captureId: "capture-1",
+      state: "done",
+      pages: 12,
+      snapshot: "man-ls",
+    };
+    expect(parseSnapshotListResponse({ ...listFixture, capture: done }).capture).toEqual({
+      captureId: "capture-1",
+      state: "done",
+      reason: null,
+      pages: 12,
+      snapshot: "man-ls",
+    });
+
+    const failed = {
+      captureId: "capture-1",
+      state: "failed",
+      reason: "agent run exited without finishing",
+      pages: 2,
+    };
+    expect(parseSnapshotListResponse({ ...listFixture, capture: failed }).capture).toEqual({
+      captureId: "capture-1",
+      state: "failed",
+      reason: "agent run exited without finishing",
+      pages: 2,
+      snapshot: null,
+    });
+  });
+
+  test("malformed capture shapes are rejected", () => {
+    for (const bad of [
+      { state: "running", pages: 0 },
+      { captureId: "c", state: "paused", pages: 0 },
+      { captureId: "c", state: "running", pages: "many" },
+      { captureId: "c", state: "failed", pages: 0, reason: 7 },
+      "running",
+    ]) {
+      expect(() => parseSnapshotListResponse({ ...listFixture, capture: bad })).toThrow(
+        /malformed/,
+      );
+    }
   });
 });
 

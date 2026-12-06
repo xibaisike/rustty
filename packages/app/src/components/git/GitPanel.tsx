@@ -70,7 +70,6 @@ import {
 import { fileGlyphNode, folderGlyphNode } from "../common/ThemeIconImage";
 import { WatchHub } from "../filesystem/WatchHub";
 import {
-  ChevronDownIcon,
   ChevronRightIcon,
   CollapseAllIcon,
   CommitMarkerIcon,
@@ -160,6 +159,25 @@ function repositoryStateFor(snapshot: GitQuerySnapshot): RepositoryState {
   }
 }
 
+/** Tinted notice cards, the same grammar the search panel's notices wear. */
+const NOTICE_ERROR =
+  "mx-2 my-1.5 flex items-start gap-1.5 rounded-md border border-[color-mix(in_srgb,var(--status-error)_24%,transparent)] bg-[color-mix(in_srgb,var(--status-error)_6%,transparent)] px-2 py-1.5 typography-micro text-[color:var(--destructive)]";
+const NOTICE_WARNING =
+  "mx-2 my-1.5 flex items-start gap-1.5 rounded-md border border-[color-mix(in_srgb,var(--status-warning)_28%,transparent)] bg-[color-mix(in_srgb,var(--status-warning)_7%,transparent)] px-2 py-1.5 typography-micro text-muted-foreground";
+/** Accordion row: one hover/selection grammar across every ref list. */
+const REF_ROW =
+  "flex w-full min-w-0 items-center gap-1 rounded-md px-1.5 py-1 text-left transition-colors duration-150 hover:bg-interactive-hover";
+const REF_ROW_EXPANDED =
+  " bg-interactive-selection text-interactive-selection-foreground";
+/** The guide rule an expanded row's detail hangs under. */
+const REF_GUIDE =
+  "ms-4 mt-0.5 flex flex-col gap-1 border-s border-[color-mix(in_srgb,var(--foreground)_10%,transparent)] py-1 ps-2";
+/** Short object ids read as quiet chips, tabular so columns of them align. */
+const HASH_CHIP =
+  "shrink-0 rounded-[3px] bg-[color-mix(in_srgb,var(--foreground)_7%,transparent)] px-1 typography-code tabular-nums text-muted-foreground";
+const ROW_CHEVRON =
+  "shrink-0 transition-transform duration-150 motion-reduce:transition-none";
+
 function StateMessage({
   children,
   error = false,
@@ -171,13 +189,12 @@ function StateMessage({
     <div
       role={error ? "alert" : "status"}
       className={
-        "m-2 flex items-center gap-1.5 rounded-md px-1.5 py-1 typography-micro " +
-        (error
-          ? "text-[color:var(--destructive)]"
-          : "italic text-muted-foreground")
+        error
+          ? NOTICE_ERROR
+          : "mx-2 my-1 flex items-center gap-1.5 px-1.5 py-1 typography-micro italic text-muted-foreground"
       }
     >
-      {error && <WarningIcon size={14} />}
+      {error && <WarningIcon size={14} className="mt-px shrink-0" />}
       <span>{children}</span>
     </div>
   );
@@ -297,7 +314,7 @@ function RepositoryTitle({ repository }: { repository: RepositoryState }) {
       {repository.branch ? (
         <span
           data-slot="git-panel-branch"
-          className="inline-flex min-w-0 shrink-0 items-center gap-1 typography-meta text-muted-foreground"
+          className="inline-flex min-w-0 shrink-0 items-center gap-1 rounded-full bg-[color-mix(in_srgb,var(--foreground)_6%,transparent)] px-2 py-px typography-meta text-muted-foreground"
           title={repository.branch}
         >
           <SwitchBranchIcon size={12} />
@@ -477,11 +494,18 @@ function ChangesHeader({
       >
         <DiscardIcon size={15} />
       </Button>
+      <span aria-hidden className="mx-0.5 h-4 w-px shrink-0 bg-border" />
       <DropdownMenu>
         <DropdownMenuTrigger
-          aria-label="More changes actions"
-          title="More changes actions"
-          className="flex size-6 items-center justify-center rounded-md hover:bg-interactive-hover disabled:opacity-50"
+          render={
+            <Button
+              variant="ghost"
+              size="icon"
+              className="size-6"
+              aria-label="More changes actions"
+              title="More changes actions"
+            />
+          }
         >
           <MoreIcon size={15} />
         </DropdownMenuTrigger>
@@ -1095,8 +1119,12 @@ export function GitPanelView({
   return (
     <div className="git-panel flex h-full min-h-0 w-full flex-col overflow-hidden text-foreground">
       {!watchAvailable && (
-        <div className="m-2 shrink-0 rounded-md border px-2 py-1 typography-micro text-muted-foreground">
-          Live updates unavailable. Use refresh.
+        <div role="status" className={`${NOTICE_WARNING} mt-2 shrink-0`}>
+          <WarningIcon
+            size={14}
+            className="mt-px shrink-0 text-[color:var(--status-warning)]"
+          />
+          <span>Live updates unavailable. Use refresh.</span>
         </div>
       )}
       {snapshot.refreshError && (
@@ -1417,7 +1445,7 @@ function CommitsBrowser({
         {errorText(entry.error)}{" "}
         <button
           type="button"
-          className="underline"
+          className="font-medium underline underline-offset-2 transition-opacity duration-150 hover:opacity-75"
           onClick={() => onLoadMore(refKey, refName)}
         >
           Retry
@@ -1438,30 +1466,22 @@ function CommitsBrowser({
               <button
                 type="button"
                 aria-expanded={expanded}
-                className={
-                  "flex w-full min-w-0 items-center gap-1 rounded-md px-1.5 py-1 text-left hover:bg-interactive-hover" +
-                  (expanded
-                    ? " bg-interactive-selection text-interactive-selection-foreground"
-                    : "")
-                }
+                className={REF_ROW + (expanded ? REF_ROW_EXPANDED : "")}
                 onClick={() => onToggleCommit(commit.id)}
               >
-                {expanded ? (
-                  <ChevronDownIcon size={12} />
-                ) : (
-                  <ChevronRightIcon size={12} />
-                )}
-                <CommitMarkerIcon size={12} />
-                <code className="shrink-0 typography-code">
-                  {commit.id.slice(0, 8)}
-                </code>
+                <ChevronRightIcon
+                  size={12}
+                  className={ROW_CHEVRON + (expanded ? " rotate-90" : "")}
+                />
+                <CommitMarkerIcon size={12} className="shrink-0" />
+                <code className={HASH_CHIP}>{commit.id.slice(0, 8)}</code>
                 <span
                   className="min-w-0 flex-1 truncate typography-micro"
                   title={commit.summary}
                 >
                   {commit.summary}
                 </span>
-                <span className="shrink-0 typography-micro text-muted-foreground">
+                <span className="shrink-0 typography-micro tabular-nums text-muted-foreground">
                   {commit.author}
                   {relativeTime(commit.committedAt)
                     ? ` · ${relativeTime(commit.committedAt)}`
@@ -1469,7 +1489,7 @@ function CommitsBrowser({
                 </span>
               </button>
               {expanded && (
-                <div className="ms-4 mt-0.5 flex flex-col gap-1 border-s ps-1">
+                <div className={REF_GUIDE}>
                   {files === undefined || files.loading ? (
                     <StateMessage>Loading files…</StateMessage>
                   ) : files.error ? (
@@ -1477,7 +1497,7 @@ function CommitsBrowser({
                       {errorText(files.error)}{" "}
                       <button
                         type="button"
-                        className="underline"
+                        className="font-medium underline underline-offset-2 transition-opacity duration-150 hover:opacity-75"
                         onClick={() => onRetryCommitFiles(commit.id)}
                       >
                         Retry
@@ -1572,8 +1592,12 @@ function BranchesView({
       ) : (
         <>
           {detached && (
-            <div className="m-1 flex items-center gap-1.5 typography-ui-label text-muted-foreground">
-              <GitIcon size={13} /> Detached HEAD
+            <div className="mx-2 my-1.5 flex items-start gap-1.5 rounded-md border border-[color-mix(in_srgb,var(--status-warning)_28%,transparent)] bg-[color-mix(in_srgb,var(--status-warning)_7%,transparent)] px-2 py-1.5 typography-ui-label text-muted-foreground">
+              <GitIcon
+                size={13}
+                className="mt-px shrink-0 text-[color:var(--status-warning)]"
+              />
+              <span>Detached HEAD</span>
             </div>
           )}
           {sections.map((section) =>
@@ -1582,8 +1606,12 @@ function BranchesView({
                 key={section.title}
                 aria-label={`${section.title} branches`}
               >
-                <h3 className="px-2 pt-1 typography-micro font-semibold uppercase tracking-wide text-muted-foreground">
-                  {section.title}
+                <h3 className="flex items-center gap-2 px-2 pt-2 pb-0.5 typography-micro font-semibold uppercase tracking-wide text-muted-foreground">
+                  <span>{section.title}</span>
+                  <span
+                    aria-hidden
+                    className="h-px min-w-2 flex-1 bg-[color-mix(in_srgb,var(--foreground)_8%,transparent)]"
+                  />
                 </h3>
                 {section.branches.map((branch) => {
                   const key = branchHistoryKey(branch.remote, branch.name);
@@ -1673,19 +1701,13 @@ function BranchesView({
                     <button
                       type="button"
                       aria-expanded={expanded}
-                      className={
-                        "flex w-full min-w-0 items-center gap-1 rounded-md px-1.5 py-1 text-left hover:bg-interactive-hover" +
-                        (expanded
-                          ? " bg-interactive-selection text-interactive-selection-foreground"
-                          : "")
-                      }
+                      className={REF_ROW + (expanded ? REF_ROW_EXPANDED : "")}
                       onClick={() => browser.onToggleRef(key, branch.name)}
                     >
-                      {expanded ? (
-                        <ChevronDownIcon size={13} />
-                      ) : (
-                        <ChevronRightIcon size={13} />
-                      )}
+                      <ChevronRightIcon
+                        size={13}
+                        className={ROW_CHEVRON + (expanded ? " rotate-90" : "")}
+                      />
                       {/* The current-branch marker is persistent: weight
                           plus the status-success accent with its own label,
                           never the row's selection styling. Detached HEAD
@@ -1701,7 +1723,7 @@ function BranchesView({
                         {branch.name}
                       </strong>
                       {branch.current && !detached && (
-                        <span className="shrink-0 typography-micro uppercase text-[color:var(--status-success)]">
+                        <span className="shrink-0 rounded-full bg-[color-mix(in_srgb,var(--status-success)_14%,transparent)] px-1.5 py-px typography-micro font-medium uppercase tracking-wide text-[color:var(--status-success)]">
                           Current
                         </span>
                       )}
@@ -1723,8 +1745,8 @@ function BranchesView({
                         </ContextMenuContent>
                       </ContextMenu>
                       {expanded && (
-                        <div className="ms-4 mt-0.5 flex flex-col gap-1 border-s py-1 ps-2">
-                          <code className="typography-code text-muted-foreground">
+                        <div className={REF_GUIDE}>
+                          <code className={`${HASH_CHIP} self-start`}>
                             {branch.commit.slice(0, 8)}
                           </code>
                           <CommitsBrowser
@@ -1775,34 +1797,29 @@ function TagsView({
             <button
               type="button"
               aria-expanded={expanded}
-              className={
-                "flex w-full min-w-0 items-center gap-1.5 rounded-md px-1.5 py-1 text-left hover:bg-interactive-hover" +
-                (expanded
-                  ? " bg-interactive-selection text-interactive-selection-foreground"
-                  : "")
-              }
+              className={REF_ROW + (expanded ? REF_ROW_EXPANDED : "")}
               onClick={() => browser.onToggleRef(key, tag.name)}
             >
-              {expanded ? (
-                <ChevronDownIcon size={13} />
-              ) : (
-                <ChevronRightIcon size={13} />
-              )}
-              <TagIcon size={13} />
+              <ChevronRightIcon
+                size={13}
+                className={ROW_CHEVRON + (expanded ? " rotate-90" : "")}
+              />
+              <TagIcon
+                size={13}
+                className="shrink-0 text-[color:var(--primary)]"
+              />
               <strong className="min-w-0 flex-1 truncate typography-ui-label">
                 {tag.name}
               </strong>
-              <code className="shrink-0 typography-code text-muted-foreground">
-                {tag.commit.slice(0, 8)}
-              </code>
+              <code className={HASH_CHIP}>{tag.commit.slice(0, 8)}</code>
             </button>
             {tag.message && (
-              <small className="ms-6 truncate typography-micro text-muted-foreground">
+              <small className="ms-6 truncate pb-0.5 typography-micro text-muted-foreground">
                 {tag.message}
               </small>
             )}
             {expanded && (
-              <div className="ms-4 mt-0.5 flex flex-col gap-1 border-s py-1 ps-2">
+              <div className={REF_GUIDE}>
                 <CommitsBrowser
                   refKey={key}
                   refName={tag.name}
@@ -2067,18 +2084,19 @@ function StashesView({
                 type="button"
                 aria-expanded={isSelected}
                 className={
-                  "flex w-full min-w-0 items-center gap-1 rounded-md px-2 py-1 text-left typography-ui-label hover:bg-interactive-hover" +
-                  (isSelected
-                    ? " bg-interactive-selection text-interactive-selection-foreground"
-                    : "")
+                  `${REF_ROW} typography-ui-label` +
+                  (isSelected ? REF_ROW_EXPANDED : "")
                 }
                 onClick={() => onSelect(entry.id)}
               >
-                {isSelected ? (
-                  <ChevronDownIcon size={13} />
-                ) : (
-                  <ChevronRightIcon size={13} />
-                )}
+                <ChevronRightIcon
+                  size={13}
+                  className={ROW_CHEVRON + (isSelected ? " rotate-90" : "")}
+                />
+                <StashIcon
+                  size={13}
+                  className="shrink-0 text-muted-foreground"
+                />
                 <span className="min-w-0 flex-1 truncate" title={entry.message}>
                   {entry.message}
                 </span>
@@ -2097,16 +2115,36 @@ function StashesView({
                   </ContextMenuContent>
                 </ContextMenu>
                 {selected === entry.id && (
-                  <div className="ms-4 mt-0.5 flex flex-col gap-1 border-s py-1 ps-2">
+                  <div className={REF_GUIDE}>
                     <div className="flex gap-1">
                       {(["apply", "pop", "drop"] as const).map((operation) => (
                         <Button
                           key={operation}
                           size="xs"
                           variant="outline"
+                          className={
+                            "gap-1" +
+                            (operation === "drop"
+                              ? " text-[color:var(--destructive)]"
+                              : "")
+                          }
+                          title={
+                            operation === "apply"
+                              ? "Apply stash"
+                              : operation === "pop"
+                                ? "Pop stash"
+                                : "Drop stash"
+                          }
                           disabled={busy}
                           onClick={() => onOperation(operation, entry.id)}
                         >
+                          {operation === "apply" ? (
+                            <StashApplyIcon size={12} />
+                          ) : operation === "pop" ? (
+                            <StashPopIcon size={12} />
+                          ) : (
+                            <DeleteIcon size={12} />
+                          )}
                           {operation}
                         </Button>
                       ))}

@@ -26,6 +26,7 @@ import {
   resetSurfaceZonesStoreForTests,
   toggleSurface,
   toggleZoneExpanded,
+  zoneActiveInstance,
 } from "../controller/SurfaceZonesController";
 import { activateSidebarPanel } from "../sidebarActions";
 import {
@@ -649,6 +650,78 @@ describe("DockShell digit surface switching", () => {
     expect(getByTestId("panel-git")).toBeTruthy();
   });
 
+  test("Mod+digit activates the Nth tab of the focused host", () => {
+    registerDefaultPanels();
+    registerTerminalProbe();
+    render(<DockShell />);
+    act(() => {
+      openSurface(TERMINAL_SURFACE_ID, "s1");
+      openSurface(TERMINAL_SURFACE_ID, "s2");
+    });
+    // A press inside the center makes it the focused host.
+    act(() => {
+      fireEvent.pointerDown(paneEl("s2")!);
+    });
+
+    pressKey("1", MOD);
+
+    expect(tabEl("s1")?.getAttribute("aria-selected")).toBe("true");
+    expect(paneEl("s1")!.dataset.paneVisible).toBe("true");
+  });
+
+  test("Mod+digit switches the focused zone's tabs", () => {
+    registerDefaultPanels();
+    registerSidebarPanel(makePanel("editor", "right"));
+    registerPaneContent(EDITOR_SURFACE_ID, (path) => (
+      <TermProbe instanceId={path} />
+    ));
+    const { container } = render(<DockShell />);
+    act(() => {
+      openSurface(EDITOR_SURFACE_ID, "a.ts");
+      openSurface(EDITOR_SURFACE_ID, "b.ts");
+    });
+    const right = zoneAside(container, "right");
+    act(() => {
+      fireEvent.pointerDown(right);
+    });
+
+    pressKey("1", MOD);
+
+    expect(zoneActiveInstance(getSurfaceZonesState(), "right")?.id).toBe(
+      "a.ts",
+    );
+  });
+
+  test("a focused host with tabs owns its digits; out-of-range positions stop there", () => {
+    registerRightThree();
+    registerTerminalProbe();
+    const { getByTestId } = render(<DockShell />);
+    act(() => {
+      openSurface(TERMINAL_SURFACE_ID, "s1");
+    });
+    // The center holds one tab: digit 2 addresses the center, not the rail.
+    act(() => {
+      fireEvent.pointerDown(paneEl("s1")!);
+    });
+
+    pressKey("2", MOD);
+
+    expect(getByTestId("panel-info")).toBeTruthy();
+  });
+
+  test("a focused host without tabs leaves the digits to the rail order", () => {
+    registerRightThree();
+    const { container, getByTestId } = render(<DockShell />);
+    // The right zone shows a panel, not a strip: it has no tabs to count.
+    act(() => {
+      fireEvent.pointerDown(zoneAside(container, "right"));
+    });
+
+    pressKey("2", MOD);
+
+    expect(getByTestId("panel-files")).toBeTruthy();
+  });
+
   test("holding the modifier reveals order numbers; a digit consumes them", () => {
     vi.useFakeTimers();
     try {
@@ -741,6 +814,35 @@ describe("DockShell digit surface switching", () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  test("Mod+digit hands focus back to the activated tab's last focused element", async () => {
+    registerDefaultPanels();
+    registerTerminalProbe();
+    render(<DockShell />);
+    act(() => {
+      openSurface(TERMINAL_SURFACE_ID, "s1");
+      openSurface(TERMINAL_SURFACE_ID, "s2");
+    });
+
+    const input1 = paneEl("s1")!.querySelector("input") as HTMLInputElement;
+    const input2 = paneEl("s2")!.querySelector("input") as HTMLInputElement;
+
+    // Each tab remembers where focus last was inside it.
+    act(() => input1.focus());
+    act(() => input2.focus());
+    // Hiding the outgoing pane drops focus to the body, as the browser does.
+    act(() => (document.activeElement as HTMLElement).blur());
+
+    // Focusing the content made the center the focused host, so the digit
+    // switches the center's tabs.
+    pressKey("1", MOD);
+    // Flush the requestAnimationFrame that restores focus.
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 30));
+    });
+
+    expect(document.activeElement).toBe(input1);
   });
 });
 

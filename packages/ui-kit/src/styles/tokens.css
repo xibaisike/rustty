@@ -18,37 +18,45 @@
     --oc-visual-viewport-offset-top: 0px;
     --oc-visual-viewport-height: 100dvh;
     --ui-regular-font-weight: 400;
-    /* Scrollbar preset for the chrome. Quiet at rest so a long scroll track
-       does not read as a divider; the hover state still gives a grab target
-       clear contrast. `--oc-scrollbar-size` is the thumb's visible core,
-       shared by the overlay thumb and the native WebKit bar; the native bar
-       gets 2px of transparent border per side on top of it. */
-    --oc-scrollbar-thumb: oklch(0.32 0.03 50 / 0.18);
-    --oc-scrollbar-thumb-hover: oklch(0.32 0.03 50 / 0.36);
+    --oc-scrollbar-thumb: color-mix(
+      in srgb,
+      var(--foreground) 18%,
+      transparent
+    );
+    --oc-scrollbar-thumb-hover: color-mix(
+      in srgb,
+      var(--foreground) 36%,
+      transparent
+    );
     --oc-scrollbar-track: transparent;
     --oc-scrollbar-size: 6px;
     --oc-scrollbar-native-size: 10px;
     --padding-scale: 1;
-    /* Shared glass surfaces. Semantic surface tokens provide each tint. */
-    --oc-glass-blur: 22px;
-    --oc-glass-opacity: 52%;
-    --oc-glass-popover-opacity: 50%;
-    --oc-glass-tooltip-opacity: 62%;
-    --oc-glass-saturation: 1.24;
-    /* Kit motion grammar: short, color-only transitions. */
-    --transition-fast: 150ms ease;
-    --transition-normal: 250ms ease;
-    --transition-slow: 350ms ease;
-
-    /* Semantic typography defaults (match the upstream SEMANTIC_TYPOGRAPHY
-       constants; role classes live in typography.css) */
+    --oc-glass-blur: 12px;
+    --oc-glass-opacity: 94%;
+    --oc-glass-popover-opacity: 96%;
+    --oc-glass-tooltip-opacity: 98%;
+    --oc-glass-saturation: 1;
+    --oc-shadow-raised: 0 1px 2px rgb(0 0 0 / 0.05);
+    --oc-shadow-floating: 0 4px 16px -4px rgb(0 0 0 / 0.12);
+    --oc-shadow-header: 0 -4px 16px -4px rgb(0 0 0 / 0.12);
+    --oc-shadow-modal: 0 16px 48px -12px rgb(0 0 0 / 0.2);
+    --ease-ui: cubic-bezier(0.2, 0.8, 0.2, 1);
+    --motion-hover: 150ms;
+    --motion-press: 90ms;
+    --transition-fast: var(--motion-hover) var(--ease-ui);
+    --transition-normal: 200ms var(--ease-ui);
+    --transition-slow: 300ms var(--ease-ui);
     --text-markdown: 0.875rem;
-    --text-code: 0.75rem;
+    --text-code: 0.8125rem;
     --text-ui-header: 0.875rem;
-    --text-ui-label: 0.84375rem;
-    --text-meta: 0.78125rem;
+    --text-ui-label: 0.8125rem;
+    --text-meta: 0.8125rem;
     --text-micro: 0.75rem;
-    --text-settings-page-title: 1.0625rem;
+    --text-settings-page-title: 1.125rem;
+    --text-heading-1: 1.25rem;
+    --text-heading-2: 1.0625rem;
+    --text-heading-3: 0.9375rem;
 
     /* Text selection colour shared by native ::selection and overlays */
     --oc-text-selection: var(--interactive-selection);
@@ -56,15 +64,10 @@
 
   .dark {
     color-scheme: dark;
-    --oc-glass-blur: 26px;
-    --oc-glass-opacity: 50%;
-    --oc-glass-popover-opacity: 52%;
-    --oc-glass-tooltip-opacity: 64%;
-    --oc-glass-saturation: 1.16;
-    /* The scrollbar preset flips only the ink: a light thumb on dark
-       surfaces, same quiet/hover contrast ladder as light mode. */
-    --oc-scrollbar-thumb: oklch(0.6 0.02 80 / 0.18);
-    --oc-scrollbar-thumb-hover: oklch(0.6 0.02 80 / 0.36);
+    --oc-shadow-raised: 0 1px 2px rgb(0 0 0 / 0.16);
+    --oc-shadow-floating: 0 4px 16px -4px rgb(0 0 0 / 0.4);
+    --oc-shadow-header: 0 -4px 16px -4px rgb(0 0 0 / 0.4);
+    --oc-shadow-modal: 0 16px 48px -12px rgb(0 0 0 / 0.6);
   }
 
   * {
@@ -74,7 +77,13 @@
   body {
     background-color: var(--background);
     color: var(--foreground);
-    font-family: var(--font-sans, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif);
+    font-family: var(
+      --font-sans,
+      -apple-system,
+      BlinkMacSystemFont,
+      "Segoe UI",
+      sans-serif
+    );
     font-weight: var(--ui-regular-font-weight, 400);
   }
 
@@ -111,9 +120,9 @@
 @theme inline {
   --radius-none: 0;
   --radius-sm: 0.25rem; /* 4px */
-  --radius-md: 0.4375rem; /* 7px */
-  --radius-lg: 0.5625rem; /* 9px */
-  --radius-xl: 0.75rem; /* 12px */
+  --radius-md: 0.375rem; /* 6px */
+  --radius-lg: 0.5rem; /* 8px */
+  --radius-xl: 0.5rem; /* 8px */
   --radius-full: 9999px;
 
   /* Semantic spacing aliases (4/8px grid) */
@@ -212,7 +221,9 @@
   --color-interactive-hover: var(--interactive-hover);
   --color-interactive-active: var(--interactive-active);
   --color-interactive-selection: var(--interactive-selection);
-  --color-interactive-selection-foreground: var(--interactive-selection-foreground);
+  --color-interactive-selection-foreground: var(
+    --interactive-selection-foreground
+  );
   --color-interactive-border-hover: var(--interactive-border-hover);
   --color-interactive-border-focus: var(--interactive-border-focus);
   --color-interactive-focus-ring: var(--interactive-focus-ring);
@@ -222,9 +233,13 @@
   --color-border-focus: var(--interactive-border-focus);
 
   /* Font stacks */
-  --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+  --font-sans:
+    "Epilogue", -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui,
+    sans-serif;
   --font-heading: var(--font-sans);
-  --font-mono: ui-monospace, "SFMono-Regular", "Menlo", "Cascadia Mono", "Segoe UI Mono", monospace;
+  --font-mono:
+    "JetBrains Mono", ui-monospace, "SFMono-Regular", "Menlo", "Cascadia Mono",
+    "Segoe UI Mono", monospace;
   --font-family-sans: var(--font-sans);
   --font-family-mono: var(--font-mono);
 }
@@ -267,9 +282,15 @@
   .oc-glass-popover,
   .oc-glass-tooltip,
   .oc-glass-panel {
-    background-color: color-mix(in srgb, var(--oc-glass-color) var(--oc-glass-opacity), transparent);
-    -webkit-backdrop-filter: blur(var(--oc-glass-blur)) saturate(var(--oc-glass-saturation));
-    backdrop-filter: blur(var(--oc-glass-blur)) saturate(var(--oc-glass-saturation));
+    background-color: color-mix(
+      in srgb,
+      var(--oc-glass-color) var(--oc-glass-opacity),
+      transparent
+    );
+    -webkit-backdrop-filter: blur(var(--oc-glass-blur))
+      saturate(var(--oc-glass-saturation));
+    backdrop-filter: blur(var(--oc-glass-blur))
+      saturate(var(--oc-glass-saturation));
   }
 
   .oc-glass-popover {
@@ -295,40 +316,14 @@
 
   .oc-glass-floating {
     box-shadow:
-      inset 0 1px 0 0 rgb(255 255 255 / 0.8),
-      inset 0 0 0 1px rgb(0 0 0 / 0.04),
-      0 0 0 1px rgb(0 0 0 / 0.1),
-      0 1px 2px -0.5px rgb(0 0 0 / 0.08),
-      0 4px 8px -2px rgb(0 0 0 / 0.08),
-      0 12px 20px -4px rgb(0 0 0 / 0.08);
+      inset 0 0 0 1px var(--border),
+      var(--oc-shadow-floating);
   }
 
   .header-glass-floating {
     box-shadow:
-      inset 0 1px 0 0 rgb(255 255 255 / 0.8),
-      inset 0 0 0 1px rgb(0 0 0 / 0.04),
-      0 -1px 2px -0.5px rgb(0 0 0 / 0.08),
-      0 -4px 8px -2px rgb(0 0 0 / 0.08),
-      0 -12px 20px -4px rgb(0 0 0 / 0.08);
-  }
-
-  .dark .oc-glass-floating {
-    box-shadow:
-      inset 0 1px 0 0 rgb(255 255 255 / 0.06),
-      inset 0 0 0 1px rgb(255 255 255 / 0.08),
-      0 0 0 1px rgb(0 0 0 / 0.36),
-      0 1px 1px -0.5px rgb(0 0 0 / 0.22),
-      0 3px 3px -1.5px rgb(0 0 0 / 0.2),
-      0 6px 6px -3px rgb(0 0 0 / 0.16);
-  }
-
-  .dark .header-glass-floating {
-    box-shadow:
-      inset 0 1px 0 0 rgb(255 255 255 / 0.06),
-      inset 0 0 0 1px rgb(255 255 255 / 0.08),
-      0 -1px 1px -0.5px rgb(0 0 0 / 0.22),
-      0 -3px 3px -1.5px rgb(0 0 0 / 0.2),
-      0 -6px 6px -3px rgb(0 0 0 / 0.16);
+      inset 0 0 0 1px var(--border),
+      var(--oc-shadow-header);
   }
 
   /* Panels that are part of the layout take the dropdown's hairline ring and
@@ -336,7 +331,7 @@
      sits inside, on ::after above the content. Needs a positioned element. */
   .oc-panel-edge {
     isolation: isolate;
-    box-shadow: 0 2px 8px -3px rgb(0 0 0 / 0.08);
+    box-shadow: none;
   }
 
   .oc-panel-edge::after {
@@ -346,39 +341,12 @@
     z-index: 1000;
     border-radius: inherit;
     pointer-events: none;
-    box-shadow: inset 0 0 0 1px rgb(0 0 0 / 0.12);
-    transition: opacity 200ms ease;
-  }
-
-  .dark .oc-panel-edge::after {
-    box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.08);
+    box-shadow: inset 0 0 0 1px var(--border);
+    transition: opacity var(--transition-normal);
   }
 
   .oc-panel-edge[data-edge-floating] {
-    box-shadow:
-      0 0 0 1px rgb(0 0 0 / 0.1),
-      0 1px 2px -0.5px rgb(0 0 0 / 0.08),
-      0 4px 8px -2px rgb(0 0 0 / 0.08);
-  }
-
-  .oc-panel-edge[data-edge-floating]::after {
-    box-shadow:
-      inset 0 1px 0 0 rgb(255 255 255 / 0.8),
-      inset 0 0 0 1px rgb(0 0 0 / 0.04);
-  }
-
-  .dark .oc-panel-edge[data-edge-floating] {
-    box-shadow:
-      0 0 0 1px rgb(0 0 0 / 0.36),
-      0 1px 1px -0.5px rgb(0 0 0 / 0.22),
-      0 3px 3px -1.5px rgb(0 0 0 / 0.2),
-      0 6px 6px -3px rgb(0 0 0 / 0.16);
-  }
-
-  .dark .oc-panel-edge[data-edge-floating]::after {
-    box-shadow:
-      inset 0 1px 0 0 rgb(255 255 255 / 0.06),
-      inset 0 0 0 1px rgb(255 255 255 / 0.08);
+    box-shadow: var(--oc-shadow-floating);
   }
 
   /* A panel animating out drops its edge along with its fill. */
@@ -392,73 +360,25 @@
   }
 }
 
-/* Lit controls: the active tab pill (oc-raised) and every text field
-   (oc-raised oc-field). The hairline colour lives in --oc-raised-edge so
-   states change only it. Edges are inset, so a field inside a clipping
-   container keeps them. Layered as components, so a call site's shadow-none
-   or ring-0 still drops the edge for a chromeless field.
-
-   Light themes paint the elevated surface darker than the canvas, so lighting
-   it from above made fields look like buttons. There a field is pressed into
-   the page (crisp hairline, faint inner shadow) and a raised pill lifts on a
-   short shadow. Dark themes paint elevated lighter, and both field and pill
-   take the dropdown's lighting: a lit top edge, a soft sheen fading down and
-   a shadow below. */
+/* Inset edges remain visible when dense toolbar containers clip their children. */
 @layer components {
   .oc-raised {
-    --oc-raised-edge: color-mix(in srgb, var(--foreground) 10%, transparent);
+    --oc-raised-edge: var(--interactive-border);
     box-shadow:
       inset 0 0 0 1px var(--oc-raised-edge),
-      0 1px 2px 0 rgb(0 0 0 / 0.06);
+      var(--oc-shadow-raised);
   }
 
   .oc-field {
-    box-shadow:
-      inset 0 0 0 1px var(--oc-raised-edge),
-      inset 0 1px 2px 0 rgb(0 0 0 / 0.04);
+    --oc-raised-edge: var(--interactive-border);
+    --oc-field-edge-width: 1px;
+    box-shadow: inset 0 0 0 var(--oc-field-edge-width) var(--oc-raised-edge);
   }
 
-  .dark .oc-raised {
-    --oc-raised-edge: color-mix(in srgb, var(--foreground) 6%, transparent);
-    background-image: linear-gradient(
-      180deg,
-      color-mix(in srgb, var(--foreground) 1%, transparent),
-      transparent 50%
-    );
-    box-shadow:
-      inset 0 1px 0 0 color-mix(in srgb, var(--foreground) 3%, transparent),
-      inset 0 0 0 1px var(--oc-raised-edge),
-      0 1px 1px 0 rgb(0 0 0 / 0.31),
-      0 2px 5px -2px rgb(0 0 0 / 0.4);
-  }
-
-  /* Text fields sit lower than the buttons and pickers around them: a field is
-     a place to type, not something to press, so in dark themes it takes a much
-     fainter sheen and top line and a shorter shadow. */
-  .dark .oc-raised.oc-field {
-    background-image: linear-gradient(
-      180deg,
-      color-mix(in srgb, var(--foreground) 1%, transparent),
-      transparent 50%
-    );
-    box-shadow:
-      inset 0 1px 0 0 color-mix(in srgb, var(--foreground) 1.5%, transparent),
-      inset 0 0 0 1px var(--oc-raised-edge),
-      0 1px 1px 0 rgb(0 0 0 / 0.28),
-      0 2px 3px -2px rgb(0 0 0 / 0.2);
-  }
-
-  /* A chromeless field keeps its transparent fill. */
-  .dark .oc-raised.bg-transparent {
-    background-image: none;
-  }
-
-  /* A text field shows focus by brightening its own hairline, with no ring
-     around it: the caret already marks where typing goes. An invalid field
-     keeps the error colour, focused or not. */
   .oc-field:focus,
   .oc-field:focus-within {
-    --oc-raised-edge: color-mix(in srgb, var(--foreground) 26%, transparent);
+    --oc-raised-edge: var(--interactive-border-focus);
+    --oc-field-edge-width: 2px;
   }
 
   /* A `variant` recolours only the focused edge — resting fields stay
@@ -479,9 +399,9 @@
   }
 
   .oc-field[data-variant="rainbow"]:is(:focus, :focus-within):not(
-      [aria-invalid="true"],
-      [data-invalid]
-    ) {
+    [aria-invalid="true"],
+    [data-invalid]
+  ) {
     box-shadow: none;
     border: 1px solid transparent;
     background-image:
@@ -494,7 +414,7 @@
         oklch(0.72 0.16 165),
         oklch(0.75 0.14 205),
         oklch(0.66 0.19 250),
-        oklch(0.62 0.23 290),
+        oklch(0.62 0.23 345),
         oklch(0.65 0.23 15)
       );
     background-clip: padding-box, border-box;
@@ -502,7 +422,10 @@
   }
 
   .oc-field:is([aria-invalid="true"], [data-invalid]),
-  .oc-field:is([aria-invalid="true"], [data-invalid]):is(:focus, :focus-within) {
+  .oc-field:is([aria-invalid="true"], [data-invalid]):is(
+    :focus,
+    :focus-within
+  ) {
     --oc-raised-edge: var(--status-error);
   }
 
@@ -515,25 +438,8 @@
     box-shadow: inset 0 1px 2px 0 rgb(0 0 0 / 0.4);
   }
 
-  /* Filled buttons (primary, destructive, info) keep their tinted border as the
-     edge and take the controls' light on top of it: a lit top line and a short
-     shadow, the dark themes' faint sheen. Pressed, the button sinks flat. */
   .oc-raised-button {
-    box-shadow:
-      inset 0 1px 0 0 rgb(255 255 255 / 0.45),
-      0 1px 2px 0 rgb(0 0 0 / 0.08);
-  }
-
-  .dark .oc-raised-button {
-    background-image: linear-gradient(
-      180deg,
-      color-mix(in srgb, var(--foreground) 1%, transparent),
-      transparent 50%
-    );
-    box-shadow:
-      inset 0 1px 0 0 color-mix(in srgb, var(--foreground) 6%, transparent),
-      0 1px 1px 0 rgb(0 0 0 / 0.31),
-      0 2px 5px -2px rgb(0 0 0 / 0.4);
+    box-shadow: var(--oc-shadow-raised);
   }
 
   .oc-raised-button:active,
@@ -561,33 +467,12 @@
     background-color: color-mix(in srgb, var(--foreground) 7%, transparent);
   }
 
-  /* A modal window lifts off the dimmed page: a wide soft shadow plus a
-     tighter one under the edge. */
   .oc-modal-shadow {
-    box-shadow:
-      0 2px 6px -1px rgb(0 0 0 / 0.08),
-      0 12px 28px -6px rgb(0 0 0 / 0.16),
-      0 32px 72px -12px rgb(0 0 0 / 0.24);
+    box-shadow: var(--oc-shadow-modal);
   }
 
-  .dark .oc-modal-shadow {
-    box-shadow:
-      0 2px 6px -1px rgb(0 0 0 / 0.3),
-      0 12px 28px -6px rgb(0 0 0 / 0.45),
-      0 32px 72px -12px rgb(0 0 0 / 0.6);
-  }
-
-  /* Window corners for modal windows. A squircle needs a larger radius than a
-     circular arc to look the same size; it reads as a continuous curve. */
   .oc-window-corners {
-    border-radius: 0.75rem;
-  }
-
-  @supports (corner-shape: squircle) {
-    .oc-window-corners {
-      corner-shape: squircle;
-      border-radius: 1.25rem;
-    }
+    border-radius: var(--radius-xl);
   }
 
   .oc-glass-backdrop {
@@ -608,7 +493,10 @@
     backdrop-filter: blur(1px);
   }
 
-  @supports not ((-webkit-backdrop-filter: blur(1px)) or (backdrop-filter: blur(1px))) {
+  @supports not (
+      (-webkit-backdrop-filter: blur(1px)) or
+      (backdrop-filter: blur(1px))
+    ) {
     .oc-glass-popover,
     .oc-glass-tooltip,
     .oc-glass-panel {
@@ -638,18 +526,58 @@
   }
 }
 
-/* Keyboard focus draws no ring anywhere. Chromium matches :focus-visible not
-   only on Tab but whenever focus moves after a key press (a menu closed with
-   Escape hands focus back to its trigger), so rings surfaced at random. A
-   focused control takes the hover fill instead, which still shows where Tab
-   is. Unlayered, so it outranks the ring utilities on every component; text
-   fields mark focus with their own edge (oc-field). */
-:focus-visible {
-  --tw-ring-color: transparent;
-  --tw-ring-offset-width: 0px;
-  outline: none;
+/* Unlayered so utility-level outline resets cannot hide keyboard focus. */
+:where(
+  button,
+  a[href],
+  summary,
+  [tabindex],
+  [role="button"],
+  [role="tab"],
+  [role="menuitem"],
+  [role="option"],
+  [role="checkbox"],
+  [role="switch"],
+  [role="radio"]
+):focus-visible:not(input, textarea, .oc-field) {
+  outline: 2px solid var(--interactive-focus-ring) !important;
+  outline-offset: 2px !important;
 }
 
-:where(button, a[href], summary, [role="button"], [role="tab"], [role="menuitem"], [role="option"], [role="checkbox"], [role="switch"], [role="radio"]):focus-visible {
-  background-image: linear-gradient(var(--interactive-hover), var(--interactive-hover));
+[data-slot="button"] {
+  transition-property:
+    background-color, border-color, color, opacity, translate, scale;
+  transition-duration: var(--motion-hover);
+  transition-timing-function: var(--ease-ui);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  [data-slot="button"]:not(
+    :disabled,
+    [aria-disabled="true"],
+    [role="tab"]
+  ):hover {
+    translate: 0 -1px;
+  }
+}
+
+[data-slot="button"]:not(
+  :disabled,
+  [aria-disabled="true"],
+  [role="tab"]
+):active {
+  translate: 0 1px;
+  scale: 0.985;
+  transition-duration: var(--motion-press);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-slot="button"]:is(:hover, :active) {
+    translate: none;
+    scale: none;
+  }
+
+  [data-slot="button"] {
+    transition: none;
+  }
 }

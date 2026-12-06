@@ -112,7 +112,7 @@ export const Card: Story = {
   render: () => {
     const overlayRef = useRef<HTMLElement | null>(null);
     return (
-      <div className="relative h-[420px] bg-[hsl(var(--background))] p-3">
+      <div className="relative h-[420px] bg-background p-3">
         <WorkArea note="Work area (never resizes for a preview)" />
         <DockRailPeek
           zone="right"

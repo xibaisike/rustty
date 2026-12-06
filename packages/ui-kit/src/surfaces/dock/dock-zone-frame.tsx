@@ -666,11 +666,11 @@ function DockedZoneFrame({
           </div>
         </div>
         {isShown && !isExpanded ? (
-          // In the gutter facing the work area, along the card's edge.
-          // Nothing paints on hover or drag: the cursor says it is
-          // draggable, and the card edge itself moves on release.
+          // In the gutter facing the work area, along the card's edge: a
+          // grip hairline appears under the pointer and takes the ember
+          // tone while the drag runs.
           <div
-            className={`ttyd-zone__handle ttyd-zone__handle--${zone}`}
+            className={`ttyd-zone__handle ttyd-zone__handle--${zone}${isResizing ? " ttyd-zone__handle--active" : ""}`}
             onPointerDown={handleResizeStart}
             role="separator"
             aria-orientation={isVertical ? "horizontal" : "vertical"}

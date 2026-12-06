@@ -5,38 +5,37 @@
  * source are intentionally not ported. */
 @layer base {
   :root {
-    /* Heading metrics (same markdown size, differentiated by weight/tracking) */
-    --h1-line-height: 1.25rem;
-    --h2-line-height: 1.25rem;
-    --h3-line-height: 1.5rem;
+    --h1-line-height: 1.75rem;
+    --h2-line-height: 1.5rem;
+    --h3-line-height: 1.375rem;
     --h1-letter-spacing: -0.025em;
     --h2-letter-spacing: -0.02em;
-    --h3-letter-spacing: -0.015em;
-    --h1-font-weight: 700;
-    --h2-font-weight: 650;
-    --h3-font-weight: 600;
+    --h3-letter-spacing: -0.01em;
+    --h1-font-weight: 500;
+    --h2-font-weight: 500;
+    --h3-font-weight: 500;
 
     /* UI element metrics */
     --ui-button-line-height: 1.375rem;
-    --ui-button-letter-spacing: 0.02em;
+    --ui-button-letter-spacing: 0;
     --ui-button-font-weight: 500;
     --ui-label-line-height: 1rem;
-    --ui-label-letter-spacing: 0.03em;
+    --ui-label-letter-spacing: 0;
     --ui-label-font-weight: 500;
     --ui-caption-line-height: 1rem;
-    --ui-caption-letter-spacing: 0.025em;
+    --ui-caption-letter-spacing: 0;
     --ui-caption-font-weight: var(--ui-regular-font-weight, 400);
     --ui-badge-line-height: 1rem;
-    --ui-badge-letter-spacing: 0.025em;
+    --ui-badge-letter-spacing: 0;
     --ui-badge-font-weight: 500;
     --ui-tooltip-line-height: 1rem;
-    --ui-tooltip-letter-spacing: 0.025em;
+    --ui-tooltip-letter-spacing: 0;
     --ui-tooltip-font-weight: var(--ui-regular-font-weight, 400);
     --ui-input-line-height: 1.375rem;
-    --ui-input-letter-spacing: 0.02em;
+    --ui-input-letter-spacing: 0;
     --ui-input-font-weight: var(--ui-regular-font-weight, 400);
     --ui-helper-text-line-height: 1rem;
-    --ui-helper-text-letter-spacing: 0.025em;
+    --ui-helper-text-letter-spacing: 0;
     --ui-helper-text-font-weight: var(--ui-regular-font-weight, 400);
 
     /* Code metrics; block line-height stays on the pixel grid */
@@ -50,18 +49,23 @@
 }
 
 @layer components {
-  /* Semantic typography classes - font-size only */
   .typography-markdown {
     font-size: var(--text-markdown);
+    line-height: 1.65;
   }
 
   .typography-code {
+    font-family: var(--font-mono);
     font-size: var(--text-code);
+    line-height: round(1.5em, 1px);
   }
 
   .typography-ui-header {
+    font-family: var(--font-heading);
     font-size: var(--text-ui-header);
+    font-weight: 500;
     line-height: round(1.45em, 1px);
+    letter-spacing: -0.01em;
   }
 
   .typography-ui-label {
@@ -88,7 +92,7 @@
    */
   .typography-settings-page-title {
     font-size: var(--text-settings-page-title);
-    font-weight: 600;
+    font-weight: 500;
     line-height: 1.25;
     letter-spacing: -0.01em;
   }
@@ -96,7 +100,7 @@
   .typography-settings-section-title,
   .typography-settings-title {
     font-size: var(--text-ui-header);
-    font-weight: 600;
+    font-weight: 500;
     line-height: 1.2;
   }
 
@@ -130,23 +134,22 @@
     text-decoration: underline;
   }
 
-  /* Headings keep the markdown size and differentiate by weight/tracking. */
   .typography-h1 {
-    font-size: var(--text-markdown);
+    font-size: var(--text-heading-1);
     line-height: var(--h1-line-height);
     letter-spacing: var(--h1-letter-spacing);
     font-weight: var(--h1-font-weight);
   }
 
   .typography-h2 {
-    font-size: var(--text-markdown);
+    font-size: var(--text-heading-2);
     line-height: var(--h2-line-height);
     letter-spacing: var(--h2-letter-spacing);
     font-weight: var(--h2-font-weight);
   }
 
   .typography-h3 {
-    font-size: var(--text-markdown);
+    font-size: var(--text-heading-3);
     line-height: var(--h3-line-height);
     letter-spacing: var(--h3-letter-spacing);
     font-weight: var(--h3-font-weight);

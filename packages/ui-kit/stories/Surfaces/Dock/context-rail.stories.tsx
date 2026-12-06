@@ -162,7 +162,7 @@ export const PeekedIcon: Story = {
 
 export const Narrow: Story = {
   render: () => (
-    <div className="relative flex h-[300px] flex-col bg-[hsl(var(--background))]">
+    <div className="relative flex h-[300px] flex-col bg-background">
       <div className="typography-micro flex flex-1 flex-col items-center justify-center pb-11 text-muted-foreground">
         Narrow viewport: the same strip resting along the shell's bottom edge as
         the work area's floor.
@@ -180,7 +180,7 @@ export const Narrow: Story = {
 
 export const ItemStates: Story = {
   render: () => (
-    <div className="flex items-start gap-6 bg-[hsl(var(--background))] p-4">
+    <div className="flex items-start gap-6 bg-background p-4">
       <DockContextRailItem
         item={TERMINAL_ITEM}
         isActive={false}
