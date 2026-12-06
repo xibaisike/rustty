@@ -6,13 +6,7 @@ import {
   ZONE_MIN_HEIGHT,
   ZONE_MIN_WIDTH,
 } from "@ttyx/ui-kit";
-import {
-  memo,
-  useCallback,
-  useEffect,
-  useRef,
-  useState,
-} from "react";
+import { memo, useCallback, useEffect, useRef, useState } from "react";
 import { HostTabsRow } from "../components/surface/HostTabsRow";
 import { ZoneHeaderSlotProvider } from "../components/zone/zoneHeaderSlot";
 import {
@@ -34,6 +28,10 @@ import {
 } from "../controller/SurfaceZonesController";
 import { getPanelById } from "../surface/SidebarRegistry";
 import { isInstanceSurface } from "../surface/surfaceInstances";
+import {
+  loadZoneCardView,
+  saveZoneCardView,
+} from "../zone/floatLayoutPersistence";
 import {
   type SurfaceZone,
   setZoneBody,
@@ -179,8 +177,8 @@ const otherSideReservedWidth = (
  * Presentation is adapter state shared per shell: the statically floating
  * editor keeps its card, any surface can be popped out from its origin zone
  * (`FloatingZones`), and a floating instance tab embeds into the center host.
- * Minimized zones register their pill with the shell's one bottom bar
- * (`MinimizedPanels`); a docked pill is named after its zone.
+ * Only a floating presentation offers minimize; its pill registers with the
+ * shell's one bottom bar (`MinimizedPanels`).
  *
  * Memoized: the right frame is a child of the context rail, so every rail
  * interaction re-renders the shell column. The frame's only prop is its zone;
@@ -300,9 +298,20 @@ export const ContextPanel = memo(function ContextPanel({
     isZoneFloating(floatingZones.floated, zone, activeSurface) &&
     !activeIsPoppedPanel;
   const dockedOpen = isOpen && !activeIsPoppedPanel;
-  const [floatingRect, setFloatingRect] = useState(initialFloatingRect);
-  const [minimized, setMinimized] = useState(false);
-  const [renamed, setRenamed] = useState<string | null>(null);
+  // The floating card's chrome persists per zone: a reload restores the card
+  // (left zone included) at its rect, minimized flag, and renamed label.
+  const [savedCard] = useState(() => loadZoneCardView(zone));
+  const [floatingRect, setFloatingRect] = useState(
+    () => savedCard.rect ?? initialFloatingRect(),
+  );
+  const [minimized, setMinimized] = useState(savedCard.minimized ?? false);
+  const [renamed, setRenamed] = useState<string | null>(
+    savedCard.renamed ?? null,
+  );
+
+  useEffect(() => {
+    saveZoneCardView(zone, { rect: floatingRect, minimized, renamed });
+  }, [zone, floatingRect, minimized, renamed]);
 
   // A minimized card has no chrome of its own to restore it: resetting when the
   // zone closes or stops floating keeps the rail and tab paths able to bring
@@ -379,19 +388,18 @@ export const ContextPanel = memo(function ContextPanel({
     setMinimized(false);
   }, [activeSurface, floatingZones, zone, zoneTabId]);
 
-  // The shell owns one bottom bar for every zone; register this zone's pill
-  // there. The zone frame's own pill is the zone's minimize, and an instance
-  // pop-out's stand-in while the zone frame itself is the card; a panel pop-out
-  // keeps its own pill in the shell's floating layer (`FloatingPanelCards`). A
-  // standalone frame (no shell provider) keeps its own bar.
+  // The shell owns one bottom bar; register this frame's pill there. The pill
+  // is the floating presentation's minimize and an instance pop-out's stand-in
+  // while the zone frame itself is the card; a panel pop-out keeps its own pill
+  // in the shell's floating layer (`FloatingPanelCards`). A standalone frame
+  // (no shell provider) keeps its own bar.
   const hasMinimizedBar = useMinimizedPanelsAvailable();
-  const pillLabel = isFloating
-    ? (renamed ?? surfaceDef?.label ?? "") || zone
-    : undefined;
-  const pillIcon = isFloating ? (surfaceDef?.icon ?? null) : undefined;
+  const pillLabel = (renamed ?? surfaceDef?.label ?? "") || zone;
+  const pillIcon = surfaceDef?.icon ?? null;
+  const showsPill = isOpen && isFloating && (minimized || isPoppedOut);
   useMinimizedPanel(
     zone,
-    isOpen && (minimized || isPoppedOut)
+    showsPill
       ? {
           label: pillLabel,
           icon: pillIcon,
@@ -401,17 +409,9 @@ export const ContextPanel = memo(function ContextPanel({
   );
 
   const floatingBar =
-    !hasMinimizedBar && isOpen && (minimized || isPoppedOut) ? (
+    !hasMinimizedBar && showsPill ? (
       <DockFloatingBar
-        items={[
-          pillLabel !== undefined
-            ? {
-                key: zone,
-                label: pillLabel,
-                icon: pillIcon ?? null,
-              }
-            : { key: zone, zone },
-        ]}
+        items={[{ key: zone, label: pillLabel, icon: pillIcon }]}
         onRestore={handleRestore}
       />
     ) : null;
@@ -423,7 +423,7 @@ export const ContextPanel = memo(function ContextPanel({
         variant={isFloating ? "floating" : "docked"}
         open={dockedOpen}
         expanded={zoneView.isExpanded}
-        minimized={minimized}
+        minimized={isFloating && minimized}
         manualSize={zoneView.manualSize}
         otherSideReserved={zoneView.otherSideReserved}
         floatingRect={isFloating ? floatingRect : undefined}
@@ -455,7 +455,7 @@ export const ContextPanel = memo(function ContextPanel({
         }
         onResizeCommit={handleResizeCommit}
         onResizeSettled={notifyZoneResizeSettled}
-        onMinimize={() => setMinimized(true)}
+        onMinimize={isFloating ? () => setMinimized(true) : undefined}
         onRectCommit={isFloating ? setFloatingRect : undefined}
         onRenameCommit={isFloating ? setRenamed : undefined}
         onBodyMount={registerBody}

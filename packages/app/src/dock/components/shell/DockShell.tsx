@@ -103,6 +103,10 @@ export function DockShell(_props: Props) {
                 enabled: shell.railPeekEnabled,
                 onChange: shell.setRailPeekEnabled,
               }}
+              floatZone={{
+                visible: shell.floatZoneVisible,
+                onChange: shell.setFloatZoneVisible,
+              }}
             />
           }
           showOrderNumbers={shell.revealOrderNumbers}
@@ -151,7 +155,10 @@ export function DockShell(_props: Props) {
       // or focuses above the others.
       floatingZones={
         <>
-          <FloatZone />
+          <FloatZone
+            visible={shell.floatZoneVisible}
+            onVisibleChange={shell.setFloatZoneVisible}
+          />
           <FloatingPanelCards />
         </>
       }

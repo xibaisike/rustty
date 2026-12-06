@@ -71,7 +71,7 @@ const DialogOverlay = React.forwardRef<
       ref={ref as React.Ref<HTMLDivElement>}
       data-slot="dialog-overlay"
       className={cn(
-        "oc-glass-backdrop fixed inset-0 z-50 bg-surface-overlay/60",
+        "oc-glass-backdrop fixed inset-0 z-[110] bg-surface-overlay/60",
         "transition-opacity duration-150 ease-out",
         "data-[starting-style]:opacity-0 data-[ending-style]:opacity-0",
         className,
@@ -133,7 +133,7 @@ function DialogContent({
       <DialogOverlay className="rounded-none" {...backdropProps} />
       <div
         className={cn(
-          "fixed inset-0 z-50 flex items-center justify-center pointer-events-none p-4",
+          "fixed inset-0 z-[110] flex items-center justify-center pointer-events-none p-4",
           layerClassName,
         )}
       >

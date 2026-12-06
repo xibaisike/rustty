@@ -10,9 +10,9 @@ import { SURFACE_ZONES, type SurfaceZone } from "../zone/zoneHosts";
  * Model — the shell chrome layout around the workspace (design D1/D2/D3):
  * the session sidebar's open state and committed width, the right rail's
  * user composition (saved order + hidden set), the rail hover-preview user
- * setting, the narrow-viewport overlay (which host it shows, and which host
- * the user touched most recently), and the digit chord's hold-to-reveal
- * timing that drives the rail's order-number reveal.
+ * setting, the floating zone's visibility, the narrow-viewport overlay (which
+ * host it shows, and which host the user touched most recently), and the digit
+ * chord's hold-to-reveal timing that drives the rail's order-number reveal.
  *
  * Plain class, no React import, no IO: the persisted profile is injected as
  * a `ShellLayoutDataSource` at the composition root
@@ -36,6 +36,9 @@ export interface ShellLayoutSnapshot {
   railHidden: string[];
   /** The rail's hover-preview user setting (persisted; on by default). */
   railPeekEnabled: boolean;
+  /** The floating zone card's visibility (persisted; on by default). While
+   * off, the card collapses and its tabs wait in the bottom bar. */
+  floatZoneVisible: boolean;
   /** Viewport under 600px: the shell switches to hamburger + overlay. */
   isNarrow: boolean;
   /** The narrow overlay's visibility and the host it shows. */
@@ -85,6 +88,7 @@ export class ShellLayoutModel {
       railOrder: [...(saved.rightOrder ?? [])],
       railHidden: [...(saved.rightHidden ?? [])],
       railPeekEnabled: saved.railPeek ?? true,
+      floatZoneVisible: saved.floatVisible ?? true,
       isNarrow: init.narrow,
       overlayOpen: false,
       overlayHost: null,
@@ -111,6 +115,7 @@ export class ShellLayoutModel {
       rightOrder: state.railOrder,
       rightHidden: state.railHidden,
       railPeek: state.railPeekEnabled,
+      floatVisible: state.floatZoneVisible,
     });
   }
 
@@ -148,6 +153,12 @@ export class ShellLayoutModel {
   setRailPeekEnabled = (enabled: boolean): void => {
     if (this.store.getState().railPeekEnabled === enabled) return;
     this.#emit({ railPeekEnabled: enabled });
+    this.#persist();
+  };
+
+  setFloatZoneVisible = (visible: boolean): void => {
+    if (this.store.getState().floatZoneVisible === visible) return;
+    this.#emit({ floatZoneVisible: visible });
     this.#persist();
   };
 

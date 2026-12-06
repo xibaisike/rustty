@@ -20,9 +20,8 @@
   overscroll-behavior: contain;
 }
 
-// loading / missing / invalid / error message frame — also rendered standalone
-// as the pane layer's Suspense fallback (paneContent.tsx), so it must read
-// centered in any flex-column host, not only inside .notebook-surface.
+// missing / invalid / error message frame — centered in any flex-column
+// host; the loading state wears the shared PaneState instead.
 .notebook-surface-state {
   margin: auto;
   max-width: 42rem;

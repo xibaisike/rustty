@@ -1,6 +1,7 @@
 import { Button } from "@ttyx/ui-kit";
 import { CodeEditor } from "@ttyx/ui-kit/monaco";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { PaneState } from "../../dock/components/surface/PaneState";
 import { openFile } from "../../dock/fileActions";
 import {
   consumePendingReveal,
@@ -18,6 +19,9 @@ import {
   saveFileText,
   type TextFile,
 } from "../../utils/fileApi";
+import { glyphSelector } from "../common/ThemeIconImage";
+import { WarningIcon } from "../icons";
+import { useResolvedIconTheme } from "../../theme";
 import { monacoLanguageForPath } from "./languages";
 
 interface Props {
@@ -57,6 +61,8 @@ export function FileEditor({ path, onPathNavigate }: Props) {
     [path],
   );
   const navigate = onPathNavigate ?? openFile;
+
+  const resolvedIconTheme = useResolvedIconTheme();
 
   // LSP attachment (change add-lsp-editor-integration, tasks 7.1–7.3):
   // reactive on catalog/enablement, released on unmount or path change. The
@@ -168,20 +174,51 @@ export function FileEditor({ path, onPathNavigate }: Props) {
   }, [path, save]);
 
   if (loadState.status === "loading") {
-    return <div className="file-editor-state">Loading {path}…</div>;
+    return <PaneState spin>Loading {path}…</PaneState>;
   }
 
   if (loadState.status === "error") {
+    const status =
+      loadState.error instanceof FileApiError ? loadState.error.status : null;
     return (
-      <div className="file-editor-state file-editor-error">
-        <strong>Unable to open {path}</strong>
-        <span>{errorMessage(loadState.error)}</span>
-        <a href={createFileDownloadUrl(path)} download>
-          Download file
-        </a>
-        <button type="button" onClick={() => void load()}>
-          Retry
-        </button>
+      <div
+        role="alert"
+        className="pane-enter flex h-full flex-col items-center justify-center p-6"
+      >
+        <div className="relative w-full max-w-md overflow-hidden rounded-lg border border-[var(--status-error-border)] bg-[var(--surface-elevated)] text-left shadow-[var(--oc-shadow-floating)]">
+          <span
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-x-0 top-0 h-24 bg-[radial-gradient(120%_100%_at_50%_0%,var(--status-error-background),transparent_70%)]"
+          />
+          <div className="relative flex items-start gap-3 p-4">
+            <span className="grid size-9 shrink-0 place-items-center rounded-md border border-[var(--status-error-border)] bg-[var(--status-error-background)] text-[var(--status-error)]">
+              <WarningIcon size={16} />
+            </span>
+            <div className="min-w-0 flex-1">
+              <strong className="typography-ui-label block break-all text-foreground">
+                Unable to open <span className="typography-code">{path}</span>
+              </strong>
+              <span className="typography-micro mt-0.5 block text-muted-foreground">
+                {errorMessage(loadState.error)}
+              </span>
+            </div>
+            {status !== null && (
+              <span className="typography-micro shrink-0 rounded border border-[var(--status-error-border)] px-1.5 py-0.5 font-mono text-[var(--status-error)]">
+                {status}
+              </span>
+            )}
+          </div>
+          <div className="relative flex items-center gap-2 border-t border-[color-mix(in_srgb,var(--interactive-border)_60%,transparent)] bg-[color-mix(in_srgb,var(--surface-muted)_60%,transparent)] px-4 py-3">
+            <Button size="sm" variant="outline" onClick={() => void load()}>
+              Retry
+            </Button>
+            <Button asChild size="sm" variant="ghost">
+              <a href={createFileDownloadUrl(path)} download>
+                Download file
+              </a>
+            </Button>
+          </div>
+        </div>
       </div>
     );
   }
@@ -192,6 +229,7 @@ export function FileEditor({ path, onPathNavigate }: Props) {
       value={editorContent}
       language={monacoLanguageForPath(path)}
       path={path}
+      pathIcon={glyphSelector(resolvedIconTheme, path) ?? undefined}
       pathSiblings={loadPathSiblings}
       onPathNavigate={navigate}
       dirty={dirty}

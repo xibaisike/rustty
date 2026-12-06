@@ -188,6 +188,51 @@ describe("SettingsDialog sections", () => {
   });
 });
 
+describe("SettingsDialog floating zone visibility", () => {
+  function FloatHarness({ onChange }: { onChange: (v: boolean) => void }) {
+    const [visible, setVisible] = useState(true);
+    return (
+      <SettingsDialog
+        open
+        onOpenChange={() => {}}
+        initialSection="features"
+        floatZone={{
+          visible,
+          onChange: (next) => {
+            setVisible(next);
+            onChange(next);
+          },
+        }}
+      />
+    );
+  }
+
+  it("shows the toggle in Features and applies a change immediately", async () => {
+    const changes: boolean[] = [];
+    render(<FloatHarness onChange={(v) => changes.push(v)} />);
+    await screen.findByRole("dialog");
+
+    const toggle = screen.getByRole("switch", { name: "Show floating zone" });
+    expect(toggle.getAttribute("aria-checked")).toBe("true");
+
+    fireEvent.click(toggle);
+    expect(changes).toEqual([false]);
+    expect(toggle.getAttribute("aria-checked")).toBe("false");
+
+    fireEvent.click(toggle);
+    expect(changes).toEqual([false, true]);
+    expect(toggle.getAttribute("aria-checked")).toBe("true");
+  });
+
+  it("omits the toggle when the shell does not hand the setting in", async () => {
+    await openDialog();
+    fireEvent.click(screen.getByRole("tab", { name: "Features" }));
+    expect(
+      screen.queryByRole("switch", { name: "Show floating zone" }),
+    ).toBeNull();
+  });
+});
+
 describe("SettingsDialog unsaved-changes guard", () => {
   it("asks before leaving a dirty section and keeps it on Keep editing", async () => {
     let dirty = true;
@@ -282,61 +327,65 @@ describe("SettingsDialog theme picker", () => {
     ).toBe("false");
   });
 
-  it("paints previews from the theme record's own colors", async () => {
+  it("paints each card as a terminal window in the active mode", async () => {
     await openDialog();
     const card = screen.getByRole("button", { name: "Catppuccin theme" });
 
-    // Terminal previews: the record's dark/light terminal palettes.
-    const dark = card.querySelector(
-      '.ttyd-settings__preview[data-variant="dark"]',
-    ) as HTMLElement;
-    const light = card.querySelector(
-      '.ttyd-settings__preview[data-variant="light"]',
-    ) as HTMLElement;
-    // jsdom normalizes hex colors to rgb() in inline styles.
-    expect(dark.style.background).toBe("rgb(24, 24, 37)"); // #181825
-    expect(light.style.background).toBe("rgb(239, 241, 245)"); // #eff1f5
+    // The card's surfaces come from the record's light palette (mocked system).
+    expect(card.style.getPropertyValue("--term-bg")).toBe("#eff1f5");
+    expect(card.style.getPropertyValue("--term-ink")).toBe("#4c4f69");
 
-    // Chrome swatches: the record's own token values.
-    const darkSwatches = [
+    // Prompt line and ANSI chips carry the record's own ansi colors.
+    const words = [
       ...card.querySelectorAll(
-        '.ttyd-settings__chrome-swatches[data-variant="dark"] i',
+        ".ttyd-settings__term-line > span:not(.ttyd-settings__term-cursor)",
       ),
     ] as HTMLElement[];
-    expect(darkSwatches.map((swatch) => swatch.style.background)).toEqual([
-      "rgb(24, 24, 37)", // #181825
-      "rgb(205, 214, 244)", // #cdd6f4
+    expect(words.map((word) => word.style.color)).toEqual([
+      "rgb(176, 176, 2)", // ansiB green
+      "rgb(176, 176, 4)", // ansiB blue
+      "rgb(176, 176, 3)", // ansiB yellow
     ]);
-    // The light preview is the active one under the (mocked) light system.
-    expect(light.className).toContain("ttyd-settings__preview--active");
-    expect(dark.className).not.toContain("ttyd-settings__preview--active");
+    const chips = [
+      ...card.querySelectorAll(".ttyd-settings__term-chips i"),
+    ] as HTMLElement[];
+    expect(chips).toHaveLength(8);
+    expect(chips[0].style.background).toBe("rgb(176, 176, 0)"); // ansiB black
+
+    // No separate swatch rows or preview blocks remain on the card.
+    expect(
+      card.querySelectorAll(
+        ".ttyd-settings__chrome-swatches, .ttyd-settings__preview",
+      ),
+    ).toHaveLength(0);
+  });
+
+  it("repaints the cards when the resolved mode changes", async () => {
+    await openDialog();
+    const card = screen.getByRole("button", { name: "Catppuccin theme" });
+    expect(card.style.getPropertyValue("--term-bg")).toBe("#eff1f5");
+
+    fireEvent.click(screen.getByRole("radio", { name: "Dark" }));
+    expect(card.style.getPropertyValue("--term-bg")).toBe("#181825");
+    expect(card.style.getPropertyValue("--term-ink")).toBe("#cdd6f4");
   });
 
   it("marks a dark-only theme as falling back to the default in light", async () => {
     await openDialog();
     const card = screen.getByRole("button", { name: "Dracula theme" });
 
-    const missing = card.querySelector(
-      '.ttyd-settings__preview--missing[data-variant="light"]',
-    );
-    expect(missing?.textContent).toContain("light");
-    expect(missing?.textContent).toContain("falls back to Default");
-    // Its dark preview is real.
-    const dark = card.querySelector(
-      '.ttyd-settings__preview[data-variant="dark"]',
-    ) as HTMLElement;
-    expect(dark.style.background).toBe("rgb(40, 42, 54)"); // #282a36
+    const comment = card.querySelector(".ttyd-settings__term-comment");
+    expect(comment?.textContent).toContain("light");
+    expect(comment?.textContent).toContain("falls back to Default");
+    // Painted with the default theme's light terminal palette.
+    expect(card.style.getPropertyValue("--term-bg")).toBe("#f8f9fa");
   });
 
-  it("the default theme shows the kit-default chrome hint instead of swatches", async () => {
+  it("the default theme paints its own terminal palette", async () => {
     await openDialog();
     const card = screen.getByRole("button", { name: "Terax Default theme" });
-    expect(
-      card.querySelectorAll(".ttyd-settings__chrome-swatches i"),
-    ).toHaveLength(0);
-    expect(
-      card.querySelectorAll(".ttyd-settings__chrome-swatches-hint").length,
-    ).toBe(2);
+    expect(card.style.getPropertyValue("--term-bg")).toBe("#f8f9fa");
+    expect(card.style.getPropertyValue("--term-ink")).toBe("#20252b");
   });
 
   it("applies a theme immediately on selection", async () => {

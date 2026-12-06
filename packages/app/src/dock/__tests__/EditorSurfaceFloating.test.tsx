@@ -55,7 +55,7 @@ async function waitForFloatingCard(): Promise<HTMLElement> {
 
 function openEditor(): void {
   act(() => {
-    openSurface(EDITOR_SURFACE_ID, "src/a.ts");
+    openSurface(EDITOR_SURFACE_ID, "src/a.ts", { home: "right" });
   });
 }
 
@@ -184,9 +184,7 @@ describe("the editor surface's zone frame", () => {
     openEditor();
     const card = await waitForFloatingCard();
 
-    fireEvent.click(
-      within(card).getByRole("button", { name: "Rename panel" }),
-    );
+    fireEvent.click(within(card).getByRole("button", { name: "Rename panel" }));
     const input = screen.getByRole("textbox", { name: "Rename panel" });
     fireEvent.change(input, { target: { value: "  Scratch  " } });
     fireEvent.keyDown(input, { key: "Enter" });

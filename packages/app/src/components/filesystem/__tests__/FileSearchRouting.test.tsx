@@ -100,17 +100,17 @@ describe("FileSearchPanel routing", () => {
     await filenameSearch("tool");
 
     fireEvent.click(screen.getByText("src/tool.py"));
-    expect(openVimFile).toHaveBeenCalledWith("src/tool.py", "right");
+    expect(openVimFile).toHaveBeenCalledWith("src/tool.py", "center");
     expect(openSurface).not.toHaveBeenCalled();
 
     fireEvent.click(screen.getByText("docs/tool.md"));
     expect(openSurface).toHaveBeenCalledWith("notebook", "docs/tool.md", {
-      home: "right",
+      home: "center",
     });
 
     fireEvent.click(screen.getByText("src/tool.ts"));
     expect(openSurface).toHaveBeenLastCalledWith("editor", "src/tool.ts", {
-      home: "right",
+      home: "center",
     });
     // Plain filename activation stores no reveal intent.
     expect(consumePendingReveal("src/tool.ts")).toBeNull();
@@ -152,7 +152,7 @@ describe("FileSearchPanel routing", () => {
     // The reveal rides the open-file seam: editor surface plus a pending
     // position the Monaco editor will consume on load.
     expect(openSurface).toHaveBeenCalledWith("editor", "src/tool.ts", {
-      home: "right",
+      home: "center",
     });
     expect(consumePendingReveal("src/tool.ts")).toEqual({
       line: 42,

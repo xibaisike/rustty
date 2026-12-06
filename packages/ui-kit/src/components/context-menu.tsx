@@ -39,7 +39,7 @@ function ContextMenuContent({ className, positionerClassName, children, style, o
 
   return (
     <BaseContextMenu.Portal>
-      <BaseContextMenu.Positioner className={cn("z-50", positionerClassName)}>
+      <BaseContextMenu.Positioner className={cn("z-[120]", positionerClassName)}>
         <BaseContextMenu.Popup
           data-slot="dropdown-menu-content"
           style={{

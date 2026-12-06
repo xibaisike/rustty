@@ -677,8 +677,8 @@ describe("DockShell digit surface switching", () => {
     ));
     const { container } = render(<DockShell />);
     act(() => {
-      openSurface(EDITOR_SURFACE_ID, "a.ts");
-      openSurface(EDITOR_SURFACE_ID, "b.ts");
+      openSurface(EDITOR_SURFACE_ID, "a.ts", { home: "right" });
+      openSurface(EDITOR_SURFACE_ID, "b.ts", { home: "right" });
     });
     const right = zoneAside(container, "right");
     act(() => {
@@ -1217,7 +1217,7 @@ describe("DockShell content-driven rail entries", () => {
     registerDefaultPanels();
     const { container } = render(<DockShell />);
     act(() => {
-      openSurface(EDITOR_SURFACE_ID, "a.ts");
+      openSurface(EDITOR_SURFACE_ID, "a.ts", { home: "right" });
     });
     expect(railIconLabels()).toEqual(["info", "files", "git", "editor"]);
     expect(activeSurfaceOfZone(getSurfaceZonesState(), "right")).toBe("editor");
@@ -1244,7 +1244,7 @@ describe("DockShell content-driven rail entries", () => {
     registerDefaultPanels();
     render(<DockShell />);
     act(() => {
-      openSurface(EDITOR_SURFACE_ID, "a.ts");
+      openSurface(EDITOR_SURFACE_ID, "a.ts", { home: "right" });
     });
     // Editor is the 4th visible entry while its file lives in a zone.
     expect(railIconLabels()).toEqual(["info", "files", "git", "editor"]);
@@ -1268,8 +1268,8 @@ describe("DockShell content-driven rail entries", () => {
     registerDefaultPanels();
     render(<DockShell />);
     act(() => {
-      openSurface(EDITOR_SURFACE_ID, "a.ts");
-      openSurface(EDITOR_SURFACE_ID, "b.ts");
+      openSurface(EDITOR_SURFACE_ID, "a.ts", { home: "right" });
+      openSurface(EDITOR_SURFACE_ID, "b.ts", { home: "right" });
     });
     // Editor is the 4th visible entry: Ctrl+4 activates its newest file.
     pressKey("4", { ctrlKey: true });

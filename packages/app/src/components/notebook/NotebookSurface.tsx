@@ -28,6 +28,7 @@ import { OverlayScrollbar } from "@ttyx/ui-kit";
 import { NotebookContextProvider, NotebookDocument } from "@ttyx/xterm-kit";
 import * as React from "react";
 
+import { PaneState } from "../../dock/components/surface/PaneState";
 import {
   loadNotebookRuntime,
   type NotebookRuntime,
@@ -81,7 +82,8 @@ export function NotebookSurface({ path }: NotebookSurfaceProps) {
   // Pagehide force-save of the document (8.2 wiring, app level): the
   // sidecars ride the shared PagehideFlushPolicy; the doc auto-save gets its
   // own listener bound to the ready runtime.
-  const persistence = state.status === "ready" ? state.runtime.persistence : null;
+  const persistence =
+    state.status === "ready" ? state.runtime.persistence : null;
   const workspaceFiles = React.useMemo(
     () =>
       state.status === "ready"
@@ -130,13 +132,18 @@ export function NotebookSurface({ path }: NotebookSurfaceProps) {
 
   const message = describeState(state, path);
   return (
-    <section className="notebook-surface" data-path={path} data-state={state.status}>
-      <div
-        className="notebook-surface-state"
-        role={state.status === "loading" ? "status" : "alert"}
-      >
-        {message}
-      </div>
+    <section
+      className="notebook-surface"
+      data-path={path}
+      data-state={state.status}
+    >
+      {state.status === "loading" ? (
+        <PaneState spin>{message}</PaneState>
+      ) : (
+        <div className="notebook-surface-state" role="alert">
+          {message}
+        </div>
+      )}
     </section>
   );
 }

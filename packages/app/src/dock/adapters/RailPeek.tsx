@@ -1,12 +1,12 @@
-import { useState } from "react";
 import { DockRailPeek } from "@ttyx/ui-kit";
+import { useLayoutEffect, useState } from "react";
 import { ZoneHeaderSlotProvider } from "../components/zone/zoneHeaderSlot";
 import type { RailPeek } from "../controller/RailPeekController";
 import {
+  type SurfaceZone,
   sizeOfSurface,
   useShallow,
   useSurfaceZones,
-  type SurfaceZone,
 } from "../controller/SurfaceZonesController";
 import { getPanelById, isSurfacePanel } from "../surface/SidebarRegistry";
 import { isInstanceSurface } from "../surface/surfaceInstances";
@@ -50,6 +50,58 @@ export function RailPeekPanel({ zone, peek }: Props) {
   // The previewed panel publishes its own toolbar into this card's header,
   // through a slot of its own, so the docked zone's header is left alone.
   const [headerSlot, setHeaderSlot] = useState<HTMLDivElement | null>(null);
+
+  // Adhere to the rail icon: the card sits level with the icon that summoned
+  // it, not centred on the edge. The icon marks itself while peeked
+  // (`data-rail-peeking`); measuring it against the card's lane gives the
+  // card's offset and the pop's growth origin. Re-measured when the card or
+  // lane resizes (content loading, window) and once the entrance transform
+  // settles, since a rect read mid-pop carries the animation's transform.
+  useLayoutEffect(() => {
+    const aside = peek.overlayRef.current;
+    // No layout engine (test environment): nothing to measure or place.
+    if (
+      aside === null ||
+      peekedSurfaceId === null ||
+      zone === "bottom" ||
+      typeof ResizeObserver === "undefined"
+    ) {
+      return undefined;
+    }
+    const place = () => {
+      const card = aside.querySelector<HTMLElement>(".ttyd-zone__card");
+      const icon =
+        Array.from(
+          document.querySelectorAll<HTMLElement>("[data-rail-peeking]"),
+        ).find((el) => el.dataset.railPeeking === peekedSurfaceId) ?? null;
+      if (card === null || icon === null) return;
+      const lane = aside.getBoundingClientRect();
+      const mark = icon.getBoundingClientRect();
+      const centerY = mark.top + mark.height / 2 - lane.top;
+      const top = Math.max(
+        0,
+        Math.min(
+          centerY - card.offsetHeight / 2,
+          aside.clientHeight - card.offsetHeight,
+        ),
+      );
+      aside.style.setProperty("--ttyd-rail-peek-offset", `${top}px`);
+      aside.style.setProperty("--ttyd-rail-peek-origin-y", `${centerY}px`);
+    };
+    place();
+    const observer = new ResizeObserver(place);
+    observer.observe(aside);
+    const card = aside.querySelector(".ttyd-zone__card");
+    if (card !== null) observer.observe(card);
+    const settled = (event: AnimationEvent) => {
+      if (event.target === aside) place();
+    };
+    aside.addEventListener("animationend", settled);
+    return () => {
+      observer.disconnect();
+      aside.removeEventListener("animationend", settled);
+    };
+  }, [peekedSurfaceId, zone, peek.overlayRef]);
 
   if (!shown || entry === null || panel === undefined) return null;
 

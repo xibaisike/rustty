@@ -175,6 +175,46 @@ describe("pop-out presentation", () => {
     expect(screen.getByRole("button", { name: "info" })).toBeTruthy();
   });
 
+  test("the floating card's close button closes the panel, not docks it", async () => {
+    render(<DockShell />);
+    await popOutInfo();
+
+    fireEvent.click(
+      within(floatingCardOf("right") as HTMLElement).getByRole("button", {
+        name: "Close panel",
+      }),
+    );
+
+    // The card is gone and the panel did not snap back into the dock.
+    await waitFor(() => expect(floatingCardOf("right")).toBeNull());
+    expect(panelOnScreen("info")).toBe(false);
+    expect(dockedCardOf("right")).toBeNull();
+    // The rail icon returns, unlit.
+    const icon = screen.getByRole("button", { name: "info" });
+    expect(icon.getAttribute("aria-pressed")).toBe("false");
+  });
+
+  test("closing a floating card leaves another surface's docked seat alone", async () => {
+    render(<DockShell />);
+    await popOutInfo();
+
+    // Another surface takes the zone's docked seat while info floats.
+    fireEvent.click(screen.getByRole("button", { name: "files" }));
+    await waitFor(() => expect(panelOnScreen("files")).toBe(true));
+
+    fireEvent.click(
+      within(floatingCardOf("right") as HTMLElement).getByRole("button", {
+        name: "Close panel",
+      }),
+    );
+
+    await waitFor(() => expect(floatingCardOf("right")).toBeNull());
+    expect(panelOnScreen("info")).toBe(false);
+    // The zone keeps showing files.
+    expect(dockedCardOf("right")).not.toBeNull();
+    expect(panelOnScreen("files")).toBe(true);
+  });
+
   test("two panels from the same zone float at once", async () => {
     render(<DockShell />);
     await popOutInfo();
@@ -201,7 +241,9 @@ describe("pop-out presentation", () => {
 
     // Docking one back leaves the other floating.
     fireEvent.click(
-      document.querySelector('[data-floating-pill="surface:info"]') as HTMLElement,
+      document.querySelector(
+        '[data-floating-pill="surface:info"]',
+      ) as HTMLElement,
     );
     await waitFor(() =>
       expect(

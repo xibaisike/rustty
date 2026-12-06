@@ -9,11 +9,21 @@
 // One card per popped-out surface: several panels can float at once, even panels
 // that share a zone, so the layer lists the popped-out surfaces themselves.
 import { type DockFloatingRect, DockFloatingZoneFrame } from "@ttyx/ui-kit";
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { ZoneHeaderSlotProvider } from "../components/zone/zoneHeaderSlot";
-import { activateSurface } from "../controller/SurfaceZonesController";
+import {
+  activateSurface,
+  activeSurfaceOfZone,
+  closeZone,
+  getSurfaceZonesState,
+} from "../controller/SurfaceZonesController";
 import { getPanelById } from "../surface/SidebarRegistry";
 import { isInstanceSurface } from "../surface/surfaceInstances";
+import {
+  clearPanelCardView,
+  loadPanelCardView,
+  savePanelCardView,
+} from "../zone/floatLayoutPersistence";
 import type { SurfaceZone } from "../zone/zoneHosts";
 import { useFloatingZones } from "./FloatingZones";
 import { useMinimizedPanel } from "./MinimizedPanels";
@@ -32,6 +42,7 @@ function PoppedOutPanelCard({
   rect,
   onRectCommit,
   onDock,
+  onClose,
   name,
   onRenameCommit,
 }: {
@@ -39,17 +50,24 @@ function PoppedOutPanelCard({
   surfaceId: string;
   rect: DockFloatingRect;
   onRectCommit: (rect: DockFloatingRect) => void;
-  /** The card closes by docking the panel back into its zone. */
+  /** The pill's second click docks the panel back into its zone. */
   onDock: () => void;
+  /** The card's close control closes the panel; it does not dock it. */
+  onClose: () => void;
   name: string;
   onRenameCommit: (name: string) => void;
 }) {
   const panel = getPanelById(surfaceId);
   const Content = panel?.content;
   const [headerSlot, setHeaderSlot] = useState<HTMLDivElement | null>(null);
-  const [minimized, setMinimized] = useState(false);
-  const [expanded, setExpanded] = useState(false);
+  const [savedCard] = useState(() => loadPanelCardView(surfaceId));
+  const [minimized, setMinimized] = useState(savedCard.minimized ?? false);
+  const [expanded, setExpanded] = useState(savedCard.expanded ?? false);
   const label = name || panel?.label || "";
+
+  useEffect(() => {
+    savePanelCardView(surfaceId, { minimized, expanded });
+  }, [surfaceId, minimized, expanded]);
 
   // The pop-out's stand-in in the shell's bottom bar (the rail icon's place
   // while the panel floats): the first click brings the card back, the next
@@ -85,7 +103,7 @@ function PoppedOutPanelCard({
       }
       floatingRect={rect}
       minimized={minimized}
-      onClose={onDock}
+      onClose={onClose}
       onToggleExpanded={() => setExpanded((current) => !current)}
       onMinimize={() => setMinimized(true)}
       onRectCommit={onRectCommit}
@@ -116,9 +134,10 @@ const cascadedRect = (index: number): DockFloatingRect => {
 
 /**
  * One popped-out panel's card. Stable for the life of the pop-out (keyed by
- * surface): it owns the card's viewport rect and renamed name, and docks the
- * panel back on close. Instance-surface pop-outs carry the zone's tab list and
- * stay with the zone frame; they are not handled here.
+ * surface): it owns the card's viewport rect and renamed name. Closing the
+ * card closes the panel; the pill's second click docks it back instead.
+ * Instance-surface pop-outs carry the zone's tab list and stay with the zone
+ * frame; they are not handled here.
  */
 function PanelPopOut({
   surfaceId,
@@ -130,14 +149,35 @@ function PanelPopOut({
   index: number;
 }) {
   const floatingZones = useFloatingZones();
-  const [rect, setRect] = useState<DockFloatingRect>(() => cascadedRect(index));
-  const [renamed, setRenamed] = useState<string | null>(null);
+  const [savedCard] = useState(() => loadPanelCardView(surfaceId));
+  const [rect, setRect] = useState<DockFloatingRect>(
+    () => savedCard.rect ?? cascadedRect(index),
+  );
+  const [renamed, setRenamed] = useState<string | null>(
+    savedCard.renamed ?? null,
+  );
+
+  useEffect(() => {
+    savePanelCardView(surfaceId, { rect, renamed });
+  }, [surfaceId, rect, renamed]);
 
   // Dock the panel back: the zone shows it again and the rail icon returns.
   const handleDock = useCallback(() => {
+    clearPanelCardView(surfaceId);
     activateSurface(surfaceId);
     floatingZones.dockSurface(surfaceId);
   }, [floatingZones, surfaceId]);
+
+  // Close the panel: the pop-out ends and the rail icon returns unlit. The
+  // zone closes only while this surface is what it shows — another surface
+  // taking the seat is not this card's to close.
+  const handleClose = useCallback(() => {
+    clearPanelCardView(surfaceId);
+    if (activeSurfaceOfZone(getSurfaceZonesState(), zone) === surfaceId) {
+      closeZone(zone);
+    }
+    floatingZones.dockSurface(surfaceId);
+  }, [floatingZones, surfaceId, zone]);
 
   return (
     <PoppedOutPanelCard
@@ -146,6 +186,7 @@ function PanelPopOut({
       rect={rect}
       onRectCommit={setRect}
       onDock={handleDock}
+      onClose={handleClose}
       name={renamed ?? ""}
       onRenameCommit={setRenamed}
     />

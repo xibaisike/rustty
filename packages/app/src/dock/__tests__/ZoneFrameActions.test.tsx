@@ -138,41 +138,33 @@ describe("zone frame actions", () => {
     ).toBeNull();
   });
 
-  test("minimizes a docked zone into a pill named after the zone", async () => {
+  test("a docked zone offers no minimize action", async () => {
     render(<DockShell />);
     act(() => activateSurface("info"));
 
     const docked = await waitForDockedCard("right");
-    fireEvent.click(
-      within(docked).getByRole("button", { name: "Minimize panel" }),
-    );
-
-    const pill = await waitForPill("right");
-    expect(pill.textContent).toContain("Right");
-    expect(pill.getAttribute("data-floating-pill-zone")).toBe("right");
-
-    fireEvent.click(pill);
-    await waitFor(() =>
-      expect(document.querySelector("[data-floating-bar]")).toBeNull(),
-    );
     expect(
-      document.querySelector('[data-context-zone="right"] [data-zone-card]')
-        ?.className,
-    ).not.toContain("ttyd-zone__card--closed");
+      within(docked).queryByRole("button", { name: "Minimize panel" }),
+    ).toBeNull();
   });
 
-  test("minimized docked zones share one bar", async () => {
+  test("minimized floating cards share one bar", async () => {
     render(<DockShell />);
     act(() => activateSurface("info"));
     act(() => activateSurface("lefty"));
 
     const right = await waitForDockedCard("right");
+    fireEvent.click(within(right).getByRole("button", { name: "Float panel" }));
     const left = await waitForDockedCard("left");
+    fireEvent.click(within(left).getByRole("button", { name: "Float panel" }));
+
+    const rightCard = await waitForFloatingCard("right");
+    const leftCard = await waitForFloatingCard("left");
     fireEvent.click(
-      within(right).getByRole("button", { name: "Minimize panel" }),
+      within(rightCard).getByRole("button", { name: "Minimize panel" }),
     );
     fireEvent.click(
-      within(left).getByRole("button", { name: "Minimize panel" }),
+      within(leftCard).getByRole("button", { name: "Minimize panel" }),
     );
 
     await waitFor(() => {
@@ -180,10 +172,10 @@ describe("zone frame actions", () => {
       expect(document.querySelectorAll("[data-floating-pill]")).toHaveLength(2);
     });
     expect(
-      screen.getByRole("button", { name: "Restore panel: Left" }),
+      screen.getByRole("button", { name: "Restore panel: Info" }),
     ).toBeTruthy();
     expect(
-      screen.getByRole("button", { name: "Restore panel: Right" }),
+      screen.getByRole("button", { name: "Restore panel: Lefty" }),
     ).toBeTruthy();
   });
 
@@ -246,7 +238,7 @@ describe("zone frame actions", () => {
 
   test("embeds the floating editor's shown tab in the center", async () => {
     render(<DockShell />);
-    act(() => openSurface(EDITOR_SURFACE_ID, "src/a.ts"));
+    act(() => openSurface(EDITOR_SURFACE_ID, "src/a.ts", { home: "right" }));
     const floating = await waitForFloatingCard("right");
 
     fireEvent.click(
@@ -269,5 +261,65 @@ describe("zone frame actions", () => {
         document.querySelector('[data-center-host] [data-pane-id="src/a.ts"]'),
       ).not.toBeNull(),
     );
+  });
+});
+
+describe("floating zone visibility setting", () => {
+  const savedLayout = () =>
+    JSON.parse(localStorage.getItem("ttyd-sidebar-active") ?? "{}") as {
+      floatVisible?: boolean;
+    };
+
+  test("the Features toggle hides the card into the bar and persists", async () => {
+    render(<DockShell />);
+    act(() => openSurface(EDITOR_SURFACE_ID, "src/a.ts", { home: "float" }));
+    const floating = await waitForFloatingCard("float");
+
+    fireEvent.click(screen.getByRole("button", { name: "Settings" }));
+    fireEvent.click(await screen.findByRole("tab", { name: "Features" }));
+    const toggle = screen.getByRole("switch", { name: "Show floating zone" });
+    expect(toggle.getAttribute("aria-checked")).toBe("true");
+
+    fireEvent.click(toggle);
+    expect(toggle.getAttribute("aria-checked")).toBe("false");
+    await waitFor(() =>
+      expect(floating.getAttribute("data-floating-minimized")).toBe("true"),
+    );
+    expect(savedLayout().floatVisible).toBe(false);
+    // The hidden card keeps its way back: a Floating pill in the bottom bar.
+    const pill = await waitForPill("float");
+    expect(pill.textContent).toContain("Floating");
+
+    fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+
+    // Restoring from the pill turns the setting back on, so the two agree.
+    fireEvent.click(pill);
+    await waitFor(() =>
+      expect(floating.hasAttribute("data-floating-minimized")).toBe(false),
+    );
+    expect(savedLayout().floatVisible).toBe(true);
+  });
+
+  test("a profile saved with the zone hidden opens float tabs into the bar", async () => {
+    localStorage.setItem(
+      "ttyd-sidebar-active",
+      JSON.stringify({ floatVisible: false }),
+    );
+    render(<DockShell />);
+    act(() => openSurface(EDITOR_SURFACE_ID, "src/a.ts", { home: "float" }));
+
+    const floating = await waitForFloatingCard("float");
+    await waitFor(() =>
+      expect(floating.getAttribute("data-floating-minimized")).toBe("true"),
+    );
+    const pill = await waitForPill("float");
+
+    fireEvent.click(pill);
+    await waitFor(() =>
+      expect(floating.hasAttribute("data-floating-minimized")).toBe(false),
+    );
+    expect(floating.querySelector('[data-pane-id="src/a.ts"]')).not.toBeNull();
+    expect(savedLayout().floatVisible).toBe(true);
   });
 });

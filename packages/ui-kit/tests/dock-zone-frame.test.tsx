@@ -1,8 +1,9 @@
 // Dock zone frame (change extract-dock-layout-into-ui-kit): the controlled
 // zone chrome. Resizing reports one settled size through `onResizeCommit`
-// (clamped to the zone minimum and the work-area ceiling), a caller-given size
-// is rendered exactly, expanding overlays the work area behind a spacer, and
-// close keeps the card in the accessibility tree until its animation settles.
+// (clamped to the work-area ceiling; a release below the zone minimum closes
+// the zone instead), a caller-given size is rendered exactly, expanding
+// overlays the work area behind a spacer, and close keeps the card in the
+// accessibility tree until its animation settles.
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import {
@@ -72,7 +73,7 @@ function renderFrame(props: Partial<DockZoneFrameProps> = {}) {
 }
 
 describe("DockZoneFrame", () => {
-  it("commits the clamped size once on release, never during the drag", () => {
+  it("commits the size once on release, never during the drag", () => {
     const { container, onResizeCommit } = renderFrame();
     const handle = container.querySelector('[role="separator"]') as HTMLElement;
     expect(sizeVarOf(asideOf(container))).toBe("360px");
@@ -82,16 +83,39 @@ describe("DockZoneFrame", () => {
     });
     // Right zone: growing clientX shrinks it toward its window edge. Several
     // move frames inside one follow interval never emit a commit.
-    dispatchWindowPointer("pointermove", 800);
-    dispatchWindowPointer("pointermove", 700);
+    dispatchWindowPointer("pointermove", 430);
+    dispatchWindowPointer("pointermove", 420);
     expect(onResizeCommit).not.toHaveBeenCalled();
 
     act(() => {
-      dispatchWindowPointer("pointerup", 900);
+      dispatchWindowPointer("pointerup", 420);
     });
-    // 360 - (400 - 800) = -40 → clamped to the 320px minimum.
+    // 360 - (400 - 420) = 340, above the 320px minimum.
     expect(onResizeCommit).toHaveBeenCalledTimes(1);
-    expect(onResizeCommit).toHaveBeenCalledWith(320);
+    expect(onResizeCommit).toHaveBeenCalledWith(340);
+  });
+
+  it("a drag released below the zone minimum closes the zone", () => {
+    const { container, onClose, onResizeCommit } = renderFrame();
+    // 360 - (800 - 400) = -40: the pointer asked for less than the minimum.
+    dragResize(container, 400, 800);
+    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(onResizeCommit).not.toHaveBeenCalled();
+  });
+
+  it("a drag that dips below the minimum and returns commits without closing", () => {
+    const { container, onClose, onResizeCommit } = renderFrame();
+    const handle = container.querySelector('[role="separator"]') as HTMLElement;
+    act(() => {
+      fireEvent.pointerDown(handle, { clientX: 400, pointerId: POINTER_ID });
+    });
+    dispatchWindowPointer("pointermove", 800); // below the minimum…
+    dispatchWindowPointer("pointermove", 420); // …and back above it
+    act(() => {
+      dispatchWindowPointer("pointerup", 420);
+    });
+    expect(onClose).not.toHaveBeenCalled();
+    expect(onResizeCommit).toHaveBeenCalledWith(340);
   });
 
   it("clamps a resize to the work-area ceiling", () => {

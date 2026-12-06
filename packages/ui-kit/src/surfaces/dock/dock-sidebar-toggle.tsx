@@ -17,6 +17,7 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "../../components/tooltip";
+import { VscLayoutSidebarLeft } from "react-icons/vsc";
 import { useUiKitStrings } from "../../i18n";
 import { Icon } from "../../icon/Icon";
 
@@ -90,7 +91,7 @@ export function DockSidebarToggle({
             onPointerEnter={peekTriggerHandlers?.onPointerEnter}
             onPointerLeave={peekTriggerHandlers?.onPointerLeave}
           >
-            <Icon name="layout-left" />
+            <VscLayoutSidebarLeft />
           </button>
         </TooltipTrigger>
         <TooltipContent side="bottom" sideOffset={6}>

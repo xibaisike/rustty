@@ -3,6 +3,7 @@ import { ServerOfflinePane } from "../../../components/server/ServerOfflinePane"
 import { SessionTerminal } from "../../../components/terminal/index";
 import { isServerAvailable } from "../../../server/endpoint";
 import type { AppConfig } from "../../appConfig";
+import { PaneState } from "./PaneState";
 import { registerPaneContent } from "./SurfacePanes";
 
 /**
@@ -49,13 +50,7 @@ export function registerPaneContentFactories(config: AppConfig): void {
   registerPaneContent("editor", (path) =>
     createElement(
       Suspense,
-      {
-        fallback: createElement(
-          "div",
-          { className: "file-editor-state" },
-          "Loading editor…",
-        ),
-      },
+      { fallback: createElement(PaneState, { spin: true }, "Loading editor…") },
       createElement(LazyFileEditor, { path }),
     ),
   );
@@ -63,13 +58,7 @@ export function registerPaneContentFactories(config: AppConfig): void {
   registerPaneContent("diff", (contentId) =>
     createElement(
       Suspense,
-      {
-        fallback: createElement(
-          "div",
-          { className: "m-3 typography-micro italic text-muted-foreground" },
-          "Loading diff…",
-        ),
-      },
+      { fallback: createElement(PaneState, { spin: true }, "Loading diff…") },
       createElement(LazyGitDiffViewer, { contentId }),
     ),
   );
@@ -82,11 +71,7 @@ export function registerPaneContentFactories(config: AppConfig): void {
     createElement(
       Suspense,
       {
-        fallback: createElement(
-          "div",
-          { className: "notebook-surface-state" },
-          "Loading notebook…",
-        ),
+        fallback: createElement(PaneState, { spin: true }, "Loading notebook…"),
       },
       createElement(LazyNotebookSurface, { path }),
     ),

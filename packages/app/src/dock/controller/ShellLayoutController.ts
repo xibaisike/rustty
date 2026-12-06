@@ -472,6 +472,12 @@ function useShellLayoutResult() {
     },
     [model],
   );
+  const setFloatZoneVisible = useCallback(
+    (visible: boolean) => {
+      model.setFloatZoneVisible(visible);
+    },
+    [model],
+  );
 
   // One result object the view renders from. Deliberately not outer-memoized:
   // the DockShell destructures it into props of non-memoized children (the
@@ -496,6 +502,7 @@ function useShellLayoutResult() {
     handleToggleSurface,
     setRailOrder,
     setRailPeekEnabled,
+    setFloatZoneVisible,
     handleSidebarWidthChange,
     handleHamburger,
     closeOverlay,

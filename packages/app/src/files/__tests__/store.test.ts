@@ -15,8 +15,8 @@ describe("file routing store", () => {
     localStorage.clear();
   });
 
-  test("starts empty and defaults to the right area", () => {
-    expect(getFileRouting()).toEqual({ rules: [], defaultArea: "right" });
+  test("starts empty and defaults to the center area", () => {
+    expect(getFileRouting()).toEqual({ rules: [], defaultArea: "center" });
   });
 
   test("adds a normalized rule and persists it", () => {
@@ -25,7 +25,7 @@ describe("file routing store", () => {
     const raw = JSON.parse(localStorage.getItem("ttyd-file-routing") as string);
     expect(raw).toEqual({
       v: 1,
-      data: { rules: [{ suffix: "py", editor: "vim" }], defaultArea: "right" },
+      data: { rules: [{ suffix: "py", editor: "vim" }], defaultArea: "center" },
     });
   });
 
@@ -58,7 +58,7 @@ describe("file routing store", () => {
     expect(getFileRouting().rules).toEqual([]);
   });
 
-  test("stores the default area and falls back to right for unknown data", async () => {
+  test("stores the default area and falls back to center for unknown data", async () => {
     setDefaultOpenArea("bottom");
     expect(getFileRouting().defaultArea).toBe("bottom");
 
@@ -76,7 +76,7 @@ describe("file routing store", () => {
     const fresh = await import("../store");
     expect(fresh.getFileRouting()).toEqual({
       rules: [{ suffix: "py", editor: "vim" }],
-      defaultArea: "right",
+      defaultArea: "center",
     });
   });
 
@@ -112,7 +112,10 @@ describe("file routing store", () => {
     vi.resetModules();
     localStorage.setItem("ttyd-file-routing", "nope");
     const fresh = await import("../store");
-    expect(fresh.getFileRouting()).toEqual({ rules: [], defaultArea: "right" });
+    expect(fresh.getFileRouting()).toEqual({
+      rules: [],
+      defaultArea: "center",
+    });
   });
 
   test("caps a stored list at 100 rules", async () => {

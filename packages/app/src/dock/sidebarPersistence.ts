@@ -41,6 +41,10 @@ const STORAGE_KEY = "ttyd-sidebar-active";
  * - `railPeek` — whether resting the mouse on a rail icon previews that
  *   surface; absent means on, the way the affordance shipped.
  *
+ * The floating zone's visibility joins the same key:
+ * - `floatVisible` — whether the floating zone card shows over the workspace;
+ *   absent means on. While off, its tabs wait in the bottom bar.
+ *
  * The right side's `right` field is legacy: it predates the zone layout and
  * is only ever read (the zone store's one-way migration seed), never
  * written. The shell persists the right side's selection through the zone
@@ -56,6 +60,7 @@ export interface PersistedSidebarState {
   rightOrder?: string[];
   rightHidden?: string[];
   railPeek?: boolean;
+  floatVisible?: boolean;
 }
 
 export interface SidebarViewState {
@@ -74,6 +79,7 @@ export interface PersistedShellLayout {
   rightOrder?: string[];
   rightHidden?: string[];
   railPeek?: boolean;
+  floatVisible?: boolean;
 }
 
 export function saveActivePanels(state: PersistedShellLayout): void {
@@ -146,6 +152,11 @@ export function loadActivePanels(): PersistedSidebarState {
     // absent — which the shell reads as on, the shipped default.
     if (typeof (parsed as Record<string, unknown>).railPeek === "boolean") {
       state.railPeek = (parsed as Record<string, unknown>).railPeek as boolean;
+    }
+    // The floating zone's visibility: same boolean rule, same on-by-default.
+    if (typeof (parsed as Record<string, unknown>).floatVisible === "boolean") {
+      state.floatVisible = (parsed as Record<string, unknown>)
+        .floatVisible as boolean;
     }
     return state;
   } catch {

@@ -19,7 +19,7 @@ export const OPEN_AREAS = [
 ] as const;
 export type OpenArea = (typeof OPEN_AREAS)[number];
 
-export const DEFAULT_OPEN_AREA: OpenArea = "right";
+export const DEFAULT_OPEN_AREA: OpenArea = "center";
 export const MAX_ROUTING_RULES = 100;
 export const MAX_SUFFIX_LENGTH = 64;
 

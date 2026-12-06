@@ -213,7 +213,6 @@
   min-height: 34px;
   flex-shrink: 0;
   border-bottom: 1px solid var(--border);
-  background: var(--card);
   user-select: none;
 }
 
@@ -359,15 +358,29 @@
   display: contents;
 }
 
+/* The cards' confined stacking floor: one fixed, click-through context below
+   the modal tier (dialogs portal to the body at 50). A card's interaction
+   raise (50, 51, …) orders it against its peers inside this layer and can
+   never lift it over a dialog, the drop hint (60), or the shell chrome. The
+   bar stays outside the wrapper — in the narrow layout it climbs to 95. */
+.ttyd-floating-cards {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  pointer-events: none;
+}
+
 /* A fixed card over the viewport: the caller supplies left/top/width/height
    from `floatingRect` (or the card is maximized, inset from every edge). The
    docked size transitions do not apply — only the minimize fade does.
-   50 is the idle base layer; `DockFloatingZoneFrame` writes an inline z-index
-   when the user presses or focuses one card, so the last interaction sits on
-   top. The 51 below is only the drag/resize fallback before that happens. */
+   50 is the idle base layer inside `.ttyd-floating-cards`;
+   `DockFloatingZoneFrame` writes an inline z-index when the user presses or
+   focuses one card, so the last interaction sits on top. The 51 below is only
+   the drag/resize fallback before that happens. */
 .ttyd-zone--floating {
   position: fixed;
   z-index: 50;
+  pointer-events: auto;
   height: auto;
   /* The card's shadow needs room outside the aside, unlike a docked zone
      whose gutters are its own and whose aside clips them. */
@@ -384,6 +397,7 @@
   width: 100%;
   height: 100%;
   background: var(--surface-elevated, var(--background));
+  border: 1px solid var(--color-accent);
 }
 
 /* The floating card's tab strip slot between header and body; a docked zone
@@ -400,6 +414,15 @@
   inset: var(--lit-card-margin, 8px);
   width: auto;
   height: auto;
+}
+
+/* Maximized, the card's start-top corner reaches the shell's corner where the
+   drawer toggle sits: the title yields the toggle's footprint so the chrome
+   never covers the name. */
+.ttyd-shell:has(.ttyd-control-cluster)
+  .ttyd-zone--floating-maximized
+  .ttyd-zone__title {
+  margin-inline-start: 40px;
 }
 
 /* Minimized into the floating bar: the card stays mounted (its content keeps
@@ -735,13 +758,12 @@
   display: contents;
 }
 
-/* Fused: with a panel beside it — a docked zone or a live preview card —
-   the strip and that card are one surface, so the edge they share loses its
-   radius and its second border. Standing alone, the strip keeps its own
-   rounded card. */
+/* Fused: with a docked panel beside it the strip and that card are one
+   surface, so the edge they share loses its radius and its second border.
+   Standing alone — or beside only a hover preview, which is a lit card of
+   its own — the strip keeps its own rounded card. */
 .ttyd-context-column:has(.ttyd-zone--right[data-context-panel-open="true"])
-  .ttyd-context-rail__content,
-.ttyd-context-column:has(.ttyd-rail-peek--right) .ttyd-context-rail__content {
+  .ttyd-context-rail__content {
   border-top-left-radius: 0;
   border-bottom-left-radius: 0;
 }
@@ -749,8 +771,7 @@
 /* Reaching into the zone's own card is deliberate: only in this column is a
    right zone ever flush against the rail, and the seam belongs here. */
 .ttyd-context-column:has(.ttyd-zone--right[data-context-panel-open="true"])
-  .ttyd-zone__card,
-.ttyd-context-column:has(.ttyd-rail-peek--right) .ttyd-zone__card {
+  .ttyd-zone__card {
   border-top-right-radius: 0;
   border-bottom-right-radius: 0;
   border-right-width: 0;
@@ -995,46 +1016,137 @@
      against. */
 }
 
+/* A lit card, not a docked slab: inset from the window edges by the same
+   margin the floating cards keep, rounded on every corner, and never fused
+   into the rail. Side previews hug their content's height (capped at the
+   room available) and sit level with the rail icon that summoned them —
+   the adapter measures the icon and publishes the offset; the pop grows
+   out of the edge at that same level. */
 .ttyd-rail-peek--right {
-  top: 0;
-  bottom: 0;
-  right: 0;
-  /* Not the window's edge but the rail's: the card fuses into the context
-     column beside the icon strip, so it keeps the gutters a docked card has
-     — flush with the rail, inset at the top and bottom where the row keeps
-     room for every card. */
-  width: min(var(--ttyd-rail-peek-size, 320px), 100%);
-  --ttyd-rail-peek-shift-x: 100%;
+  top: var(--lit-card-margin, 8px);
+  bottom: var(--lit-card-margin, 8px);
+  right: var(--lit-card-margin, 8px);
+  width: min(
+    var(--ttyd-rail-peek-size, 320px),
+    calc(100% - 2 * var(--lit-card-margin, 8px))
+  );
+  --ttyd-rail-peek-shift-x: 12px;
   --ttyd-rail-peek-shift-y: 0;
+  transform-origin: right var(--ttyd-rail-peek-origin-y, 50%);
 }
 
 .ttyd-rail-peek--left {
   top: var(--lit-card-margin, 8px);
-  bottom: 0;
-  left: 0;
-  width: min(var(--ttyd-rail-peek-size, 320px), 100%);
-  padding: 0 0 var(--lit-card-margin, 8px);
-  --ttyd-rail-peek-shift-x: -100%;
+  bottom: var(--lit-card-margin, 8px);
+  left: var(--lit-card-margin, 8px);
+  width: min(
+    var(--ttyd-rail-peek-size, 320px),
+    calc(100% - 2 * var(--lit-card-margin, 8px))
+  );
+  --ttyd-rail-peek-shift-x: -12px;
   --ttyd-rail-peek-shift-y: 0;
+  transform-origin: left var(--ttyd-rail-peek-origin-y, 50%);
 }
 
 .ttyd-rail-peek--bottom {
-  left: 0;
-  right: 0;
-  bottom: 0;
-  height: min(var(--ttyd-rail-peek-size, 160px), 100%);
+  left: var(--lit-card-margin, 8px);
+  right: var(--lit-card-margin, 8px);
+  bottom: var(--lit-card-margin, 8px);
+  height: min(
+    var(--ttyd-rail-peek-size, 160px),
+    calc(100% - 2 * var(--lit-card-margin, 8px))
+  );
   --ttyd-rail-peek-shift-x: 0;
-  --ttyd-rail-peek-shift-y: 100%;
+  --ttyd-rail-peek-shift-y: 12px;
+  transform-origin: center bottom;
 }
 
-/* The docked card's height comes from its zone's aside; a floating card
-   fills the box the zone edge gives it. Every peek card mounts the kit's
-   `oc-glass-floating` tier, so the lift says the box is above the work area
-   rather than beside it — the same shadow grammar as the floating cards. */
-.ttyd-rail-peek .ttyd-zone__card {
-  background: color-mix(in srgb, var(--card) 96%, transparent);
+/* The preview is brief company over the work area, so it takes the kit's
+   glass material — a translucent elevated tint with backdrop blur — instead
+   of a docked card's opaque paint, and a lighter hairline-and-sheen chrome
+   to match. Side cards hug their content (never a sliver: a floor keeps a
+   sparse surface readable) and ride the icon-anchored offset; a bottom card
+   fills the remembered-height box its zone edge gives it. */
+.ttyd-rail-peek .ttyd-zone__litcard {
   width: 100%;
+  height: auto;
+  border-radius: 10px;
+  min-height: 120px;
+  max-height: 100%;
+  align-self: flex-start;
+  margin-top: var(--ttyd-rail-peek-offset, 0px);
+  background: color-mix(in srgb, var(--surface-elevated) 90%, transparent);
+  border: 1px solid var(--color-accent);
+  box-shadow:
+    inset 0 0 0 1px color-mix(in srgb, var(--border) 90%, transparent),
+    inset 0 1px 0 rgb(255 255 255 / 0.08),
+    var(--oc-shadow-floating);
+  filter: drop-shadow(2px 4px 6px var(--oc-glass-blur));
+}
+
+.ttyd-rail-peek--bottom .ttyd-zone__card {
   height: 100%;
+  min-height: 0;
+  margin-top: 0;
+  align-self: stretch;
+}
+
+/* The docked body grows into a fixed-height card (flex-basis 0); a peek
+   card's height comes from its content instead, so the body contributes its
+   own size and only shrinks when the card hits the room available. */
+.ttyd-rail-peek .ttyd-zone__body {
+  flex: 0 1 auto;
+}
+
+.ttyd-rail-peek--bottom .ttyd-zone__body {
+  flex: 1 1 0;
+}
+
+.ttyd-rail-peek .ttyd-zone__header {
+  border-bottom-color: color-mix(in srgb, var(--border) 60%, transparent);
+}
+
+/* The arrival highlight: a ring in the focus colour blooms once as the card
+   pops in, then fades, leaving the glass chrome. Above the content, never a
+   pointer target. */
+.ttyd-rail-peek .ttyd-zone__card::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 1000;
+  border-radius: inherit;
+  pointer-events: none;
+  opacity: 0;
+  box-shadow:
+    inset 0 0 0 1px color-mix(in srgb, var(--ring) 80%, transparent),
+    inset 0 0 24px color-mix(in srgb, var(--ring) 20%, transparent);
+  animation: ttyd-rail-peek-highlight 700ms ease-out;
+}
+
+@keyframes ttyd-rail-peek-highlight {
+  0% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+@supports not (
+    (-webkit-backdrop-filter: blur(1px)) or
+    (backdrop-filter: blur(1px))
+  ) {
+  .ttyd-rail-peek .ttyd-zone__card {
+    background: var(--surface-elevated);
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .ttyd-rail-peek .ttyd-zone__card {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    background: var(--surface-elevated);
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -1044,14 +1156,22 @@
     animation: none !important;
     transition: none;
   }
+
+  .ttyd-rail-peek .ttyd-zone__card::after {
+    animation: none;
+  }
 }
 
+/* The pop: a short step out of the edge plus a scale-up, not a full-edge
+   slide — the card arrives like a popover, growing from the edge it lives
+   on (transform-origin per zone above). */
 @keyframes ttyd-rail-peek-in {
   from {
     transform: translate(
-      var(--ttyd-rail-peek-shift-x),
-      var(--ttyd-rail-peek-shift-y)
-    );
+        var(--ttyd-rail-peek-shift-x),
+        var(--ttyd-rail-peek-shift-y)
+      )
+      scale(0.96);
     opacity: 0;
   }
   to {
@@ -1067,9 +1187,10 @@
   }
   to {
     transform: translate(
-      var(--ttyd-rail-peek-shift-x),
-      var(--ttyd-rail-peek-shift-y)
-    );
+        var(--ttyd-rail-peek-shift-x),
+        var(--ttyd-rail-peek-shift-y)
+      )
+      scale(0.96);
     opacity: 0;
   }
 }
