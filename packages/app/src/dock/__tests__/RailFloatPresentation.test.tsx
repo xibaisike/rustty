@@ -209,7 +209,7 @@ describe("rail float drop presentation", () => {
     // The icon left the rail…
     expect(screen.queryByRole("button", { name: "info" })).toBeNull();
     // …for a pill naming the surface in the shell's one bottom bar.
-    const pill = await waitForPill("right");
+    const pill = await waitForPill("surface:info");
     expect(document.querySelectorAll("[data-floating-bar]")).toHaveLength(1);
     expect(pill.textContent).toContain("info");
     // The other rail icons stay.
@@ -237,13 +237,13 @@ describe("rail float drop presentation", () => {
     await waitFor(() =>
       expect(card.getAttribute("data-floating-minimized")).toBe("true"),
     );
-    // Still exactly one pill for the zone, not one per state.
+    // Still exactly one pill for the pop-out, not one per state.
     expect(
-      document.querySelectorAll('[data-floating-pill="right"]'),
+      document.querySelectorAll('[data-floating-pill="surface:info"]'),
     ).toHaveLength(1);
 
     // First click brings the floating card back, still popped out.
-    fireEvent.click(await waitForPill("right"));
+    fireEvent.click(await waitForPill("surface:info"));
     await waitFor(() =>
       expect(card.hasAttribute("data-floating-minimized")).toBe(false),
     );
@@ -251,7 +251,7 @@ describe("rail float drop presentation", () => {
     expect(screen.queryByRole("button", { name: "info" })).toBeNull();
 
     // Second click docks it back into the zone and the rail.
-    fireEvent.click(await waitForPill("right"));
+    fireEvent.click(await waitForPill("surface:info"));
     await waitFor(() => expect(floatingCardOf("right")).toBeNull());
     expect(screen.getByRole("button", { name: "info" })).toBeTruthy();
   });

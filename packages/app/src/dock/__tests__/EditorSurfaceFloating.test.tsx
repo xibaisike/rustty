@@ -184,8 +184,8 @@ describe("the editor surface's zone frame", () => {
     openEditor();
     const card = await waitForFloatingCard();
 
-    fireEvent.doubleClick(
-      card.querySelector(".ttyd-zone__title") as HTMLElement,
+    fireEvent.click(
+      within(card).getByRole("button", { name: "Rename panel" }),
     );
     const input = screen.getByRole("textbox", { name: "Rename panel" });
     fireEvent.change(input, { target: { value: "  Scratch  " } });

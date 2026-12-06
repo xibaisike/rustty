@@ -29,10 +29,10 @@ export interface DockZoneRename {
 }
 
 /**
- * The in-place rename state machine: a title double-click or the pencil starts
- * the session, Enter or blur commits a trimmed changed value, Escape cancels.
- * One session settles once — Enter commits and the input unmounts, which may
- * still dispatch a blur to the same handler.
+ * The in-place rename state machine: the pencil starts the session, Enter or
+ * blur commits a trimmed changed value, Escape cancels. One session settles
+ * once — Enter commits and the input unmounts, which may still dispatch a
+ * blur to the same handler.
  */
 export function useZoneRename({
   name,
@@ -104,11 +104,7 @@ export function ZoneHeaderTitle({
 }): ReactElement {
   const strings = useUiKitStrings();
   return (
-    <div
-      className="ttyd-zone__title"
-      title={rename.canRename ? strings.dock.renamePanel : undefined}
-      onDoubleClick={rename.canRename ? rename.startRename : undefined}
-    >
+    <div className="ttyd-zone__title">
       {rename.isRenaming ? (
         <input
           ref={rename.inputRef}
@@ -127,7 +123,20 @@ export function ZoneHeaderTitle({
           onPointerDown={(event) => event.stopPropagation()}
         />
       ) : (
-        <span className="ttyd-zone__title-label">{title ?? name}</span>
+        <>
+          <span className="ttyd-zone__title-label">{title ?? name}</span>
+          {rename.canRename ? (
+            <button
+              type="button"
+              className="ttyd-zone__action ttyd-zone__rename"
+              onClick={rename.startRename}
+              title={strings.dock.renamePanel}
+              aria-label={strings.dock.renamePanel}
+            >
+              <Icon name="pencil" />
+            </button>
+          ) : null}
+        </>
       )}
     </div>
   );
@@ -135,10 +144,6 @@ export function ZoneHeaderTitle({
 
 export interface ZoneHeaderActionsProps {
   isExpanded: boolean;
-  /** The rename control is the floating card's: a docked zone has no header
-   * title to edit. Both it and `onStartRename` must be given to offer it. */
-  canRename?: boolean;
-  onStartRename?: () => void;
   /** Docked only: pop the zone out into a floating card. */
   onFloat?: () => void;
   /** Floating only: embed the card into the center zone. */
@@ -155,12 +160,10 @@ export interface ZoneHeaderActionsProps {
 }
 
 /** The header's trailing window controls, in one order for both variants:
- * rename (floating only), float (docked only) or embed in center (floating
- * only), minimize, expand/maximize, close. */
+ * float (docked only) or embed in center (floating only), minimize,
+ * expand/maximize, close. The rename trigger lives in the title block. */
 export function ZoneHeaderActions({
   isExpanded,
-  canRename = false,
-  onStartRename,
   onFloat,
   onEmbedToCenter,
   onMinimize,
@@ -175,17 +178,6 @@ export function ZoneHeaderActions({
       className="ttyd-zone__actions"
       {...(noDrag ? { "data-zone-no-drag": "" } : {})}
     >
-      {canRename && onStartRename ? (
-        <button
-          type="button"
-          className="ttyd-zone__action"
-          onClick={onStartRename}
-          title={strings.dock.renamePanel}
-          aria-label={strings.dock.renamePanel}
-        >
-          <Icon name="pencil" />
-        </button>
-      ) : null}
       {onFloat ? (
         <button
           type="button"

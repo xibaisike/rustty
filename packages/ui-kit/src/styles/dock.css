@@ -318,6 +318,20 @@
   outline-offset: -1px;
 }
 
+/* The in-place rename trigger rides beside the title label, quieter and
+   smaller than the trailing window controls. */
+.ttyd-zone__rename {
+  width: 20px;
+  height: 20px;
+  flex-shrink: 0;
+}
+
+.ttyd-zone__rename svg {
+  width: 12px;
+  height: 12px;
+  color: inherit;
+}
+
 .ttyd-zone__body {
   position: relative;
   flex: 1 1 0;
@@ -1437,8 +1451,8 @@
 /* Collapsed and not peeking: faded out and inert (the shell sets `inert`);
    the column clips it at zero width. */
 .ttyd-session-sidebar__content:not(
-    .ttyd-session-sidebar__content--peek
-  )[inert] {
+  .ttyd-session-sidebar__content--peek
+)[inert] {
   opacity: 0;
   user-select: none;
   pointer-events: none;

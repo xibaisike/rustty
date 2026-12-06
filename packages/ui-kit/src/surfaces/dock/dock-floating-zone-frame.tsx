@@ -8,6 +8,7 @@ import {
   type CSSProperties,
   type ReactElement,
   type KeyboardEvent as ReactKeyboardEvent,
+  type MouseEvent as ReactMouseEvent,
   type PointerEvent as ReactPointerEvent,
   useCallback,
   useEffect,
@@ -211,7 +212,6 @@ export function DockFloatingZoneFrame({
 }: DockFloatingZoneFrameProps): ReactElement | null {
   const rect = floatingRect ?? FLOATING_DEFAULT_RECT;
   const rename = useZoneRename({ name, onRenameCommit });
-  const canRename = rename.canRename;
   const canMove = onRectCommit !== undefined && !isExpanded && !minimized;
   const canResize = onRectCommit !== undefined && !isExpanded && !minimized;
 
@@ -293,6 +293,17 @@ export function DockFloatingZoneFrame({
       event.preventDefault();
     },
     [canMove, rect],
+  );
+
+  // Double-click on the bare title bar toggles maximize, like a native
+  // window; the header's own controls keep their gestures.
+  const handleHeaderDoubleClick = useCallback(
+    (event: ReactMouseEvent<HTMLElement>) => {
+      const target = event.target instanceof Element ? event.target : null;
+      if (target?.closest("button, input, [data-zone-no-drag]")) return;
+      onToggleExpanded();
+    },
+    [onToggleExpanded],
   );
 
   // Window-level listeners, like the docked resize: pointer capture on a
@@ -519,6 +530,7 @@ export function DockFloatingZoneFrame({
             canMove && "ttyd-zone__header--movable",
           )}
           onPointerDown={handleHeaderPointerDown}
+          onDoubleClick={handleHeaderDoubleClick}
         >
           <ZoneHeaderTitle title={title} name={name} rename={rename} />
           {/* The active surface's own toolbar lands here. Its controls opt
@@ -528,8 +540,6 @@ export function DockFloatingZoneFrame({
           <div ref={onHeaderSlotMount} className="ttyd-zone__toolbar" />
           <ZoneHeaderActions
             isExpanded={isExpanded}
-            canRename={canRename}
-            onStartRename={rename.startRename}
             onEmbedToCenter={onEmbedToCenter}
             onMinimize={onMinimize ? handleMinimize : undefined}
             onToggleExpanded={onToggleExpanded}

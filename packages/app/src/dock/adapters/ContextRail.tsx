@@ -226,10 +226,10 @@ export function ContextPanelRail({
   const setFloated = floatingZones.setFloated;
 
   // A popped-out panel's icon leaves the strip for the shell's bottom bar
-  // (`MinimizedPanels`): the zone frame registers the pill for as long as the
-  // pop-out holds, so the rail must not offer a second seat for it.
+  // (`MinimizedPanels`): its floating-layer card registers the pill for as long
+  // as the pop-out holds, so the rail must not offer a second seat for it.
   const railPanels = useMemo(() => {
-    const floatedIds = new Set<string>(Object.values(floatingZones.floated));
+    const floatedIds = new Set<string>(Object.keys(floatingZones.floated));
     return panels.filter((panel) => !floatedIds.has(panel.id));
   }, [panels, floatingZones.floated]);
 

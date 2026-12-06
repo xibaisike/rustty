@@ -34,6 +34,8 @@ export function ThemeIconImage({
   );
 }
 
+
+
 /**
  * The file glyph for `name` under the active icon theme: the theme's resolved
  * asset, or `undefined` when there is no usable glyph (no catalog, or the
@@ -45,14 +47,18 @@ export function fileGlyphNode(
   name: string,
 ): ReactNode {
   const glyphId = iconTheme ? resolveFileGlyph(iconTheme, name) : null;
-  if (!iconTheme || !glyphId || !iconTheme.glyphs[glyphId]) return undefined;
-  return (
-    <ThemeIconImage
-      themeId={iconTheme.id}
-      glyphId={glyphId}
-      className="size-3.5"
-    />
-  );
+  return renderIcon(iconTheme, glyphId!); 
+}
+
+export function glyphSelector(
+  iconTheme: IconThemeRecord | null,
+  name: string,) {
+    if (name.startsWith(PREFIX_GLYPH)) {
+     return renderIcon(iconTheme, name.slice(PREFIX_GLYPH.length)); 
+    }
+    return fileGlyphNode(iconTheme, name);
+ 
+
 }
 
 /** The folder glyph for `name`, reflecting its expansion state. */
@@ -64,6 +70,14 @@ export function folderGlyphNode(
   const glyphId = iconTheme
     ? resolveFolderGlyph(iconTheme, name, expanded)
     : null;
+  return renderIcon(iconTheme, glyphId!); 
+}
+
+
+const PREFIX_GLYPH = 'glyph:';
+
+function renderIcon(iconTheme: IconThemeRecord | null,
+  glyphId: string,) {
   if (!iconTheme || !glyphId || !iconTheme.glyphs[glyphId]) return undefined;
   return (
     <ThemeIconImage

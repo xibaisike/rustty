@@ -3,8 +3,8 @@
  * Generates the SVG icon sprite file from the @remixicon/react bundle.
  *
  * derived from: openchamber/scripts/generate-icon-sprite.mjs @ 2b94db847
- * Adapted for @ttyx/ui-kit: plain Node (no bun), kit paths, and an empty
- * custom-glyph registry (upstream product glyphs are openchamber's own).
+ * Adapted for @ttyx/ui-kit: plain Node (no bun), kit paths, and a custom
+ * glyph registry for the product's own marks.
  *
  * Usage: pnpm run icons:generate
  *
@@ -27,7 +27,14 @@ const outPath = resolve(repoRoot, "src/icon/sprite.ts");
  * Remixicon sizing and theme behavior. Example:
  *   ["brand-mark", `<path fill="currentColor" d="..."/>`],
  */
-const customIconData = new Map([]);
+const customIconData = new Map([
+  // The tty app mark (tauri/icons/app-icon.svg) as a monochrome 24x24 glyph:
+  // prompt chevron plus cursor block.
+  [
+    "tty",
+    `<path d="M4 5L11 12L4 19" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/><rect x="13.5" y="8.5" width="6.5" height="7" rx="1.4" fill="currentColor"/>`,
+  ],
+]);
 
 const source = readFileSync(remixPath, "utf-8");
 
@@ -190,6 +197,8 @@ const consumerRegisteredNames = [
   "layout-column",
   "layout-row",
   "terminal-box",
+  // Terminal tab strip (HostTabsRow): the tty app mark on terminal tabs.
+  "tty",
   "file-edit",
   "swap-box",
   "save",

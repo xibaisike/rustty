@@ -125,8 +125,13 @@ describe("zone frame actions", () => {
 
     const floating = await waitForFloatingCard("right");
     expect(floating.querySelector('[data-testid="panel-info"]')).not.toBeNull();
-    // The docked seat is gone: the floating aside is the only right frame.
-    expect(dockedCardOf("right")).toBeNull();
+    // The docked seat closes (the panel floats in the shell's layer): no open
+    // right seat remains while the card is up.
+    expect(
+      document.querySelector(
+        '[data-context-zone="right"][data-context-panel-open="true"]',
+      ),
+    ).toBeNull();
     // A single-instance panel has no center destination.
     expect(
       within(floating).queryByRole("button", { name: "Embed in center" }),
@@ -195,7 +200,8 @@ describe("zone frame actions", () => {
     fireEvent.click(
       within(floating).getByRole("button", { name: "Minimize panel" }),
     );
-    const pill = await waitForPill("right");
+    // A popped-out panel's pill is keyed by its surface, not its origin zone.
+    const pill = await waitForPill("surface:info");
     expect(pill.textContent).toContain("Info");
 
     fireEvent.click(pill);
