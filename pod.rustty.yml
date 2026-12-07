@@ -1,0 +1,12 @@
+apiVersion: v1
+kind: Pod
+metadata:
+  name: rustty
+spec:
+  containers:
+   - name: rustty
+     image: sikexibai/rustty:0.0.5
+     imagePullPolicy: IfNotPresent
+     ports:
+     - name: http
+       containerPort: 7681

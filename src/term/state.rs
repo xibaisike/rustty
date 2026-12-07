@@ -185,6 +185,7 @@ pub struct HistoryCell {
     pub italic: bool,
     pub underline: bool,
     pub inverse: bool,
+    pub stale: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -308,6 +309,9 @@ pub fn encode_cell(bytes: &mut Vec<u8>, cell: &HistoryCell) {
     if cell.inverse {
         cell_flags |= 1 << 5;
     }
+    if cell.stale {
+        cell_flags |= 1 << 6;
+    }
 
     bytes.push(cell_flags);
 
@@ -347,6 +351,7 @@ pub fn decode_cell(data: &[u8], offset: &mut usize) -> Result<HistoryCell, Strin
         italic: (cell_flags & (1 << 3)) != 0,
         underline: (cell_flags & (1 << 4)) != 0,
         inverse: (cell_flags & (1 << 5)) != 0,
+        stale: (cell_flags & (1 << 6)) != 0,
     })
 }
 

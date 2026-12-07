@@ -77,6 +77,7 @@ export function decodeCell(
       italic: (cellFlags & 0x08) !== 0,
       underline: (cellFlags & 0x10) !== 0,
       inverse: (cellFlags & 0x20) !== 0,
+      stale: (cellFlags & 0x40) !== 0,
     },
     offset,
   };

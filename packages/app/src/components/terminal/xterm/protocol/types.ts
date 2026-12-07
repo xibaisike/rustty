@@ -111,6 +111,7 @@ export interface HistoryCell {
   italic: boolean;
   underline: boolean;
   inverse: boolean;
+  stale: boolean;
 }
 
 export type TerminalColor =

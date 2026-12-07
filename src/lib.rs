@@ -14,12 +14,12 @@ mod osc7;
 mod processes;
 mod pty;
 mod session;
+mod shell;
 mod snapshot;
 mod term;
 mod term_state;
 mod theme_service;
 mod ws;
-mod shell;
 
 use std::net::SocketAddr;
 use std::sync::Arc;

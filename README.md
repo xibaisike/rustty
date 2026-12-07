@@ -77,15 +77,15 @@ target/debug/rustty -S -C cert.pem -K key.pem -c admin:correct-horse-battery-sta
 Everything bundled — server, web UI, appearance catalog — in one image:
 
 ```bash
-docker pull sikexibai/rustty:0.0.4
-docker run --rm -p 7681:7681 sikexibai/rustty:0.0.4
+docker pull sikexibai/rustty:0.0.5
+docker run --rm -p 7681:7681 sikexibai/rustty:0.0.5
 ```
 
 The container serves the web UI on port 7681 with its workspace rooted at
 `/workspace`; mount your own files to work on them:
 
 ```bash
-docker run --rm -p 7681:7681 -v "$PWD:/workspace" sikexibai/rustty:0.0.4
+docker run --rm -p 7681:7681 -v "$PWD:/workspace" sikexibai/rustty:0.0.5
 ```
 
 ## Server flags

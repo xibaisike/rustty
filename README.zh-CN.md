@@ -74,15 +74,15 @@ target/debug/rustty -S -C cert.pem -K key.pem -c admin:correct-horse-battery-sta
 服务器、Web UI、外观目录，一镜打包：
 
 ```bash
-docker pull sikexibai/rustty:0.0.4
-docker run --rm -p 7681:7681 sikexibai/rustty:0.0.4
+docker pull sikexibai/rustty:0.0.5
+docker run --rm -p 7681:7681 sikexibai/rustty:0.0.5
 ```
 
 容器在 7681 端口提供 Web UI，工作区根目录是 `/workspace`；把自己的文件
 挂载进去就能干活：
 
 ```bash
-docker run --rm -p 7681:7681 -v "$PWD:/workspace" sikexibai/rustty:0.0.4
+docker run --rm -p 7681:7681 -v "$PWD:/workspace" sikexibai/rustty:0.0.5
 ```
 
 ## 服务端参数

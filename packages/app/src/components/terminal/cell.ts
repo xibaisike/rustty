@@ -13,7 +13,12 @@ const BgFlags = {
 } as const;
 
 export function createCell(cell: HistoryCell): XtermCellData {
-  let fg = encodeColor(cell.fg);
+  // Stale cells keep their text and attributes but render in the theme's
+  // muted foreground (palette 8 / brightBlack) so restored tails read as
+  // not-current content.
+  let fg = cell.stale
+    ? encodeColor({ kind: "Indexed", value: 8 })
+    : encodeColor(cell.fg);
   let bg = encodeColor(cell.bg);
 
   if (cell.bold) fg |= FgFlags.BOLD;
@@ -44,5 +49,6 @@ export function blankCell(): HistoryCell {
     italic: false,
     underline: false,
     inverse: false,
+    stale: false,
   };
 }

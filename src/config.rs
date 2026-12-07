@@ -993,14 +993,16 @@ mod tests {
 
     #[test]
     fn ignore_pattern_flag_parses_into_the_config() {
-        let config =
-            Config::try_parse_from(["rustty", "--ignore-pattern", "/srv/.watchignore"]).expect("parse");
-        assert_eq!(config.ignore_pattern, Some(PathBuf::from("/srv/.watchignore")));
+        let config = Config::try_parse_from(["rustty", "--ignore-pattern", "/srv/.watchignore"])
+            .expect("parse");
+        assert_eq!(
+            config.ignore_pattern,
+            Some(PathBuf::from("/srv/.watchignore"))
+        );
 
         let config = Config::try_parse_from(["rustty"]).expect("parse");
         assert!(config.ignore_pattern.is_none());
     }
-
 
     #[test]
     fn help_lists_the_snapshot_dir_flag() {
@@ -1182,7 +1184,6 @@ mod tests {
             std::env::temp_dir().join("ttyx").join("agent-runs")
         );
     }
-
 
     /// Task 6.1: template resolution — a full engines document parses into
     /// templates, defaults apply, and unknown engines stay unknown.

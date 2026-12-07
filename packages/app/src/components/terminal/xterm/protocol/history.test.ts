@@ -60,6 +60,7 @@ function encodeCell(cell: HistoryCell): number[] {
   if (cell.italic) flags |= 0x08;
   if (cell.underline) flags |= 0x10;
   if (cell.inverse) flags |= 0x20;
+  if (cell.stale) flags |= 0x40;
   return [
     ...encodeVarUint(textBytes.length),
     ...Array.from(textBytes),
@@ -141,6 +142,7 @@ function makeCell(overrides: Partial<HistoryCell> = {}): HistoryCell {
     italic: false,
     underline: false,
     inverse: false,
+    stale: false,
     ...overrides,
   };
 }
@@ -505,6 +507,45 @@ describe("decodeScreenDiff (binary)", () => {
     }
   });
 
+  test("preserves the stale flag on diff cells", () => {
+    const cell = makeCell({ text: "t", stale: true });
+    const payload = concat(
+      [...SCREEN_DIFF_MAGIC, SCREEN_DIFF_VERSION],
+      encodeMetadata({
+        generation: 2,
+        base_revision: 9,
+        revision: 10,
+        active_screen: "normal",
+        screen_rows: 24,
+        columns: 80,
+        payloadSize: 1,
+      }),
+      encodeVarUint(0),
+      encodeVarUint(60),
+      [0],
+      encodeCellRuns([{ repeat: 1, cell }]),
+      encodeBackendTerm({ row: 0, column: 0, visible: true }, makeModes(), null),
+    );
+
+    const decoded = decodeScreenDiff(payload);
+    expect(decoded).not.toBeNull();
+    expect(decoded!.cell_runs[0].column).toBe(60);
+    expect(decoded!.cell_runs[0].cells[0].stale).toBe(true);
+  });
+
+  test("rejects an outdated binary diff version", () => {
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      const payload = concat(
+        [...SCREEN_DIFF_MAGIC, SCREEN_DIFF_VERSION - 1],
+        encodeVarUint(1),
+      );
+      expect(decodeScreenDiff(payload)).toBeNull();
+    } finally {
+      warnSpy.mockRestore();
+    }
+  });
+
   test("returns null when the magic is unknown", () => {
     const payload = new Uint8Array([0xff, 0xff, 0xff, 1, 0]);
     expect(decodeScreenDiff(payload)).toBeNull();
@@ -616,6 +657,43 @@ describe("decodeHistoryPage", () => {
     expect(decoded!.rows[0].cells[1].text).toBe("a");
     expect(decoded!.rows[0].cells[2].text).toBe("a");
     expect(decoded!.rows[0].cells[3].text).toBe("b");
+  });
+
+  test("preserves per-cell stale flags in a history row", () => {
+    const fresh = makeCell({ text: "a" });
+    const stale = makeCell({ text: "t", stale: true });
+    const payload = concat(
+      [...HISTORY_PAGE_MAGIC, HISTORY_PAGE_VERSION],
+      encodeVarUint(1), // generation
+      encodeVarUint(10), // start
+      encodeVarUint(11), // end
+      encodeVarUint(0), // oldest_row
+      encodeVarUint(1), // rowCount
+      [0], // rowFlags (not wrapped)
+      encodeCellRuns([
+        { repeat: 1, cell: fresh },
+        { repeat: 1, cell: stale },
+      ]),
+    );
+
+    const decoded = decodeHistoryPage(payload);
+    expect(decoded).not.toBeNull();
+    expect(decoded!.rows[0].cells[0].stale).toBe(false);
+    expect(decoded!.rows[0].cells[1].stale).toBe(true);
+    expect(decoded!.rows[0].cells[1].text).toBe("t");
+  });
+
+  test("rejects an outdated binary history page version", () => {
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      const payload = concat(
+        [...HISTORY_PAGE_MAGIC, HISTORY_PAGE_VERSION - 1],
+        encodeVarUint(1),
+      );
+      expect(decodeHistoryPage(payload)).toBeNull();
+    } finally {
+      warnSpy.mockRestore();
+    }
   });
 
   test("decodes a JSON history page when magic is absent", () => {

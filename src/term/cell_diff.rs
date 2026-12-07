@@ -4,9 +4,35 @@ use crate::{
         cons::{SCREEN_DIFF_MAGIC, SCREEN_DIFF_VERSION},
         decode_active_screen, decode_cells, decode_cursor, decode_header, decode_modes,
         decode_title, encode_active_screen, encode_cells, encode_cursor, encode_modes,
-        encode_title, CanonicalScreen, ScreenCellRun, ScreenDiff,
+        encode_title, CanonicalScreen, HistoryCell, ScreenCellRun, ScreenDiff,
     },
 };
+
+/// Push `cells` as runs that never mix stale and fresh cells, so the client
+/// can render each stale block as a unit.
+fn push_stale_split_runs(
+    cell_runs: &mut Vec<ScreenCellRun>,
+    row: u16,
+    start: u16,
+    wrapped: bool,
+    cells: &[HistoryCell],
+) {
+    let mut offset = 0;
+    while offset < cells.len() {
+        let stale = cells[offset].stale;
+        let mut end = offset + 1;
+        while end < cells.len() && cells[end].stale == stale {
+            end += 1;
+        }
+        cell_runs.push(ScreenCellRun {
+            row,
+            column: start + offset as u16,
+            wrapped,
+            cells: cells[offset..end].to_vec(),
+        });
+        offset = end;
+    }
+}
 
 pub fn screen_diff(
     generation: u64,
@@ -20,12 +46,13 @@ pub fn screen_diff(
         previous.screen.iter().zip(&current.screen).enumerate()
     {
         if previous_row.wrapped != current_row.wrapped {
-            cell_runs.push(ScreenCellRun {
-                row: row_index as u16,
-                column: 0,
-                wrapped: current_row.wrapped,
-                cells: current_row.cells.clone(),
-            });
+            push_stale_split_runs(
+                &mut cell_runs,
+                row_index as u16,
+                0,
+                current_row.wrapped,
+                &current_row.cells,
+            );
             continue;
         }
 
@@ -41,12 +68,13 @@ pub fn screen_diff(
             {
                 colum += 1;
             }
-            cell_runs.push(ScreenCellRun {
-                row: row_index as u16,
-                column: start as u16,
-                wrapped: current_row.wrapped,
-                cells: current_row.cells[start..colum].to_vec(),
-            })
+            push_stale_split_runs(
+                &mut cell_runs,
+                row_index as u16,
+                start as u16,
+                current_row.wrapped,
+                &current_row.cells[start..colum],
+            );
         }
     }
 
@@ -137,5 +165,86 @@ impl ScreenDiff {
             modes,
             title,
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::term::{ActiveScreen, CursorState, HistoryRow, TerminalColor, TerminalModes};
+
+    fn cell(text: &str, stale: bool) -> HistoryCell {
+        HistoryCell {
+            text: text.to_string(),
+            width: 1,
+            wide_continuation: false,
+            fg: TerminalColor::Named(0),
+            bg: TerminalColor::Named(0),
+            bold: false,
+            dim: false,
+            italic: false,
+            underline: false,
+            inverse: false,
+            stale,
+        }
+    }
+
+    fn screen(cells: Vec<HistoryCell>, wrapped: bool) -> CanonicalScreen {
+        CanonicalScreen {
+            active_screen: ActiveScreen::Normal,
+            screen_rows: 1,
+            columns: cells.len() as u16,
+            screen: vec![HistoryRow { wrapped, cells }],
+            cursor: CursorState {
+                row: 0,
+                column: 0,
+                visible: true,
+            },
+            modes: TerminalModes::default(),
+            title: None,
+        }
+    }
+
+    #[test]
+    fn changed_span_splits_at_stale_boundary() {
+        let previous = screen(
+            vec![
+                cell("a", false),
+                cell("b", false),
+                cell("c", false),
+                cell("d", false),
+            ],
+            false,
+        );
+        let current = screen(
+            vec![
+                cell("a", false),
+                cell("B", false),
+                cell("c", true),
+                cell("d", true),
+            ],
+            false,
+        );
+        let diff = screen_diff(1, 0, 1, &previous, &current);
+
+        assert_eq!(diff.cell_runs.len(), 2);
+        assert_eq!(diff.cell_runs[0].column, 1);
+        assert!(diff.cell_runs[0].cells.iter().all(|c| !c.stale));
+        assert_eq!(diff.cell_runs[1].column, 2);
+        assert!(diff.cell_runs[1].cells.iter().all(|c| c.stale));
+    }
+
+    #[test]
+    fn wrapped_change_reemits_row_as_stale_split_runs() {
+        let previous = screen(vec![cell("a", false), cell("b", true)], false);
+        let current = screen(vec![cell("a", false), cell("b", true)], true);
+        let diff = screen_diff(1, 0, 1, &previous, &current);
+
+        assert_eq!(diff.cell_runs.len(), 2);
+        assert_eq!(diff.cell_runs[0].column, 0);
+        assert!(!diff.cell_runs[0].cells[0].stale);
+        assert_eq!(diff.cell_runs[1].column, 1);
+        assert!(diff.cell_runs[1].cells[0].stale);
+        assert!(diff.cell_runs.iter().all(|r| r.wrapped));
     }
 }
