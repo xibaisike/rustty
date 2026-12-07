@@ -7,8 +7,13 @@ import {
   Switch,
   useConfirmDialog,
 } from "@ttyx/ui-kit";
-import type { ITheme } from "@xterm/xterm";
-import { type RefObject, useEffect, useRef, useState } from "react";
+import {
+  type CSSProperties,
+  type RefObject,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import { RailSurfacesSection } from "../../dock/components/rail/RailSurfacesDialog";
 import type { SidebarPanelDef } from "../../dock/surface/SidebarRegistry";
 import { themeCatalogModel } from "../../models/ThemeCatalogModel";
@@ -23,11 +28,11 @@ import {
   useThemeCatalog,
 } from "../../theme";
 import {
-  type ResolvedMode,
+  defaultTheme,
   resolveFileGlyph,
   resolveFolderGlyph,
+  resolveVariant,
   terminalPaletteFor,
-  tokensFor,
 } from "../../themeResolution";
 import type { IconThemeRecord, ThemeRecord } from "../../utils/themeApi";
 import { ThemeIconImage } from "../common/ThemeIconImage";
@@ -57,6 +62,12 @@ export interface RailSurfacesSettings {
 interface RailHoverPreviewSettings {
   enabled: boolean;
   onChange: (enabled: boolean) => void;
+}
+
+/** The floating zone's visibility, owned by the shell's persisted view state. */
+export interface FloatZoneVisibilitySettings {
+  visible: boolean;
+  onChange: (visible: boolean) => void;
 }
 
 /**
@@ -203,7 +214,7 @@ export const SETTINGS_SECTIONS: ReadonlyArray<{
     id: "features",
     label: "Features",
     group: "Personalize",
-    description: "Context rail hover preview and panel visibility.",
+    description: "Rail hover preview, floating zone, and panel visibility.",
   },
   {
     id: "server",
@@ -249,6 +260,42 @@ const MODES: Array<{ value: AppearanceMode; label: string }> = [
   { value: "dark", label: "Dark" },
 ];
 
+const MODE_ICON_PATHS: Record<AppearanceMode, React.ReactNode> = {
+  system: (
+    <>
+      <rect x="3" y="4.5" width="18" height="12.5" rx="2" />
+      <path d="M9 20.5h6M12 17v3.5" />
+    </>
+  ),
+  light: (
+    <>
+      <circle cx="12" cy="12" r="4" />
+      <path d="M12 2.8v2M12 19.2v2M2.8 12h2M19.2 12h2M5.5 5.5l1.4 1.4M17.1 17.1l1.4 1.4M18.5 5.5l-1.4 1.4M6.9 17.1l-1.4 1.4" />
+    </>
+  ),
+  dark: <path d="M20 14.8A8.6 8.6 0 1 1 9.2 4a7 7 0 0 0 10.8 10.8Z" />,
+};
+
+function ModeIcon({ value }: { value: AppearanceMode }) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      width="14"
+      height="14"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.8"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className="ttyd-settings__mode-icon"
+      aria-hidden="true"
+      focusable="false"
+    >
+      {MODE_ICON_PATHS[value]}
+    </svg>
+  );
+}
+
 const ANSI_SWATCHES = [
   "black",
   "red",
@@ -260,124 +307,42 @@ const ANSI_SWATCHES = [
   "white",
 ] as const;
 
-function PalettePreview({
-  palette,
-  variant,
-  active,
-}: {
-  palette: ITheme;
-  variant: ResolvedMode;
-  active: boolean;
-}) {
-  return (
-    <div
-      className={
-        active
-          ? "ttyd-settings__preview ttyd-settings__preview--active"
-          : "ttyd-settings__preview"
-      }
-      style={{ background: palette.background, color: palette.foreground }}
-      data-variant={variant}
-    >
-      <span className="ttyd-settings__preview-cap">
-        {variant}
-        {active ? " · active" : ""}
-      </span>
-      <span className="ttyd-settings__preview-line">
-        $ <span style={{ color: palette.green }}>ttyx</span>{" "}
-        <span style={{ color: palette.blue }}>src</span>{" "}
-        <span style={{ color: palette.yellow }}>Cargo.toml</span>
-      </span>
-      <span className="ttyd-settings__swatches">
-        {ANSI_SWATCHES.map((key) => (
-          <i
-            key={key}
-            style={{ background: palette[key] as string | undefined }}
-            aria-hidden="true"
-          />
-        ))}
-      </span>
-    </div>
-  );
-}
-
-/**
- * The chrome tokens sampled on a theme card, in reading order. Only keys the
- * variant actually carries render — the default/inherited theme carries none
- * (its chrome is the kit's static blocks) and shows a hint instead.
- */
-const CHROME_SWATCH_KEYS = [
-  "background",
-  "foreground",
-  "primary",
-  "accent",
-  "border",
-] as const;
-
-/** One variant's chrome swatch row, painted from the theme's own tokens. */
-function ChromeSwatchRow({
-  variant,
-  mode,
-}: {
-  variant: NonNullable<ThemeRecord["variants"]["light"]>;
-  mode: ResolvedMode;
-}) {
-  const tokens = tokensFor(variant);
-  const keys = CHROME_SWATCH_KEYS.filter((key) => tokens[key] !== undefined);
-  return (
-    <span className="ttyd-settings__chrome-swatches" data-variant={mode}>
-      <span className="ttyd-settings__chrome-swatches-cap">{mode}</span>
-      {keys.length > 0 ? (
-        keys.map((key) => (
-          <i
-            key={key}
-            title={`${mode} ${key}`}
-            style={{ background: tokens[key] }}
-            aria-hidden="true"
-          />
-        ))
-      ) : (
-        <span className="ttyd-settings__chrome-swatches-hint">kit default</span>
-      )}
-    </span>
-  );
+/** Foreground-derived alpha, as rgba() so Safari 14 needs no color-mix. */
+function inkAlpha(hex: string, alpha: number): string {
+  if (!/^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i.test(hex)) return hex;
+  const raw = hex.slice(1);
+  const full =
+    raw.length === 3
+      ? raw
+          .split("")
+          .map((c) => c + c)
+          .join("")
+      : raw;
+  const n = Number.parseInt(full, 16);
+  return `rgba(${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255}, ${alpha})`;
 }
 
 /**
  * One theme option in the Appearance section (register-builtin-theme-catalog):
- * name and description, a chrome swatch row per variant, and the terminal
- * previews in both modes — every color from the theme's own catalog record. A
- * variant the theme does not declare is marked as falling back to the default
- * theme. Selecting a card applies immediately (no Save step), and the selected
- * card is announced with `aria-pressed`.
+ * the card IS a miniature terminal window painted from the theme's palette for
+ * the resolved mode — traffic lights, prompt line, description as a comment and
+ * the eight ANSI chips. A variant the theme does not declare paints the default
+ * theme's palette and says so in the comment. Selecting applies immediately
+ * (no Save step); the selection is announced with `aria-pressed`.
  */
-function ThemeCard({ theme }: { theme: ThemeRecord }) {
+function ThemeCard({
+  theme,
+  fallback,
+}: {
+  theme: ThemeRecord;
+  fallback: ThemeRecord;
+}) {
   const { theme: selected } = useAppearance();
-  const activeTheme = useTheme();
+  const mode = useTheme();
   const isSelected = theme.id === selected;
-
-  const terminalPreview = (mode: ResolvedMode) => {
-    const variant = theme.variants[mode];
-    if (!variant) {
-      return (
-        <div
-          className="ttyd-settings__preview ttyd-settings__preview--missing"
-          data-variant={mode}
-        >
-          <span className="ttyd-settings__preview-cap">
-            {mode} · falls back to Default
-          </span>
-        </div>
-      );
-    }
-    return (
-      <PalettePreview
-        palette={terminalPaletteFor(variant)}
-        variant={mode}
-        active={activeTheme === mode}
-      />
-    );
-  };
+  const ownsMode = Boolean(theme.variants[mode]);
+  const palette = terminalPaletteFor(resolveVariant(theme, mode, fallback));
+  const ink = palette.foreground ?? "#ffffff";
 
   return (
     <button
@@ -387,24 +352,51 @@ function ThemeCard({ theme }: { theme: ThemeRecord }) {
           ? "ttyd-settings__theme ttyd-settings__theme--selected"
           : "ttyd-settings__theme"
       }
+      style={
+        {
+          "--term-bg": palette.background,
+          "--term-ink": ink,
+          "--term-muted": inkAlpha(ink, 0.66),
+          "--term-edge": inkAlpha(ink, 0.16),
+          "--term-edge-strong": inkAlpha(ink, 0.34),
+          "--term-bar": inkAlpha(ink, 0.06),
+          "--term-chip-ring": inkAlpha(ink, 0.1),
+          "--term-cursor": palette.cursor ?? ink,
+        } as CSSProperties
+      }
       aria-pressed={isSelected}
       aria-label={`${theme.name} theme`}
       onClick={() => setTheme(theme.id)}
     >
-      <span className="ttyd-settings__theme-name">{theme.name}</span>
-      {theme.description && (
-        <span className="ttyd-settings__theme-description">
-          {theme.description}
+      <span className="ttyd-settings__term-bar">
+        <span className="ttyd-settings__term-dots" aria-hidden="true">
+          <i style={{ background: palette.red }} />
+          <i style={{ background: palette.yellow }} />
+          <i style={{ background: palette.green }} />
         </span>
-      )}
-      {theme.variants.dark && (
-        <ChromeSwatchRow variant={theme.variants.dark} mode="dark" />
-      )}
-      {terminalPreview("dark")}
-      {theme.variants.light && (
-        <ChromeSwatchRow variant={theme.variants.light} mode="light" />
-      )}
-      {terminalPreview("light")}
+        <span className="ttyd-settings__term-title">{theme.name}</span>
+        <span className="ttyd-settings__term-mode">{mode}</span>
+      </span>
+      <span className="ttyd-settings__term-body">
+        <span className="ttyd-settings__term-line">
+          $ <span style={{ color: palette.green }}>ttyx</span>{" "}
+          <span style={{ color: palette.blue }}>src</span>{" "}
+          <span style={{ color: palette.yellow }}>Cargo.toml</span>
+          <span className="ttyd-settings__term-cursor" aria-hidden="true" />
+        </span>
+        <span className="ttyd-settings__term-comment">
+          {ownsMode ? "" : `${mode} falls back to Default · `}
+          {theme.description ?? ""}
+        </span>
+        <span className="ttyd-settings__term-chips" aria-hidden="true">
+          {ANSI_SWATCHES.map((key) => (
+            <i
+              key={key}
+              style={{ background: palette[key] as string | undefined }}
+            />
+          ))}
+        </span>
+      </span>
     </button>
   );
 }
@@ -524,6 +516,7 @@ function AppearanceSection() {
             }
             onClick={() => setMode(value)}
           >
+            <ModeIcon value={value} />
             {label}
           </button>
         ))}
@@ -535,17 +528,43 @@ function AppearanceSection() {
       ) : (
         <>
           <h3 className="ttyd-settings__section-label">Theme</h3>
-          <input
-            type="search"
-            className="ttyd-settings__input ttyd-settings__theme-filter"
-            placeholder="Filter themes by name or description"
-            aria-label="Filter themes"
-            value={query}
-            onChange={(event) => setQuery(event.target.value)}
-          />
+          <div className="ttyd-settings__search">
+            <svg
+              viewBox="0 0 24 24"
+              width="14"
+              height="14"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.8"
+              strokeLinecap="round"
+              className="ttyd-settings__search-icon"
+              aria-hidden="true"
+              focusable="false"
+            >
+              <circle cx="11" cy="11" r="7" />
+              <path d="m20.5 20.5-4.2-4.2" />
+            </svg>
+            <input
+              type="search"
+              className="ttyd-settings__input ttyd-settings__theme-filter"
+              placeholder="Filter themes by name or description"
+              aria-label="Filter themes"
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+            />
+            <span className="ttyd-settings__search-count" aria-live="polite">
+              {normalizedQuery
+                ? `${filteredThemes.length} of ${themes.length}`
+                : `${themes.length} themes`}
+            </span>
+          </div>
           <div className="ttyd-settings__themes">
             {filteredThemes.map((theme) => (
-              <ThemeCard key={theme.id} theme={theme} />
+              <ThemeCard
+                key={theme.id}
+                theme={theme}
+                fallback={catalog.themes ? defaultTheme(catalog.themes) : theme}
+              />
             ))}
           </div>
           {filteredThemes.length === 0 && (
@@ -572,9 +591,11 @@ function AppearanceSection() {
 function FeaturesSection({
   railSurfaces,
   railHoverPreview,
+  floatZone,
 }: {
   railSurfaces?: RailSurfacesSettings;
   railHoverPreview?: RailHoverPreviewSettings;
+  floatZone?: FloatZoneVisibilitySettings;
 }) {
   return (
     <>
@@ -589,6 +610,17 @@ function FeaturesSection({
           />
         </div>
       ) : null}
+      {floatZone ? (
+        <div className="ttyd-settings__section">
+          <h3 className="ttyd-settings__section-label">Floating zone</h3>
+          <ToggleRow
+            label="Show floating zone"
+            description="The card that hosts files and terminals opened floating. While off, its tabs wait in the bottom bar."
+            checked={floatZone.visible}
+            onChange={floatZone.onChange}
+          />
+        </div>
+      ) : null}
       {railSurfaces ? <RailSurfacesSection {...railSurfaces} /> : null}
     </>
   );
@@ -599,6 +631,7 @@ export function SettingsDialog({
   onOpenChange,
   railSurfaces,
   railHoverPreview,
+  floatZone,
   finalFocus,
   initialSection,
 }: {
@@ -606,6 +639,7 @@ export function SettingsDialog({
   onOpenChange: (open: boolean) => void;
   railSurfaces?: RailSurfacesSettings;
   railHoverPreview?: RailHoverPreviewSettings;
+  floatZone?: FloatZoneVisibilitySettings;
   /** The control that opened the dialog; focus returns here on close. */
   finalFocus?: RefObject<HTMLElement | null>;
   /** Section an open intent asked for; applied each time the dialog opens. */
@@ -668,6 +702,8 @@ export function SettingsDialog({
       onOpenChange(next);
       return;
     }
+    // The question nests over the still-open settings window: closing first
+    // would unmount the sections and destroy the drafts "Keep editing" keeps.
     void confirmDiscard().then((ok) => {
       if (ok) onOpenChange(false);
     });
@@ -840,6 +876,7 @@ export function SettingsDialog({
                   <FeaturesSection
                     railSurfaces={railSurfaces}
                     railHoverPreview={railHoverPreview}
+                    floatZone={floatZone}
                   />
                 ) : null}
                 {activeSection === "server" ? <ServerSection /> : null}

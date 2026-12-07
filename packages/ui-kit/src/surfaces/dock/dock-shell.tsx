@@ -211,10 +211,17 @@ export function DockShell({
 
   // Floating zones live inside the shell's layout: a `display: contents`
   // layer keeps their fixed boxes from creating a flex item of their own.
+  // The cards get one confined stacking context (`ttyd-floating-cards`) so
+  // their interaction raise (50, 51, …) orders them against each other only —
+  // never above body-portaled dialogs, which sit at the same 50 outside it.
   const floatingLayer =
     floatingZones || floatingBar ? (
       <div className="ttyd-floating-layer" data-floating-layer="">
-        {floatingZones}
+        {floatingZones ? (
+          <div className="ttyd-floating-cards" data-floating-cards="">
+            {floatingZones}
+          </div>
+        ) : null}
         {floatingBar}
       </div>
     ) : null;

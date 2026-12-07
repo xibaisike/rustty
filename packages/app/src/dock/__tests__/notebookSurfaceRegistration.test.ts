@@ -32,21 +32,20 @@ beforeEach(() => {
 });
 
 describe("notebook instance surface", () => {
-  test("registers as an instance surface with the editor's default home", () => {
+  test("registers as an instance surface with the shared center default", () => {
     expect(INSTANCE_SURFACES).toContain("notebook");
     expect(NOTEBOOK_SURFACE_ID).toBe("notebook");
     expect(isInstanceSurface("notebook")).toBe(true);
     expect(isInstanceSurface("notebooks")).toBe(false);
-    // Zone default like editor/diff; terminals keep the center.
-    expect(defaultInstanceHome(NOTEBOOK_SURFACE_ID)).toBe("right");
-    expect(defaultInstanceHome(NOTEBOOK_SURFACE_ID, "bottom")).toBe("bottom");
-    expect(defaultInstanceHome(TERMINAL_SURFACE_ID)).toBe("center");
+    // Every surface opens in the center; a persisted placement still wins.
+    expect(defaultInstanceHome()).toBe("center");
+    expect(defaultInstanceHome("bottom")).toBe("bottom");
   });
 
   test("notebook tabs join mixed host strips alongside terminals and files", () => {
     openSurface(TERMINAL_SURFACE_ID, "s1"); // center-homed
-    openSurface(NOTEBOOK_SURFACE_ID, "notes/alpha.md"); // right-homed
-    openSurface(EDITOR_SURFACE_ID, "notes/alpha.md"); // same path, other surface
+    openSurface(NOTEBOOK_SURFACE_ID, "notes/alpha.md", { home: "right" });
+    openSurface(EDITOR_SURFACE_ID, "notes/alpha.md", { home: "right" }); // same path, other surface
 
     const state = getSurfaceZonesState();
     const right = state.tabs.right.map((tab) => `${tab.surfaceId}:${tab.id}`);
@@ -62,7 +61,7 @@ describe("notebook instance surface", () => {
 
   test("persistence round-trip keeps notebook tabs (reload restores placement)", () => {
     openSurface(TERMINAL_SURFACE_ID, "s1");
-    openSurface(NOTEBOOK_SURFACE_ID, "notes/alpha.md");
+    openSurface(NOTEBOOK_SURFACE_ID, "notes/alpha.md", { home: "right" });
     openSurface(NOTEBOOK_SURFACE_ID, "notes/beta.md", { home: "center" });
     saveSurfaceZones(getSurfaceZonesState());
 

@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import type { ReactElement, ReactNode } from "react";
 
 import {
   iconAssetUrl,
@@ -45,7 +45,7 @@ export function ThemeIconImage({
 export function fileGlyphNode(
   iconTheme: IconThemeRecord | null,
   name: string,
-): ReactNode {
+): ReactElement | undefined {
   const glyphId = iconTheme ? resolveFileGlyph(iconTheme, name) : null;
   return renderIcon(iconTheme, glyphId!); 
 }

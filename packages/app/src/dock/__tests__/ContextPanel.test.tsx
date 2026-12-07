@@ -164,12 +164,19 @@ describe("ContextPanel zone frame", () => {
     expect(container.querySelector('[data-testid="panel-info"]')).toBeNull();
   });
 
-  test("a drag below the minimum clamps the zone to the minimum size", () => {
+  test("a drag released below the minimum closes the zone", () => {
     const { container } = renderZones();
     // jsdom measures no area, so only the 320px minimum binds. The right
     // zone's handle faces the work area: dragging away from the window edge
     // (toward larger clientX) shrinks it.
     dragResize(container, 400, 800); // -400px from the 360px default
+    expect(getSurfaceZonesState().zones.right.isOpen).toBe(false);
+  });
+
+  test("a drag to exactly the minimum keeps the zone at the minimum size", () => {
+    const { container } = renderZones();
+    dragResize(container, 400, 440); // 360 - 40 = 320, the minimum itself
+    expect(getSurfaceZonesState().zones.right.isOpen).toBe(true);
     expect(sizeOfSurface(getSurfaceZonesState(), "info")?.width).toBe(320);
   });
 

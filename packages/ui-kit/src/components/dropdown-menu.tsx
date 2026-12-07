@@ -223,7 +223,7 @@ function DropdownMenuContent({
             : undefined
         }
         collisionAvoidance={collisionAvoidance}
-        className={cn("z-50", positionerClassName)}
+        className={cn("z-[120]", positionerClassName)}
       >
         <BaseMenu.Popup
           data-slot="dropdown-menu-content"
@@ -417,7 +417,7 @@ function DropdownMenuSubContent({
       className="contents"
       container={portalContext?.portalContainer || undefined}
     >
-      <BaseMenu.Positioner className="z-50">
+      <BaseMenu.Positioner className="z-[120]">
         <BaseMenu.Popup
           data-slot="dropdown-menu-sub-content"
           style={{

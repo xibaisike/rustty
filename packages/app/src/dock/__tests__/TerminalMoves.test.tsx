@@ -298,7 +298,7 @@ describe("tab moves across hosts", () => {
   });
 
   test("a file tab dragged onto the center target homes there and shows", async () => {
-    openSurface(EDITOR_SURFACE_ID, "a.ts");
+    openSurface(EDITOR_SURFACE_ID, "a.ts", { home: "right" });
     render(<DockShell />);
     stubTabRects();
     const pane = paneOf("a.ts");
@@ -322,7 +322,7 @@ describe("tab moves across hosts", () => {
   });
 
   test("a tab released outside every target changes nothing", async () => {
-    openSurface(EDITOR_SURFACE_ID, "a.ts");
+    openSurface(EDITOR_SURFACE_ID, "a.ts", { home: "right" });
     render(<DockShell />);
     stubTabRects();
 

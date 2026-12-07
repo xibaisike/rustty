@@ -33,6 +33,8 @@
   flex: 1;
   min-height: 0;
   position: relative;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
   // xterm's rows are a whole number of pixels tall (the font line box is
   // rounded up) and the terminal element keeps its own padding, so this box is
   // never fully covered by the grid: up to one row of it, plus the padding,

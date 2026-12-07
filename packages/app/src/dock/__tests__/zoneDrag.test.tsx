@@ -264,7 +264,7 @@ describe("zone drag gesture", () => {
 
   test("a tab drag offers all four hosts and drops a file tab on the center", () => {
     render(<WorkspaceHarness />);
-    openSurface(EDITOR_SURFACE_ID, "a.ts");
+    openSurface(EDITOR_SURFACE_ID, "a.ts", { home: "right" });
     expect(
       hostOfTab(getSurfaceZonesState(), {
         surfaceId: EDITOR_SURFACE_ID,
@@ -306,7 +306,7 @@ describe("zone drag gesture", () => {
 
   test("a tab drag released outside every target changes nothing", () => {
     render(<WorkspaceHarness />);
-    openSurface(EDITOR_SURFACE_ID, "a.ts");
+    openSurface(EDITOR_SURFACE_ID, "a.ts", { home: "right" });
     const gesture = startZoneDragGesture(
       {
         surfaceId: `${EDITOR_SURFACE_ID}::a.ts`,

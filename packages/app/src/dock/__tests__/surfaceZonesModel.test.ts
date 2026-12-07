@@ -329,15 +329,15 @@ describe("surfaceZonesStore tab model", () => {
 
   test("reopening an instance focuses it instead of duplicating", () => {
     registerPanels();
-    openSurface(E, "a.ts");
-    openSurface(E, "b.ts");
-    openSurface(E, "a.ts");
+    openSurface(E, "a.ts", { home: "right" });
+    openSurface(E, "b.ts", { home: "right" });
+    openSurface(E, "a.ts", { home: "right" });
     const state = getSurfaceZonesState();
     expect(tabIdsOf("right")).toEqual([`${E}::a.ts`, `${E}::b.ts`]);
     expect(zoneActiveInstance(state, "right")?.id).toBe("a.ts");
   });
 
-  test("openSurface defaults editor and diff tabs to the placed zone, else right", () => {
+  test("openSurface defaults editor and diff tabs to the placed zone, else center", () => {
     registerPanels();
     // An instance surface's placement is a persisted fact (the rail's
     // zone-move only carries panels); seed it through the stored state.
@@ -366,7 +366,7 @@ describe("surfaceZonesStore tab model", () => {
     resetSurfaceZonesStoreForTests();
     openSurface(D, "d1");
     expect(hostOfTab(getSurfaceZonesState(), { surfaceId: D, id: "d1" })).toBe(
-      "right",
+      "center",
     );
     openSurface(E, "a.ts");
     expect(
@@ -376,8 +376,8 @@ describe("surfaceZonesStore tab model", () => {
 
   test("homeInstance moves a tab between hosts, appending to the target's order", () => {
     registerPanels();
-    openSurface(E, "a.ts");
-    openSurface(E, "b.ts");
+    openSurface(E, "a.ts", { home: "right" });
+    openSurface(E, "b.ts", { home: "right" });
     homeInstance(E, "b.ts", "center");
     let state = getSurfaceZonesState();
     expect(tabIdsOf("right")).toEqual([`${E}::a.ts`]);
@@ -443,7 +443,7 @@ describe("surfaceZonesStore tab model", () => {
 
   test("reorderTabs reorders a host's mixed list across surfaces", () => {
     registerPanels();
-    openSurface(E, "a.ts");
+    openSurface(E, "a.ts", { home: "right" });
     openSurface(T, "t1", { home: "right" });
     openSurface(D, "d1", { home: "right" });
     // Order: a.ts, t1, d1 — drag d1 over a.ts.
@@ -455,8 +455,8 @@ describe("surfaceZonesStore tab model", () => {
 
   test("mixed tabs share one strip: the zone lists every surface's tabs", () => {
     registerPanels();
-    openSurface(E, "a.ts");
-    openSurface(D, "d1");
+    openSurface(E, "a.ts", { home: "right" });
+    openSurface(D, "d1", { home: "right" });
     openSurface(T, "t1", { home: "right" });
     const state = getSurfaceZonesState();
     expect(tabIdsOf("right")).toEqual([`${E}::a.ts`, `${D}::d1`, `${T}::t1`]);
@@ -468,7 +468,7 @@ describe("surfaceZonesStore tab model", () => {
 
   test("a panel replaces the visible pane while the active tab is retained", () => {
     registerPanels();
-    openSurface(E, "a.ts");
+    openSurface(E, "a.ts", { home: "right" });
     activateSurface("git");
     let state = getSurfaceZonesState();
     expect(activeSurfaceOfZone(state, "right")).toBe("git");
@@ -504,7 +504,7 @@ describe("surfaceZonesStore tab model", () => {
 
   test("a zone emptied of tabs falls forward to a panel, or closes", () => {
     registerPanels();
-    openSurface(E, "a.ts");
+    openSurface(E, "a.ts", { home: "right" });
     closeInstance(E, "a.ts");
     let state = getSurfaceZonesState();
     expect(isZoneOpen(state, "right")).toBe(true);

@@ -58,8 +58,7 @@ export function HoverActionRow({
   );
   const actionCount = explicitActionCount ?? derivedCount;
   const reserve = actionsReserve ?? RESERVE_BY_ACTION_COUNT[Math.min(Math.max(actionCount, 1), 4) - 1] ?? 10;
-  const hasActions = React.Children.count(actions) > 0 || (explicitActionCount ?? 0) > 0;
-
+  const hasActions = false;
   // The mask is applied to the label only while the actions are actually
   // shown, so a row at rest keeps its full text.
   const maskClass = !hasActions

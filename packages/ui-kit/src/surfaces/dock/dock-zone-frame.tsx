@@ -182,8 +182,9 @@ export interface DockZoneFrameProps {
   /**
    * The size a resize drag settled on. During the drag the frame follows the
    * pointer by writing its own size variable every 100ms; only this callback
-   * touches the caller's state, once, on release. Docked zones only: a
-   * floating card's size comes from `floatingRect`.
+   * touches the caller's state, once, on release. A drag released below the
+   * zone minimum is a close intent: `onClose` fires instead. Docked zones
+   * only: a floating card's size comes from `floatingRect`.
    */
   onResizeCommit?: (size: number) => void;
   /**
@@ -374,6 +375,9 @@ function DockedZoneFrame({
   const startPointerRef = useRef(0);
   const startSizeRef = useRef(size);
   const resizingSizeRef = useRef<number | null>(null);
+  // The unclamped drag size: releasing below the zone minimum is a close
+  // intent, even though the frame itself never shrinks past the minimum.
+  const rawResizeSizeRef = useRef<number | null>(null);
   const activeResizePointerIDRef = useRef<number | null>(null);
   const resizeAvailableSizeRef = useRef<number | null>(null);
   const resizeFollowTimerRef = useRef<ReturnType<typeof setTimeout> | null>(
@@ -442,6 +446,7 @@ function DockedZoneFrame({
       startPointerRef.current = isVertical ? event.clientY : event.clientX;
       startSizeRef.current = size;
       resizingSizeRef.current = size;
+      rawResizeSizeRef.current = size;
       // Measure once per drag; no layout reads happen during pointermove.
       // The same area the ceiling uses: the row less the other side.
       const available = isVertical
@@ -461,7 +466,9 @@ function DockedZoneFrame({
     // Apply the final size once, letting the size transition carry the zone
     // to the release position.
     const finalSize = clampSizeForDrag(resizingSizeRef.current ?? size);
+    const rawSize = rawResizeSizeRef.current;
     resizingSizeRef.current = null;
+    rawResizeSizeRef.current = null;
     resizeAvailableSizeRef.current = null;
     if (resizeFollowTimerRef.current !== null) {
       clearTimeout(resizeFollowTimerRef.current);
@@ -469,14 +476,25 @@ function DockedZoneFrame({
     }
     document.documentElement.style.cursor = "";
     if (isOpen) {
-      onResizeCommit?.(finalSize);
+      // A release below the zone minimum means the user dragged the panel
+      // away: close it instead of committing the clamped size.
+      if (rawSize !== null && rawSize < zoneMin) onClose();
+      else onResizeCommit?.(finalSize);
     }
     setIsResizing(false);
     activeResizePointerIDRef.current = null;
     // Whether or not the release leaves a size for the observers to see, the
     // settle listeners fire once at the settle.
     scheduleSettleNotice();
-  }, [clampSizeForDrag, isOpen, onResizeCommit, scheduleSettleNotice, size]);
+  }, [
+    clampSizeForDrag,
+    isOpen,
+    onClose,
+    onResizeCommit,
+    scheduleSettleNotice,
+    size,
+    zoneMin,
+  ]);
 
   // Window-level drag listeners: tracking the pointer via the thin handle
   // and pointer capture is unreliable, so while resizing the whole window
@@ -496,7 +514,9 @@ function DockedZoneFrame({
         zone === "left"
           ? pointer - startPointerRef.current
           : startPointerRef.current - pointer;
-      const nextSize = clampSizeForDrag(startSizeRef.current + towardWorkArea);
+      const rawSize = startSizeRef.current + towardWorkArea;
+      rawResizeSizeRef.current = rawSize;
+      const nextSize = clampSizeForDrag(rawSize);
       if (resizingSizeRef.current === nextSize) {
         return;
       }
@@ -542,6 +562,7 @@ function DockedZoneFrame({
   useEffect(() => {
     if (!isResizing) {
       resizingSizeRef.current = null;
+      rawResizeSizeRef.current = null;
       document.documentElement.style.cursor = "";
     }
   }, [isResizing]);

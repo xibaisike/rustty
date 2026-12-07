@@ -12,10 +12,15 @@ import {
   type ReactNode,
   useCallback,
   useContext,
+  useEffect,
   useMemo,
   useState,
 } from "react";
 import { isFloatingSurface } from "../surface/floatingSurfaces";
+import {
+  loadFloatedZones,
+  saveFloatedZones,
+} from "../zone/floatLayoutPersistence";
 import type { SurfaceZone } from "../zone/zoneHosts";
 
 /** surfaceId → the zone the user popped it out of. */
@@ -40,9 +45,13 @@ const FloatingZonesContext = createContext<FloatingZonesApi>({
   dockSurface: () => {},
 });
 
-/** Per-shell state: a remount drops the ad-hoc floats. */
+/** Per-shell state, persisted: a reload restores the user's pop-outs. */
 export function FloatingZonesProvider({ children }: { children: ReactNode }) {
-  const [floated, setFloatedState] = useState<FloatedZones>(EMPTY_FLOATED);
+  const [floated, setFloatedState] = useState<FloatedZones>(loadFloatedZones);
+
+  useEffect(() => {
+    saveFloatedZones(floated);
+  }, [floated]);
 
   const setFloated = useCallback(
     (zone: SurfaceZone, surfaceId: string | null) => {
@@ -96,5 +105,7 @@ export function isZoneFloating(
   activeSurface: string | null,
 ): boolean {
   if (activeSurface === null) return false;
-  return isFloatingSurface(activeSurface) || floated[activeSurface] !== undefined;
+  return (
+    isFloatingSurface(activeSurface) || floated[activeSurface] !== undefined
+  );
 }

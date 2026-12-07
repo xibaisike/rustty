@@ -10,7 +10,12 @@
  */
 
 /** The surfaces that hold instances (ids match the content registry). */
-export const INSTANCE_SURFACES = ["editor", "diff", "terminal", "notebook"] as const;
+export const INSTANCE_SURFACES = [
+  "editor",
+  "diff",
+  "terminal",
+  "notebook",
+] as const;
 
 export type InstanceSurfaceId = (typeof INSTANCE_SURFACES)[number];
 
@@ -21,7 +26,9 @@ export const DIFF_SURFACE_ID: InstanceSurfaceId = "diff";
 /** Agent notebooks (add-agent-notebook-mvp): instance id = document path. */
 export const NOTEBOOK_SURFACE_ID: InstanceSurfaceId = "notebook";
 
-export function isInstanceSurface(surfaceId: string): surfaceId is InstanceSurfaceId {
+export function isInstanceSurface(
+  surfaceId: string,
+): surfaceId is InstanceSurfaceId {
   return (INSTANCE_SURFACES as readonly string[]).includes(surfaceId);
 }
 
@@ -36,19 +43,20 @@ export interface SurfaceInstance {
 }
 
 const isPaneHost = (value: unknown): value is SurfaceInstance["home"] =>
-  value === "left" || value === "right" || value === "bottom" || value === "center";
+  value === "left" ||
+  value === "right" ||
+  value === "bottom" ||
+  value === "center";
 
 /**
- * Where a new instance of a surface starts: terminals open in the center;
- * editor/diff/notebook instances open in the surface's placed zone, else
- * the right.
+ * Where a new instance of a surface starts: every surface opens in the
+ * center; a persisted placement (legacy layouts) still homes new instances
+ * in its zone.
  */
 export function defaultInstanceHome(
-  surfaceId: InstanceSurfaceId,
   placement?: "left" | "right" | "bottom",
 ): SurfaceInstance["home"] {
-  if (placement) return placement;
-  return surfaceId === "terminal" ? "center" : "right";
+  return placement ?? "center";
 }
 
 /**
@@ -76,9 +84,10 @@ export function sanitizeSurfaceInstances(
       seen.add(id);
       const home = isPaneHost(record.home)
         ? record.home
-        : defaultInstanceHome(surfaceId);
+        : defaultInstanceHome();
       const lastActive =
-        typeof record.lastActive === "number" && Number.isFinite(record.lastActive)
+        typeof record.lastActive === "number" &&
+        Number.isFinite(record.lastActive)
           ? record.lastActive
           : 0;
       kept.push({ id, home, lastActive });

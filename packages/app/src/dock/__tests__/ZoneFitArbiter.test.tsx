@@ -250,7 +250,7 @@ describe("ZoneFitArbiter against a resizing container", () => {
 
     // Opening a file swaps the right zone to the editor, which floats as a
     // card over the row instead of taking a docked seat.
-    act(() => openSurface(EDITOR_SURFACE_ID, "src/a.ts"));
+    act(() => openSurface(EDITOR_SURFACE_ID, "src/a.ts", { home: "right" }));
     expect(isZoneOpen(getSurfaceZonesState(), "right")).toBe(true);
 
     // Files opens in the left zone: 360 of 1000 leaves 640 ≥ 400, so the

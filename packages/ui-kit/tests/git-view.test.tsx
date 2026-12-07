@@ -59,31 +59,28 @@ describe("GitChangeRow", () => {
     expect(actionsForChangeStates(["untracked"])).toEqual(["stage", "discard"]);
   });
 
-  it("reports a mutation without touching the change list", () => {
+  it("reports selection without offering mutation buttons", () => {
     const onAction = vi.fn();
     const onSelect = vi.fn();
     const target = change("src/app.tsx", ["unstaged"]);
     render(<GitChangeRow change={target} onAction={onAction} onSelect={onSelect} />);
 
-    fireEvent.click(screen.getByRole("button", { name: "Stage" }));
-    expect(onAction).toHaveBeenCalledWith(target, "stage");
-    expect(onSelect).not.toHaveBeenCalled();
+    expect(screen.queryByRole("button", { name: "Stage" })).toBeNull();
+    fireEvent.click(screen.getByRole("treeitem", { name: /app\.tsx/ }));
+    expect(onSelect).toHaveBeenCalledWith(target);
+    expect(onAction).not.toHaveBeenCalled();
   });
 
-  it("disables a busy row's actions without hiding them", () => {
+  it("marks a busy row while its actions stay suppressed", () => {
     const onAction = vi.fn();
     render(
       <GitChangeRow change={change("src/app.tsx", ["unstaged"])} busy pendingAction="stage" onAction={onAction} />,
     );
 
-    const stage = screen.getByRole("button", { name: "Stage" });
-    expect(stage).toBeDisabled();
-    expect(screen.getByRole("button", { name: "Discard" })).toBeDisabled();
-    fireEvent.click(stage);
-    expect(onAction).not.toHaveBeenCalled();
-    // The in-flight action spins; the row says it is busy.
-    expect(stage.querySelector("use")?.getAttribute("href")).toBe("#kit-loader");
     expect(screen.getByRole("treeitem")).toHaveAttribute("aria-busy", "true");
+    expect(screen.queryByRole("button", { name: "Stage" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Discard" })).toBeNull();
+    expect(onAction).not.toHaveBeenCalled();
   });
 
   it("shows the directory that tells a same-named path apart", () => {
@@ -425,7 +422,6 @@ describe("GitView", () => {
         </GitView>,
       );
 
-      fireEvent.click(screen.getAllByRole("button", { name: "Stage" })[0] as HTMLElement);
       fireEvent.click(screen.getByRole("button", { name: "Commit" }));
       expect(fetchSpy).not.toHaveBeenCalled();
     } finally {
@@ -461,7 +457,6 @@ describe("GitView", () => {
 
     expect(screen.getByRole("button", { name: /Nicht gestaged/ })).toBeInTheDocument();
     expect(screen.getByRole("treeitem", { name: /Geändert/ })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Hinzufügen" })).toBeInTheDocument();
   });
 
   it("hides the changes column when the caller only wants the diff", () => {
@@ -490,14 +485,14 @@ describe("GitView", () => {
     expect(screen.queryByRole("button", { name: "Unstage" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Discard" })).toBeNull();
 
-    // A writable host keeps both: the same rows grow their verbs and the box.
+    // A writable host keeps the box; row mutations stay suppressed either way.
     rerender(
       <GitView repository={ready} changes={CHANGES} onAction={onAction}>
         <p>diff</p>
       </GitView>,
     );
     expect(container.querySelector("[data-slot='git-commit-box']")).toBeInTheDocument();
-    expect(screen.getAllByRole("button", { name: "Stage" }).length).toBeGreaterThan(0);
+    expect(screen.queryByRole("button", { name: "Stage" })).toBeNull();
   });
 
   it("puts the caller's controls in the header and the strip", async () => {

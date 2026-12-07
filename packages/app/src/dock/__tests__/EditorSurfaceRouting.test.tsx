@@ -24,12 +24,11 @@ import { DockShell } from "../components/shell/DockShell";
 import { registerPaneContentFactories } from "../components/surface/paneContent";
 import { resetPaneContentForTests } from "../components/surface/SurfacePanes";
 import {
-  activeSurfaceOfZone,
+  centerActiveInstance,
   getSurfaceZonesState,
   openSurface,
   resetSurfaceZonesStoreForTests,
   tabsOfSurface,
-  zoneActiveInstance,
 } from "../controller/SurfaceZonesController";
 import {
   registerSidebarPanel,
@@ -154,22 +153,18 @@ describe("file opening routes to the editor/diff surfaces", () => {
 
     fireEvent.click(await row("a.ts"));
     expect(idsOf(EDITOR_SURFACE_ID)).toEqual(["src/a.ts"]);
-    expect(activeSurfaceOfZone(getSurfaceZonesState(), "right")).toBe("editor");
+    expect(centerActiveInstance(getSurfaceZonesState())?.id).toBe("src/a.ts");
 
     fireEvent.click(await row("b.ts"));
     expect(idsOf(EDITOR_SURFACE_ID)).toEqual(["src/a.ts", "src/b.ts"]);
-    expect(zoneActiveInstance(getSurfaceZonesState(), "right")?.id).toBe(
-      "src/b.ts",
-    );
+    expect(centerActiveInstance(getSurfaceZonesState())?.id).toBe("src/b.ts");
 
     // Reopening a.ts focuses the existing instance: no duplication.
     const rowA = await row("a.ts");
     fireEvent.click(rowA);
     fireEvent.click(rowA);
     expect(idsOf(EDITOR_SURFACE_ID)).toEqual(["src/a.ts", "src/b.ts"]);
-    expect(zoneActiveInstance(getSurfaceZonesState(), "right")?.id).toBe(
-      "src/a.ts",
-    );
+    expect(centerActiveInstance(getSurfaceZonesState())?.id).toBe("src/a.ts");
   });
 
   test("a search-match activation opens the editor surface for that path", async () => {
@@ -244,7 +239,10 @@ describe("file opening routes to the editor/diff surfaces", () => {
       source: "unstaged",
     });
     expect(idsOf(DIFF_SURFACE_ID)).toEqual([target]);
-    expect(activeSurfaceOfZone(getSurfaceZonesState(), "right")).toBe("diff");
+    expect(centerActiveInstance(getSurfaceZonesState())).toMatchObject({
+      surfaceId: DIFF_SURFACE_ID,
+      id: target,
+    });
     fireEvent.click(row);
     expect(idsOf(DIFF_SURFACE_ID)).toEqual([target]); // one instance, refocused
   });

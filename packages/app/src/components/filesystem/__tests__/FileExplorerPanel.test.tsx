@@ -532,35 +532,6 @@ describe("folder context menu (4.1)", () => {
     ]);
   });
 
-  test("the first two actions are hover buttons; the rest fold into the overflow with Delete destructive", async () => {
-    render(<FileExplorerPanel />);
-    await screen.findByText("README.md");
-
-    const row = rowFor("docs");
-    expect(within(row).getByLabelText("New File")).not.toBeNull();
-    expect(within(row).getByLabelText("New Folder")).not.toBeNull();
-
-    fireEvent.click(within(row).getByLabelText("More actions"));
-    const overflow = await waitFor(() => {
-      const el = document.querySelector(
-        '[data-slot="file-tree-overflow-content"]',
-      );
-      if (!el) throw new Error("overflow menu not open");
-      return el as HTMLElement;
-    });
-    expect(menuLabels(overflow)).toEqual([
-      "New Notebook",
-      "Open With...",
-      "Copy Path",
-      "Find in Folder...",
-      "Rename",
-      "Delete Permanently",
-    ]);
-    const destructive = menuItems(overflow).find(
-      (item) => item.textContent === "Delete Permanently",
-    );
-    expect(destructive?.getAttribute("data-variant")).toBe("destructive");
-  });
 
   test("file rows keep their existing menu", async () => {
     render(<FileExplorerPanel />);

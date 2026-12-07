@@ -16,14 +16,14 @@ import { setIconTheme } from "../../theme";
 import { ContextPanel } from "../adapters/ZoneFrame";
 import { HostTabsRow, instanceLabel } from "../components/surface/HostTabsRow";
 import {
-  __resetActiveSessionForTests,
-  activeSessionApi,
-} from "../controller/ActiveSessionController";
-import {
   registerPaneContent,
   resetPaneContentForTests,
   SurfacePanes,
 } from "../components/surface/SurfacePanes";
+import {
+  __resetActiveSessionForTests,
+  activeSessionApi,
+} from "../controller/ActiveSessionController";
 import {
   activateSurface,
   getSurfaceZonesState,
@@ -244,7 +244,7 @@ describe("terminal tab cwd labels", () => {
 
 describe("a zone's mixed tab strip", () => {
   test("files, a diff, and a terminal homed in one zone list as one strip", () => {
-    openSurface(EDITOR_SURFACE_ID, "src/a.ts");
+    openSurface(EDITOR_SURFACE_ID, "src/a.ts", { home: "right" });
     openSurface(DIFF_SURFACE_ID, "diff-1", { home: "right" });
     openSurface(TERMINAL_SURFACE_ID, "s1", { home: "right" });
     renderShell();
@@ -268,8 +268,8 @@ describe("a zone's mixed tab strip", () => {
   });
 
   test("activating a tab swaps the shown pane without remounting", () => {
-    openSurface(EDITOR_SURFACE_ID, "src/a.ts");
-    openSurface(EDITOR_SURFACE_ID, "src/b.ts");
+    openSurface(EDITOR_SURFACE_ID, "src/a.ts", { home: "right" });
+    openSurface(EDITOR_SURFACE_ID, "src/b.ts", { home: "right" });
     renderShell();
     const paneA = document.querySelector("[data-pane-id='src/a.ts']");
     const inputA = paneA?.querySelector("input");
@@ -289,8 +289,8 @@ describe("a zone's mixed tab strip", () => {
   });
 
   test("closing one tab keeps the sibling open and shown", () => {
-    openSurface(EDITOR_SURFACE_ID, "src/a.ts");
-    openSurface(EDITOR_SURFACE_ID, "src/b.ts");
+    openSurface(EDITOR_SURFACE_ID, "src/a.ts", { home: "right" });
+    openSurface(EDITOR_SURFACE_ID, "src/b.ts", { home: "right" });
     renderShell();
     const paneB = document.querySelector("[data-pane-id='src/b.ts']");
     const close = document.querySelector("[aria-label='Close b.ts']")!;
@@ -313,7 +313,7 @@ describe("a zone's mixed tab strip", () => {
   });
 
   test("the strip stays listed behind a panel and returns on a tab click", () => {
-    openSurface(EDITOR_SURFACE_ID, "src/a.ts");
+    openSurface(EDITOR_SURFACE_ID, "src/a.ts", { home: "right" });
     renderShell();
     // A panel replaces the visible pane: the strip's tabs remain listed.
     act(() => {
@@ -342,8 +342,8 @@ describe("a zone's mixed tab strip", () => {
   });
 
   test("dragging a terminal tab between two file tabs reorders across surfaces", async () => {
-    openSurface(EDITOR_SURFACE_ID, "a.ts");
-    openSurface(EDITOR_SURFACE_ID, "b.ts");
+    openSurface(EDITOR_SURFACE_ID, "a.ts", { home: "right" });
+    openSurface(EDITOR_SURFACE_ID, "b.ts", { home: "right" });
     openSurface(TERMINAL_SURFACE_ID, "s1", { home: "right" });
     renderShell();
     const tabs = [
@@ -396,7 +396,7 @@ describe("a zone's mixed tab strip", () => {
 
 describe("the tab context menu", () => {
   test("a file tab's menu moves it to the center, where it shows", async () => {
-    openSurface(EDITOR_SURFACE_ID, "src/a.ts");
+    openSurface(EDITOR_SURFACE_ID, "src/a.ts", { home: "right" });
     renderShell();
     act(() => {
       setZoneBody("center", centerHostEl());

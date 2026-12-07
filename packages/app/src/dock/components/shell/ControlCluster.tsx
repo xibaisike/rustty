@@ -5,6 +5,7 @@ import {
 } from "@ttyx/ui-kit";
 import { useEffect, useRef, useState } from "react";
 import {
+  type FloatZoneVisibilitySettings,
   type RailSurfacesSettings,
   SettingsDialog,
   type SettingsSectionId,
@@ -56,9 +57,11 @@ export interface RailHoverPreviewSetting {
 export function ControlClusterActions({
   railSurfaces,
   railHoverPreview,
+  floatZone,
 }: {
   railSurfaces?: RailSurfacesSettings;
   railHoverPreview?: RailHoverPreviewSetting;
+  floatZone?: FloatZoneVisibilitySettings;
 } = {}) {
   const theme = useTheme();
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -101,6 +104,7 @@ export function ControlClusterActions({
           finalFocus={settingsButtonRef}
           railSurfaces={railSurfaces}
           railHoverPreview={railHoverPreview}
+          floatZone={floatZone}
         />
       }
     />

@@ -53,7 +53,7 @@ describe("openFile routing", () => {
     addRoutingRule("md", "notebook");
     openFile("docs/notes.md");
     expect(openSurface).toHaveBeenCalledWith("notebook", "docs/notes.md", {
-      home: "right",
+      home: "center",
     });
   });
 
@@ -68,13 +68,13 @@ describe("openFile routing", () => {
     addRoutingRule("py", "monaco");
     openFile("src/tool.py");
     expect(openSurface).toHaveBeenLastCalledWith("editor", "src/tool.py", {
-      home: "right",
+      home: "center",
     });
 
     updateRoutingRule("py", "notebook");
     openFile("src/tool.py");
     expect(openSurface).toHaveBeenLastCalledWith("notebook", "src/tool.py", {
-      home: "right",
+      home: "center",
     });
   });
 });

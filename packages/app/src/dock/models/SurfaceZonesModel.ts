@@ -659,8 +659,7 @@ export class SurfaceZonesModel {
       return;
     }
     const home =
-      options?.home ??
-      defaultInstanceHome(surfaceId, current.placement[surfaceId]);
+      options?.home ?? defaultInstanceHome(current.placement[surfaceId]);
     const tab: HostTab = {
       surfaceId,
       id: instanceId,

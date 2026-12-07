@@ -1,0 +1,488 @@
+// Offline fallback art: the app's own terminal showing the refused
+// connection, token-sourced so both kit themes repaint it. Safari 14 floor:
+// color-mix() only behind @supports, transform/opacity animations only.
+
+.server-offline {
+  --so-glow-min: 0.04;
+  --so-glow-max: 0.08;
+
+  position: relative;
+  display: flex;
+  width: 100%;
+  height: 100%;
+  overflow-x: hidden;
+  overflow-y: auto;
+  color: var(--color-text);
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-border-strong) transparent;
+}
+
+.dark .server-offline {
+  --so-glow-min: 0.07;
+  --so-glow-max: 0.12;
+}
+
+.server-offline--welcome {
+  background: var(--color-status);
+}
+
+.server-offline::-webkit-scrollbar {
+  width: 8px;
+}
+.server-offline::-webkit-scrollbar-track {
+  background: transparent;
+}
+.server-offline::-webkit-scrollbar-thumb {
+  background: var(--color-border-strong);
+  border-radius: 4px;
+}
+.server-offline::-webkit-scrollbar-thumb:hover {
+  background: var(--color-text-muted);
+}
+
+// Ambient ground (welcome only): the terminal-cell grid with one slow
+// ember breath behind the stage — the offline sibling of the welcome aura.
+.so-aura {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.so-aura::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background-image:
+    repeating-linear-gradient(
+      to right,
+      var(--color-border) 0 1px,
+      transparent 1px 28px
+    ),
+    repeating-linear-gradient(
+      to bottom,
+      var(--color-border) 0 1px,
+      transparent 1px 28px
+    );
+  opacity: 0.35;
+  -webkit-mask-image: radial-gradient(
+    ellipse 70% 60% at 50% 45%,
+    black 30%,
+    transparent 75%
+  );
+  mask-image: radial-gradient(
+    ellipse 70% 60% at 50% 45%,
+    black 30%,
+    transparent 75%
+  );
+}
+
+.so-aura::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 42%;
+  width: 640px;
+  height: 480px;
+  transform: translate(-50%, -50%);
+  background: radial-gradient(
+    closest-side,
+    var(--color-danger),
+    transparent 72%
+  );
+  opacity: var(--so-glow-min);
+  animation: soBreathe 7s ease-in-out infinite alternate;
+}
+
+.so-stage {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 18px;
+  width: 100%;
+  min-width: 0;
+  max-width: 560px;
+  margin: auto;
+  padding: 28px 20px;
+  box-sizing: border-box;
+  text-align: center;
+}
+
+.server-offline--pane .so-stage {
+  max-width: 420px;
+  gap: 14px;
+  padding: 20px 16px;
+}
+
+// Staged entrance, once on mount; `backwards` (not `both`) so finished
+// elements return to their natural transform and hover still moves them.
+.so-terminal {
+  animation: soFadeUp 0.55s ease backwards;
+}
+.so-heading {
+  animation: soFadeUp 0.55s ease 0.12s backwards;
+}
+.so-actions {
+  animation: soFadeUp 0.55s ease 0.24s backwards;
+}
+
+// The terminal preview: same window chrome as the welcome scene, but the
+// live badge reads offline and the attach line fails.
+.so-terminal {
+  width: 100%;
+  min-width: 0;
+  max-width: 460px;
+  border: 1px solid var(--color-border);
+  border-radius: 10px;
+  background: var(--color-panel);
+  box-shadow: var(--oc-shadow-floating, 0 4px 16px -4px rgb(0 0 0 / 0.12));
+  font-family: var(
+    --font-mono,
+    ui-monospace,
+    "SF Mono",
+    Menlo,
+    Consolas,
+    monospace
+  );
+  font-size: 12.5px;
+  line-height: 1.75;
+  text-align: left;
+  overflow: hidden;
+  transition: transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease;
+}
+
+.server-offline--pane .so-terminal {
+  max-width: 360px;
+}
+
+.so-terminal:hover {
+  transform: translateY(-2px);
+  border-color: var(--color-border-strong);
+}
+
+@supports (color: color-mix(in srgb, red, blue)) {
+  .so-terminal {
+    box-shadow:
+      var(--oc-shadow-floating, 0 4px 16px -4px rgb(0 0 0 / 0.12)),
+      0 0 44px -8px color-mix(in srgb, var(--color-danger) 16%, transparent);
+  }
+  .so-terminal:hover {
+    box-shadow:
+      var(--oc-shadow-floating, 0 4px 16px -4px rgb(0 0 0 / 0.12)),
+      0 0 60px -6px color-mix(in srgb, var(--color-danger) 26%, transparent);
+  }
+}
+
+.so-titlebar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 12px;
+  background: var(--color-surface);
+  border-bottom: 1px solid var(--color-border);
+}
+
+.so-dots {
+  display: flex;
+  gap: 6px;
+}
+
+.so-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+}
+.so-dot-red {
+  background: var(--color-danger);
+}
+.so-dot-yellow {
+  background: var(--color-warning);
+}
+.so-dot-green {
+  background: var(--color-border-strong);
+}
+
+.so-title {
+  flex: 1 1 60px;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-align: center;
+  font-size: 11px;
+  letter-spacing: 0.04em;
+  color: var(--color-text-muted);
+}
+
+.so-badge {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin-left: auto;
+  font-size: 10.5px;
+  letter-spacing: 0.06em;
+  color: var(--status-error-text);
+}
+
+.so-badge[data-starting] {
+  color: var(--status-warning-text);
+}
+
+.so-badge-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--status-error);
+  animation: soPulse 2.6s ease-in-out infinite;
+}
+
+.so-badge[data-starting] .so-badge-dot {
+  background: var(--status-warning);
+  animation-duration: 1.2s;
+}
+
+.so-body {
+  position: relative;
+  padding: 14px 16px 16px;
+  box-sizing: border-box;
+}
+
+// Faint scanlines over the phosphor.
+.so-body::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: repeating-linear-gradient(
+    to bottom,
+    var(--color-text) 0 1px,
+    transparent 1px 3px
+  );
+  opacity: 0.02;
+}
+
+.so-line {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+.so-prompt,
+.so-fail {
+  flex-shrink: 0;
+}
+
+.so-cmd,
+.so-text,
+.so-dim {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.so-line-1 {
+  animation: soLineIn 0.35s ease 0.35s backwards;
+}
+.so-line-2 {
+  animation: soLineIn 0.35s ease 0.8s backwards;
+}
+.so-line-3 {
+  animation: soLineIn 0.35s ease 1.25s backwards;
+}
+
+.so-prompt {
+  color: var(--color-accent);
+}
+.so-fail {
+  color: var(--status-error-text);
+}
+.so-line-1 .so-cmd {
+  color: var(--color-text-muted);
+}
+.so-text {
+  color: var(--color-text);
+}
+.so-dim {
+  color: var(--color-text-muted);
+}
+
+// The pane window is too narrow for the suffix; the heading carries the rest.
+.server-offline--pane .so-dim {
+  display: none;
+}
+
+.so-cursor {
+  flex-shrink: 0;
+  align-self: center;
+  width: 7px;
+  height: 15px;
+  background: var(--color-accent);
+  animation: soBlink 1.1s step-end infinite;
+}
+
+.so-ellipsis {
+  color: var(--status-warning-text);
+  animation: soPulse 1.2s ease-in-out infinite;
+}
+
+.so-heading {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+}
+
+.so-heading h2 {
+  margin: 0;
+  font-family: var(
+    --font-mono,
+    ui-monospace,
+    "SF Mono",
+    Menlo,
+    Consolas,
+    monospace
+  );
+  font-size: 18px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  color: var(--color-text);
+}
+
+.server-offline--welcome .so-heading h2 {
+  font-size: 20px;
+}
+
+.so-heading p {
+  margin: 0;
+  max-width: 380px;
+  font-size: 13px;
+  line-height: 1.55;
+  color: var(--color-text-muted);
+}
+
+.so-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  min-width: 0;
+}
+
+.so-error {
+  margin: 0;
+  max-width: 420px;
+  padding: 8px 12px;
+  border: 1px solid var(--status-error-border);
+  border-radius: 8px;
+  background: var(--status-error-background);
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--error-text);
+  animation: soFadeUp 0.25s ease backwards;
+}
+
+// Short panes: tighten the stage so heading and action still fit.
+@media (max-height: 600px) {
+  .so-stage {
+    gap: 12px;
+    padding: 16px;
+  }
+}
+
+// A sliver of a pane: keep the words and the action, drop the decorative
+// scene rather than overflow.
+.server-offline[data-compact] .so-stage {
+  gap: 12px;
+  padding: 16px 10px;
+}
+.server-offline[data-compact] .so-terminal,
+.server-offline[data-compact] .so-aura,
+.server-offline[data-short] .so-terminal {
+  display: none;
+}
+.server-offline[data-compact] .so-heading h2 {
+  font-size: 15px;
+}
+.server-offline[data-compact] .so-actions {
+  flex-direction: column;
+}
+.server-offline[data-compact] .so-actions > * {
+  flex: 0 0 auto;
+  width: 100%;
+}
+.server-offline[data-compact] .so-actions [data-slot="button"] {
+  height: auto;
+  min-height: 32px;
+  white-space: normal;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .server-offline,
+  .server-offline *,
+  .server-offline *::before,
+  .server-offline *::after {
+    animation: none;
+    transition: none;
+  }
+}
+
+@keyframes soFadeUp {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes soLineIn {
+  from {
+    opacity: 0;
+    transform: translateX(-6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes soBlink {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0;
+  }
+}
+
+@keyframes soPulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.35;
+  }
+}
+
+@keyframes soBreathe {
+  from {
+    opacity: var(--so-glow-min);
+    transform: translate(-50%, -50%) scale(1);
+  }
+  to {
+    opacity: var(--so-glow-max);
+    transform: translate(-50%, -50%) scale(1.07);
+  }
+}

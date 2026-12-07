@@ -102,19 +102,19 @@ describe("DockTabs", () => {
     ).not.toBeNull();
   });
 
-  it("lets the chrome variant own the tabs' look", () => {
+  it("lets the button variant own the tabs' look", () => {
     renderRow();
     const selected = tabEl("terminal::s1");
     const plain = tabEl("editor::src/a.ts");
 
     expect(selected).toHaveAttribute("role", "tab");
-    expect(selected.className).toContain("rounded-t-lg");
-    expect(selected.className).toContain("border-b-none");
-    expect(selected.className).not.toContain("rounded-md");
+    expect(selected.className).toContain("rounded-md");
+    expect(selected.className).toContain("oc-raised");
+    expect(selected.className).not.toContain("rounded-t-lg");
     expect(selected.className).not.toContain("bg-interactive-selection");
-    expect(plain.className).toContain("rounded-t-lg");
+    expect(plain.className).toContain("rounded-md");
+    expect(plain.className).toContain("text-muted-foreground");
 
-    // Chrome's separators key off the tabs being the tablist's direct children.
     const list = document.querySelector('[data-slot="tabs-list"]');
     for (const tab of tabs) {
       expect(tabEl(tab.key).parentElement).toBe(list);

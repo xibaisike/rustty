@@ -89,7 +89,7 @@ describe("FilesSection", () => {
       screen.getByRole("button", { name: "Reset file settings" }),
     );
 
-    expect(getFileRouting()).toEqual({ rules: [], defaultArea: "right" });
+    expect(getFileRouting()).toEqual({ rules: [], defaultArea: "center" });
     expect(
       screen.getByText("No rules yet. Files open in Monaco."),
     ).toBeTruthy();

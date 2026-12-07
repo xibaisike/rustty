@@ -17,8 +17,8 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "../../components/tooltip";
+import { VscLayoutSidebarLeft } from "react-icons/vsc";
 import { useUiKitStrings } from "../../i18n";
-import { Icon } from "../../icon/Icon";
 
 // Same hover delay as the context rail's tooltips.
 const TOGGLE_TOOLTIP_DELAY_MS = 150;
@@ -90,7 +90,7 @@ export function DockSidebarToggle({
             onPointerEnter={peekTriggerHandlers?.onPointerEnter}
             onPointerLeave={peekTriggerHandlers?.onPointerLeave}
           >
-            <Icon name="layout-left" />
+            <VscLayoutSidebarLeft />
           </button>
         </TooltipTrigger>
         <TooltipContent side="bottom" sideOffset={6}>

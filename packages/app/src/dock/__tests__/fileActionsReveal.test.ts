@@ -32,7 +32,7 @@ describe("openFile reveal option", () => {
     openFile("src/tool.ts", { reveal: { line: 4, column: 2 } });
 
     expect(openSurface).toHaveBeenCalledWith("editor", "src/tool.ts", {
-      home: "right",
+      home: "center",
     });
     expect(consumePendingReveal("src/tool.ts")).toEqual({
       line: 4,
@@ -54,12 +54,12 @@ describe("openFile reveal option", () => {
     addRoutingRule("ipynb", "notebook");
 
     openFile("src/tool.py", { reveal: { line: 4, column: 2 } });
-    expect(openVimFile).toHaveBeenCalledWith("src/tool.py", "right");
+    expect(openVimFile).toHaveBeenCalledWith("src/tool.py", "center");
     expect(consumePendingReveal("src/tool.py")).toBeNull();
 
     openFile("notes/book.ipynb", { reveal: { line: 4, column: 2 } });
     expect(openSurface).toHaveBeenCalledWith("notebook", "notes/book.ipynb", {
-      home: "right",
+      home: "center",
     });
     expect(consumePendingReveal("notes/book.ipynb")).toBeNull();
   });

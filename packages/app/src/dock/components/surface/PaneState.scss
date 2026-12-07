@@ -1,0 +1,172 @@
+// The pane layer's state stage (PaneState.tsx), in the theme's soot-and-lime
+// language: an orbit ring around the surface glyph, a breathing phosphor
+// glow, and a data-flow sweep while work is in flight. Blocked states stay
+// quiet; reduced motion rests everything.
+
+.pane-state {
+  display: flex;
+  width: 100%;
+  height: 100%;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 24px;
+  text-align: center;
+  color: var(--muted-foreground);
+}
+
+.pane-state__stage {
+  position: relative;
+  display: grid;
+  width: 64px;
+  height: 64px;
+  place-items: center;
+}
+
+.pane-state__glow {
+  position: absolute;
+  inset: -18px;
+  border-radius: 50%;
+  background: radial-gradient(
+    closest-side,
+    var(--interactive-hover),
+    transparent 72%
+  );
+  animation: pane-glow 2.4s var(--ease-ui) infinite alternate;
+}
+
+.pane-state__orbit {
+  position: absolute;
+  inset: 0;
+  transform: rotate(-90deg);
+}
+
+.pane-state[data-spin] .pane-state__orbit {
+  animation: pane-orbit 1.1s linear infinite;
+}
+
+.pane-state__orbit-track {
+  stroke: rgb(128 128 128 / 0.2);
+  stroke-width: 1.5;
+}
+
+.pane-state__orbit-arc {
+  stroke: var(--primary);
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-dasharray: 46 136;
+  filter: drop-shadow(0 0 4px rgb(128 128 128 / 0.2));
+}
+
+.pane-state__chip {
+  display: grid;
+  width: 40px;
+  height: 40px;
+  place-items: center;
+  border: 1px solid var(--interactive-border);
+  border-radius: var(--radius-lg);
+  background: var(--surface-elevated);
+  color: var(--muted-foreground);
+  box-shadow: var(--oc-shadow-raised);
+}
+
+.pane-state[data-spin] .pane-state__chip {
+  border-color: var(--interactive-border-focus);
+  color: var(--primary);
+}
+
+.pane-state__label {
+  max-width: 32rem;
+  overflow-wrap: anywhere;
+}
+
+.pane-state__flow {
+  position: relative;
+  width: 120px;
+  height: 2px;
+  overflow: hidden;
+  border-radius: var(--radius-full);
+  background: var(--interactive-hover);
+}
+
+.pane-state__flow-sweep {
+  position: absolute;
+  inset: 0;
+  width: 40%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, transparent, var(--primary), transparent);
+  animation: pane-flow 1.4s var(--ease-ui) infinite;
+}
+
+// Shared mount entrance for pane states (loading stage and error cards).
+.pane-enter {
+  animation: pane-enter 240ms var(--ease-ui) both;
+}
+
+@keyframes pane-orbit {
+  from {
+    transform: rotate(-90deg);
+  }
+  to {
+    transform: rotate(270deg);
+  }
+}
+
+@keyframes pane-glow {
+  from {
+    opacity: 0.5;
+    transform: scale(0.92);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1.06);
+  }
+}
+
+@keyframes pane-flow {
+  from {
+    transform: translateX(-110%);
+  }
+  to {
+    transform: translateX(300%);
+  }
+}
+
+@keyframes pane-enter {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pane-state__glow,
+  .pane-state[data-spin] .pane-state__orbit,
+  .pane-state__flow-sweep,
+  .pane-enter {
+    animation: none;
+  }
+
+  .pane-state__flow-sweep {
+    opacity: 0.6;
+    transform: translateX(75%);
+  }
+}
+@supports (color: color-mix(in srgb, red, blue)) {
+  .pane-state__glow {
+    background: radial-gradient(closest-side, color-mix(in srgb, var(--primary) 16%, transparent), transparent 72%);
+  }
+  .pane-state__orbit-track {
+    stroke: color-mix(in srgb, var(--foreground) 10%, transparent);
+  }
+  .pane-state__orbit-arc {
+    filter: drop-shadow(0 0 4px color-mix(in srgb, var(--primary) 55%, transparent));
+  }
+  .pane-state[data-spin] .pane-state__chip {
+    border-color: color-mix(in srgb, var(--primary) 28%, var(--interactive-border));
+  }
+  .pane-state__flow {
+    background: color-mix(in srgb, var(--foreground) 8%, transparent);
+  }
+}
