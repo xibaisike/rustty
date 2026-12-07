@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, test } from "vitest";
+import { beforeEach, describe, expect, test, vi } from "vitest";
 import {
   registerSidebarPanel,
   resetSidebarRegistry,
@@ -16,6 +16,7 @@ import {
 } from "../zone/floatLayoutPersistence";
 
 beforeEach(() => {
+  vi.unstubAllGlobals();
   localStorage.clear();
   resetSidebarRegistry();
   registerSidebarPanel({
@@ -92,6 +93,45 @@ describe("float layout persistence", () => {
     expect(loadZoneCardView("left").rect).toEqual({
       x: 624,
       y: 468,
+      width: 400,
+      height: 300,
+    });
+  });
+
+  test("a save from a small viewport keeps other cards' stored rects", () => {
+    vi.stubGlobal("innerWidth", 1920);
+    vi.stubGlobal("innerHeight", 1200);
+    saveFloatZoneView({
+      rect: { x: 1500, y: 900, width: 400, height: 300 },
+    });
+    vi.unstubAllGlobals();
+
+    // jsdom's viewport is 1024×768; patching another slice must not clamp
+    // the stored rect.
+    savePanelCardView("info", { minimized: true });
+    const stored = JSON.parse(
+      localStorage.getItem("ttyd-dock-float-layout") ?? "{}",
+    );
+    expect(stored.floatZone.rect).toEqual({
+      x: 1500,
+      y: 900,
+      width: 400,
+      height: 300,
+    });
+
+    // Loading clamps for the current UI…
+    expect(loadFloatZoneView().rect).toEqual({
+      x: 624,
+      y: 468,
+      width: 400,
+      height: 300,
+    });
+    // …but reopening on the original large window restores the saved rect.
+    vi.stubGlobal("innerWidth", 1920);
+    vi.stubGlobal("innerHeight", 1200);
+    expect(loadFloatZoneView().rect).toEqual({
+      x: 1500,
+      y: 900,
       width: 400,
       height: 300,
     });

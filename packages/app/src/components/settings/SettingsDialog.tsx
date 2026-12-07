@@ -702,11 +702,10 @@ export function SettingsDialog({
       onOpenChange(next);
       return;
     }
-    // Only one dialog at a time: the question replaces the settings window,
-    // and declining brings the window back with its drafts intact.
-    onOpenChange(false);
+    // The question nests over the still-open settings window: closing first
+    // would unmount the sections and destroy the drafts "Keep editing" keeps.
     void confirmDiscard().then((ok) => {
-      if (!ok) onOpenChange(true);
+      if (ok) onOpenChange(false);
     });
   }
 

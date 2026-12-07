@@ -17,8 +17,10 @@ import type { SurfaceZone } from "./zoneHosts";
  * (left included) exactly where the user left them.
  *
  * Every writer patches one slice (read–merge–write), so the card chrome and
- * the pop-out map never overwrite each other. Restored rects clamp into the
- * current viewport: a profile saved on a larger window still opens on screen.
+ * the pop-out map never overwrite each other. Reads keep stored rects intact;
+ * only the load* helpers clamp into the current viewport, so a profile saved
+ * on a larger window still opens on screen without a save from a small window
+ * rewriting the stored rects.
  */
 
 const STORAGE_KEY = "ttyd-dock-float-layout";
@@ -63,7 +65,7 @@ const isRegisteredSurface = (id: string): boolean => {
 const isFiniteNumber = (value: unknown): value is number =>
   typeof value === "number" && Number.isFinite(value);
 
-/** A restored rect fits the current viewport, at the zone minimums. */
+/** A rect handed to the UI fits the current viewport, at the zone minimums. */
 const clampRect = (rect: DockFloatingRect): DockFloatingRect => {
   const viewportWidth =
     typeof window === "undefined" ? rect.width : window.innerWidth;
@@ -106,13 +108,18 @@ const parseRect = (value: unknown): DockFloatingRect | null => {
   ) {
     return null;
   }
-  return clampRect({
+  return {
     x: record.x,
     y: record.y,
     width: record.width,
     height: record.height,
-  });
+  };
 };
+
+/** Clamp only when handing a rect to the UI, never inside read(): writers
+ * read–merge–write, so a clamped read would persist small-viewport rects. */
+const clampCardView = (view: FloatCardView): FloatCardView =>
+  view.rect === undefined ? view : { ...view, rect: clampRect(view.rect) };
 
 const parseCardView = (value: unknown): FloatCardView => {
   if (typeof value !== "object" || value === null) return {};
@@ -225,7 +232,7 @@ export function saveFloatedZones(floated: Record<string, SurfaceZone>): void {
 // ─── The dedicated float zone's card ─────────────────────────────────────────
 
 export function loadFloatZoneView(): FloatCardView {
-  return read().floatZone;
+  return clampCardView(read().floatZone);
 }
 
 export function saveFloatZoneView(patch: FloatCardPatch): void {
@@ -237,7 +244,7 @@ export function saveFloatZoneView(patch: FloatCardPatch): void {
 // ─── A docked zone's floating card (instance-surface pop-outs) ───────────────
 
 export function loadZoneCardView(zone: SurfaceZone): FloatCardView {
-  return read().zones[zone] ?? {};
+  return clampCardView(read().zones[zone] ?? {});
 }
 
 export function saveZoneCardView(
@@ -252,7 +259,7 @@ export function saveZoneCardView(
 // ─── A popped-out panel's own card ───────────────────────────────────────────
 
 export function loadPanelCardView(surfaceId: string): FloatCardView {
-  return read().panels[surfaceId] ?? {};
+  return clampCardView(read().panels[surfaceId] ?? {});
 }
 
 export function savePanelCardView(

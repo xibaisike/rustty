@@ -274,16 +274,38 @@ describe("SettingsDialog unsaved-changes guard", () => {
     expect(discards).toHaveLength(1);
   });
 
-  it("asks before closing with unsaved edits", async () => {
+  it("asks before closing with unsaved edits and keeps the draft on Keep editing", async () => {
+    let dirty = true;
+    const discards: number[] = [];
     registerDirtySource("agents", {
-      isDirty: () => true,
-      discard: () => undefined,
+      isDirty: () => dirty,
+      discard: () => {
+        discards.push(1);
+        dirty = false;
+      },
     });
     await openDialog();
 
     fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
     await screen.findByText("Discard unsaved changes?");
-    expect(screen.getByRole("dialog")).toBeTruthy();
+    // The settings window stays mounted under the question, drafts intact.
+    expect(
+      document.querySelector('[data-testid="settings-appearance"]'),
+    ).not.toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "Keep editing" }));
+    await waitFor(() =>
+      expect(screen.queryByText("Discard unsaved changes?")).toBeNull(),
+    );
+    expect(
+      document.querySelector('[data-testid="settings-appearance"]'),
+    ).not.toBeNull();
+    expect(discards).toHaveLength(0);
+
+    fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
+    fireEvent.click(await screen.findByRole("button", { name: "Discard" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(discards).toHaveLength(1);
   });
 
   it("leaves without asking when nothing is dirty", async () => {
