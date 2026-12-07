@@ -95,23 +95,18 @@ describe("FileTreeRow", () => {
     expect(expander.querySelector("use")?.getAttribute("href")).toBe("#kit-loader");
   });
 
-  it("reveals actions on focus exactly as on hover, with no geometry change", async () => {
+  it("keeps actions suppressed on hover and focus, with no geometry change", async () => {
     const user = userEvent.setup();
     const { container } = render(<FileTreeRow node={file("src/a.ts")} depth={0} actions={actions()} />);
     const row = screen.getByRole("treeitem") as HTMLElement;
     const label = container.querySelector("[data-slot='hover-action-row-label']") as HTMLElement;
-    const reveal = container.querySelector("[data-slot='hover-action-row-actions']") as HTMLElement;
-    const before = [row.className, label.className, reveal.className];
+    const before = [row.className, label.className];
 
-    // Both affordances come from HoverActionRow's group, so they cannot differ.
-    expect(reveal.className).toContain("group-hover/hover-row:opacity-100");
-    expect(reveal.className).toContain("group-has-[:focus-visible]/hover-row:opacity-100");
-    expect(label.className).toContain("group-hover/hover-row:oc-actions-mask");
-    expect(label.className).toContain("group-has-[:focus-visible]/hover-row:oc-actions-mask");
-    expect(reveal.className).toContain("absolute");
+    expect(container.querySelector("[data-slot='hover-action-row-actions']")).toBeNull();
+    expect(label.className).not.toContain("oc-actions-mask");
 
     await user.hover(row);
-    expect([row.className, label.className, reveal.className]).toEqual(before);
+    expect([row.className, label.className]).toEqual(before);
   });
 
   it("reports selection, activation and toggling through callbacks", () => {
@@ -139,17 +134,14 @@ describe("FileTreeRow", () => {
     expect(onActivate).not.toHaveBeenCalled();
   });
 
-  it("keeps a click on an action with the action", () => {
-    const onSelect = vi.fn();
+  it("suppresses the inline action buttons", () => {
     const action = actions()[0] as FileTreeRowAction;
     const { container } = render(
-      <FileTreeRow node={file("src/a.ts")} depth={0} onSelect={onSelect} actions={[action]} />,
+      <FileTreeRow node={file("src/a.ts")} depth={0} onSelect={vi.fn()} actions={[action]} />,
     );
 
-    const button = within(container.querySelector("[data-slot='hover-action-row-actions']") as HTMLElement).getByRole("button", { name: "Open" });
-    fireEvent.click(button);
-    expect(action.onSelect).toHaveBeenCalledWith(expect.objectContaining({ path: "src/a.ts" }));
-    expect(onSelect).not.toHaveBeenCalled();
+    expect(container.querySelector("[data-slot='hover-action-row-actions']")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Open" })).toBeNull();
   });
 });
 
@@ -165,7 +157,7 @@ describe("FileTreeRowMenu", () => {
     expect(screen.getByRole("treeitem")).toBeInTheDocument();
   });
 
-  it("folds the actions past the inline two into a menu that reports them", async () => {
+  it("reports every action through the right-click menu while inline actions stay suppressed", async () => {
     const user = userEvent.setup();
     const third = vi.fn();
     const rowActions: FileTreeRowAction[] = [
@@ -182,10 +174,11 @@ describe("FileTreeRowMenu", () => {
       />,
     );
 
-    const row = within(container.querySelector("[data-path='src/a.ts']") as HTMLElement).getByRole("button", {
-      name: "More actions",
-    });
-    await user.click(row);
+    const row = container.querySelector("[data-path='src/a.ts']") as HTMLElement;
+    expect(within(row).queryByRole("button", { name: "More actions" })).toBeNull();
+
+    fireEvent.mouseDown(row, { button: 2, ctrlKey: true });
+    fireEvent.contextMenu(row);
 
     const menu = await screen.findByRole("menu");
     expect(within(menu).getByRole("menuitem", { name: "Action 2" })).toBeInTheDocument();
@@ -463,7 +456,6 @@ describe("FileView", () => {
         </FileView>,
       );
 
-      fireEvent.click(within(container.querySelector('[data-path="src/a.ts"]') as HTMLElement).getByRole("button", { name: "Open" }));
       fireEvent.click(screen.getByRole("treeitem", { name: /README/ }));
 
       expect(container.querySelector("[data-slot='file-view']")).toBeInTheDocument();

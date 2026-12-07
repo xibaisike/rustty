@@ -437,19 +437,21 @@ describe("DockZoneFrame floating variant", () => {
       ...container.querySelectorAll(".ttyd-zone__actions button"),
     ].map((button) => button.getAttribute("aria-label"));
     expect(labels).toEqual([
-      "Rename panel",
       "Embed in center",
       "Minimize panel",
       "Maximize panel",
       "Close panel",
     ]);
+    // The rename trigger lives in the title block, not the action cluster.
+    expect(
+      container.querySelector(".ttyd-zone__title .ttyd-zone__rename"),
+    ).not.toBeNull();
   });
 
   it("renames in place and commits a trimmed value on Enter", () => {
-    const { container, onRenameCommit } = renderFloating();
-    const title = container.querySelector(".ttyd-zone__title") as HTMLElement;
+    const { onRenameCommit } = renderFloating();
 
-    fireEvent.doubleClick(title);
+    fireEvent.click(screen.getByRole("button", { name: "Rename panel" }));
     const input = screen.getByRole("textbox", {
       name: "Rename panel",
     }) as HTMLInputElement;
@@ -469,10 +471,9 @@ describe("DockZoneFrame floating variant", () => {
   });
 
   it("cancels a rename on Escape without closing the zone", () => {
-    const { container, onClose, onRenameCommit } = renderFloating();
-    const title = container.querySelector(".ttyd-zone__title") as HTMLElement;
+    const { onClose, onRenameCommit } = renderFloating();
 
-    fireEvent.doubleClick(title);
+    fireEvent.click(screen.getByRole("button", { name: "Rename panel" }));
     const input = screen.getByRole("textbox", { name: "Rename panel" });
     fireEvent.change(input, { target: { value: "Discarded" } });
     fireEvent.keyDown(input, { key: "Escape" });

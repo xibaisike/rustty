@@ -27,7 +27,7 @@ function Actions({ count }: { count: number }) {
 }
 
 describe("HoverActionRow", () => {
-  it("reveals actions over the row's end and masks the label they cover", () => {
+  it("keeps actions suppressed and the label unmasked", () => {
     const { container } = render(
       <HoverActionRow
         data-testid="row"
@@ -42,35 +42,22 @@ describe("HoverActionRow", () => {
     const label = container.querySelector(
       "[data-slot='hover-action-row-label']",
     )!;
-    const actions = container.querySelector(
-      "[data-slot='hover-action-row-actions']",
-    )!;
     const meta = container.querySelector(
       "[data-slot='hover-action-row-meta']",
     )!;
 
-    // The mask utility is applied through the row's own hover group.
-    expect(label.className).toContain("group-hover/hover-row:oc-actions-mask");
-    expect(label.className).toContain(
-      "group-has-[:focus-visible]/hover-row:oc-actions-mask",
-    );
+    // Actions are suppressed: no cluster, no mask, no reserve, no meta fade.
+    expect(
+      container.querySelector("[data-slot='hover-action-row-actions']"),
+    ).toBeNull();
     expect(label.className).toContain("truncate");
-
-    // Over the end, never in flow: this is what keeps the row's geometry fixed.
-    expect(actions.className).toContain("absolute");
-    expect(actions.className).toContain("inset-e-1");
-    expect(actions.className).toContain("opacity-0");
-    expect(actions.className).toContain("group-hover/hover-row:opacity-100");
-
-    // The covered meta fades rather than moving.
-    expect(meta.className).toContain("group-hover/hover-row:opacity-0");
-    expect(meta.className).not.toContain("hidden");
-
+    expect(label.className).not.toContain("oc-actions-mask");
+    expect(meta.className).not.toContain("opacity-0");
     expect(
       container
         .querySelector("[data-slot='hover-action-row']")!
-        .getAttribute("style"),
-    ).toContain("--oc-actions-reserve: 28px");
+        .getAttribute("style") ?? "",
+    ).not.toContain("--oc-actions-reserve");
   });
 
   it("keeps every class identical while the row is hovered — zero layout shift", async () => {
@@ -84,18 +71,15 @@ describe("HoverActionRow", () => {
     const label = container.querySelector(
       "[data-slot='hover-action-row-label']",
     )!;
-    const actions = container.querySelector(
-      "[data-slot='hover-action-row-actions']",
-    )!;
-    const before = [row.className, label.className, actions.className];
+    const before = [row.className, label.className];
 
     await user.hover(row);
 
-    expect([row.className, label.className, actions.className]).toEqual(before);
-    expect(row.querySelectorAll("[data-slot]")).toHaveLength(4);
+    expect([row.className, label.className]).toEqual(before);
+    expect(row.querySelectorAll("[data-slot]")).toHaveLength(2);
   });
 
-  it("shows the actions without hover when asked, and masks then too", () => {
+  it("renders no actions even when alwaysShowActions is set", () => {
     const { container } = render(
       <HoverActionRow
         actions={<Actions count={3} />}
@@ -107,21 +91,20 @@ describe("HoverActionRow", () => {
     );
 
     expect(
-      container.querySelector("[data-slot='hover-action-row-actions']")!
-        .className,
-    ).toContain("opacity-100");
+      container.querySelector("[data-slot='hover-action-row-actions']"),
+    ).toBeNull();
     expect(
       container.querySelector("[data-slot='hover-action-row-label']")!
         .className,
-    ).toContain("oc-actions-mask");
+    ).not.toContain("oc-actions-mask");
     expect(
       container
         .querySelector("[data-slot='hover-action-row']")!
-        .getAttribute("style"),
-    ).toContain("--oc-actions-reserve: 46px");
+        .getAttribute("style") ?? "",
+    ).not.toContain("--oc-actions-reserve");
   });
 
-  it("derives the reach-in from an inline list of actions", () => {
+  it("sets no reach-in reserve while actions are suppressed", () => {
     const { container } = render(
       <HoverActionRow
         actions={[
@@ -137,8 +120,8 @@ describe("HoverActionRow", () => {
     expect(
       container
         .querySelector("[data-slot='hover-action-row']")!
-        .getAttribute("style"),
-    ).toContain("--oc-actions-reserve: 46px");
+        .getAttribute("style") ?? "",
+    ).not.toContain("--oc-actions-reserve");
   });
 
   it("stays a plain row when it has no actions", () => {
