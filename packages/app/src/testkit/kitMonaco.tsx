@@ -65,6 +65,11 @@ export interface CapturedCodeEditorProps extends SeamHeaderProps {
   symbols?: readonly MonacoBreadcrumbSymbol[];
   activeSymbolIds?: readonly string[];
   onSymbolNavigate?: (id: string) => void;
+  /** Cross-file LSP navigation delegate (kit: `onOpenResource`). */
+  onOpenResource?: (
+    uri: string,
+    selection: { line: number; column: number } | null,
+  ) => boolean | Promise<boolean>;
   /** Navigation reveal intent (kit: `reveal`). */
   reveal?: { line: number; column: number } | null;
 }

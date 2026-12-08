@@ -85,6 +85,10 @@ export class FakeBinding implements LspDocumentBinding {
 
   constructor(readonly options: LspDocumentOptions) {}
 
+  get documentUri(): string {
+    return this.options.documentUri;
+  }
+
   bind(): void {
     this.bound = true;
   }

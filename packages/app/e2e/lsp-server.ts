@@ -148,6 +148,13 @@ export async function startLspTtyd(
     "fn main() {\n    let value: i32 = missing_symbol;\n}\n",
     "utf-8",
   );
+  // The cross-file definition target: `target_fn` starts at line 1, column 8
+  // (1-based), where the stub's foreign location points.
+  writeFileSync(
+    path.join(workspace, "src", "target.rs"),
+    "pub fn target_fn() {}\n",
+    "utf-8",
+  );
 
   const pidFile = path.join(tmpdir(), `ttyd-e2e-lsp-stub-${port}.pid`);
   rmSync(pidFile, { force: true });

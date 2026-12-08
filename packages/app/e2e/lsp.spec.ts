@@ -38,6 +38,23 @@ interface SerializedMarker {
   source?: string;
 }
 
+/** The slice of the page's monaco runtime the navigation spec drives. */
+interface E2eCodeEditor {
+  setPosition(position: { lineNumber: number; column: number }): void;
+  getPosition(): { lineNumber: number; column: number } | null;
+  getModel(): { getValue(): string } | null;
+  trigger(source: string, handlerId: string, payload: unknown): void;
+}
+
+type MonacoWindow = Window & {
+  monaco?: {
+    editor: {
+      getEditors(): readonly E2eCodeEditor[];
+      getModelMarkers(filter: Record<string, unknown>): SerializedMarker[];
+    };
+  };
+};
+
 test.describe("LSP editor integration", () => {
   let server: LspTtydHandle | null = null;
 
@@ -148,5 +165,93 @@ test.describe("LSP editor integration", () => {
     await expect
       .poll(() => isProcessAlive(childPid as number), { timeout: 20_000 })
       .toBe(false);
+  });
+
+  test("go-to-definition navigates same-file and cross-file locations", async ({
+    page,
+  }) => {
+    test.skip(
+      !TTYD_BIN_EXISTS,
+      "target/debug/rustty is missing — run cargo build --bin rustty",
+    );
+    test.skip(
+      !DIST_EXISTS,
+      "packages/app/dist is missing — run npm run build in packages/app",
+    );
+    test.skip(!STUB_EXISTS, "the LSP stub fixture is missing");
+    test.setTimeout(90_000);
+
+    const started: LspTtydHandle = await startLspTtyd();
+    server = started;
+    test.skip(
+      started.detected === null,
+      "node is not on the server's PATH, so the LSP preset cannot be detected",
+    );
+
+    await page.goto(`${started.origin}/?mode=session&rendererType=dom`);
+    await page.getByRole("button", { name: "Files", exact: true }).click();
+    await expect(
+      page.getByRole("tree", { name: "Workspace files" }),
+    ).toBeVisible();
+    await page.locator('[role="treeitem"][title="src"]').click();
+    await page.locator('[role="treeitem"][title="src/main.rs"]').click();
+    await expect(page.locator(".view-lines").first()).toContainText("fn main");
+
+    // Markers prove the session bound and the definition provider registered.
+    await page.waitForFunction(
+      () =>
+        (window as MonacoWindow).monaco?.editor
+          .getModelMarkers({})
+          .some((marker) => marker.owner === "lsp") ?? false,
+      undefined,
+      { timeout: 30_000 },
+    );
+
+    // Same-file: the cursor on `main` (line 1) jumps to the closing brace
+    // (line 3) inside the same editor — no second tab. A plain Location
+    // arrives as a collapsed position at the range start.
+    await page.evaluate(() => {
+      const editor = (window as MonacoWindow).monaco?.editor.getEditors()[0];
+      editor?.setPosition({ lineNumber: 1, column: 4 });
+      editor?.trigger("e2e", "editor.action.revealDefinition", {});
+    });
+    await page.waitForFunction(
+      () => {
+        const editor = (window as MonacoWindow).monaco?.editor.getEditors()[0];
+        const position = editor?.getPosition();
+        return position?.lineNumber === 3 && position.column === 1;
+      },
+      undefined,
+      { timeout: 15_000 },
+    );
+    expect(
+      await page.evaluate(
+        () => (window as MonacoWindow).monaco?.editor.getEditors().length,
+      ),
+    ).toBe(1);
+
+    // Cross-file: `missing_symbol` (line 2) resolves into src/target.rs; the
+    // app opens that file's editor and reveals the server-reported position.
+    await page.evaluate(() => {
+      const editor = (window as MonacoWindow).monaco?.editor.getEditors()[0];
+      editor?.setPosition({ lineNumber: 2, column: 22 });
+      editor?.trigger("e2e", "editor.action.revealDefinition", {});
+    });
+    await expect(page.locator('[aria-label="Close target.rs"]')).toBeVisible({
+      timeout: 15_000,
+    });
+    await page.waitForFunction(
+      () => {
+        const target = (window as MonacoWindow).monaco?.editor
+          .getEditors()
+          .find((editor) =>
+            editor.getModel()?.getValue().includes("target_fn"),
+          );
+        const position = target?.getPosition();
+        return position?.lineNumber === 1 && position.column === 8;
+      },
+      undefined,
+      { timeout: 15_000 },
+    );
   });
 });

@@ -61,6 +61,8 @@ export interface LspDocumentSymbol {
 
 /** A live document attached to a session's client. */
 export interface LspDocumentBinding {
+  /** The document's LSP URI; same-file navigation targets compare against it. */
+  readonly documentUri: string;
   bind(runtime: unknown, editor: unknown, model: unknown): void;
   unbind(): void;
   readonly bound: boolean;

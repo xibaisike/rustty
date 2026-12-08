@@ -152,7 +152,9 @@ export function createStubEditor(model: StubModel) {
     setPosition: vi.fn((next: { lineNumber: number; column: number }) => {
       moveCursor(next.lineNumber, next.column);
     }),
+    setSelection: vi.fn(),
     revealPositionInCenter: vi.fn(),
+    revealRangeInCenter: vi.fn(),
     focus: vi.fn(),
     onDidChangeCursorPosition: (callback: (event: unknown) => void) => {
       cursorListeners.add(callback);
@@ -312,6 +314,7 @@ export function createStubRuntime() {
     setModelLanguage: vi.fn((model: StubModel, language: string) =>
       model.setLanguage(language),
     ),
+    registerEditorOpener: vi.fn(() => createDisposable()),
     defineTheme: vi.fn(),
     setTheme: vi.fn(),
     setModelMarkers: vi.fn(
@@ -377,6 +380,7 @@ export type StubRuntime = MonacoRuntime & {
     create: Mock;
     createDiffEditor: Mock;
     setModelLanguage: Mock;
+    registerEditorOpener: Mock;
     defineTheme: Mock;
     setTheme: Mock;
     setModelMarkers: Mock;

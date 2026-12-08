@@ -8,8 +8,10 @@ import {
   type RevealPosition,
   subscribeReveal,
 } from "../../files/revealIntent";
+import { lspSessionManager } from "../../lsp/lspSessionManager";
 import { useLspDocument } from "../../lsp/useLspDocument";
 import { useLspDocumentSymbols } from "../../lsp/useLspDocumentSymbols";
+import { useResolvedIconTheme } from "../../theme";
 import {
   createFileDownloadUrl,
   FileApiError,
@@ -21,7 +23,6 @@ import {
 } from "../../utils/fileApi";
 import { glyphSelector } from "../common/ThemeIconImage";
 import { WarningIcon } from "../icons";
-import { useResolvedIconTheme } from "../../theme";
 import { monacoLanguageForPath } from "./languages";
 
 interface Props {
@@ -71,6 +72,23 @@ export function FileEditor({ path, onPathNavigate }: Props) {
   const lspSymbols = useLspDocumentSymbols(lsp.binding);
   const lspHandleRef = useRef(lsp.handle);
   lspHandleRef.current = lsp.handle;
+
+  // Cross-file LSP locations (fix-lsp-definition-navigation, design D3): the
+  // kit editor handles same-file jumps itself, so only foreign document URIs
+  // arrive here. Resolve inside the session's file root and reuse the
+  // file-open seam so the target opens with its configured editor and reveals
+  // the server-reported position.
+  const onOpenResource = useCallback(
+    (uri: string, selection: RevealPosition | null): boolean => {
+      const handle = lspHandleRef.current;
+      if (!handle) return false;
+      const target = lspSessionManager.workspacePathForUri(handle, uri);
+      if (target === null) return false;
+      openFile(target, selection ? { reveal: selection } : undefined);
+      return true;
+    },
+    [],
+  );
 
   // The editor's external-value channel: set on every server load. User edits
   // flow only through onChange into contentRef, never back into this state,
@@ -268,6 +286,7 @@ export function FileEditor({ path, onPathNavigate }: Props) {
         ) : null
       }
       lsp={lsp.binding}
+      onOpenResource={onOpenResource}
       reveal={reveal}
       symbols={lspSymbols.symbols}
       activeSymbolIds={lspSymbols.activeSymbolIds}

@@ -95,6 +95,14 @@ export interface CodeEditorProps {
    * replaced, and releases it on unmount. The caller owns the binding's
    * lifetime: the component never disposes it. */
   lsp?: LspDocumentBinding | null;
+  /** Accepts a foreign LSP resource (a definition or reference location in
+   * another document). Receives the target URI and the location's 1-based
+   * start, or null when it carries no position. Return true when the
+   * navigation was handled; without this prop foreign resources decline. */
+  onOpenResource?: (
+    uri: string,
+    selection: { line: number; column: number } | null,
+  ) => boolean | Promise<boolean>;
   /** Navigation intent: scroll the 1-based {line, column} into the center,
    * place the cursor there, and focus the editor. Applied when the editor is
    * ready; re-applied whenever the object's identity changes, so a caller
@@ -166,6 +174,7 @@ export function CodeEditor({
   headerExtra,
   banner,
   lsp,
+  onOpenResource,
   reveal,
   className,
   style,
@@ -191,6 +200,7 @@ export function CodeEditor({
     onSave,
     options,
     loader,
+    onOpenResource,
   });
   latestRef.current = {
     value,
@@ -200,6 +210,7 @@ export function CodeEditor({
     onSave,
     options,
     loader,
+    onOpenResource,
   };
 
   // LSP binding seam (spec: "CodeEditor LSP binding prop"). Declared before
@@ -212,7 +223,44 @@ export function CodeEditor({
     const model = modelRef.current;
     if (!created || !lsp || !runtime || !editor || !model) return;
     lsp.bind(runtime, editor, model);
+    // LSP locations carry the document's file URI while the model is
+    // URI-less, so even same-file jumps arrive here as foreign resources
+    // (fix-lsp-definition-navigation, design D1/D2).
+    const documentUri = runtime.Uri.parse(lsp.documentUri).toString();
+    const opener = runtime.editor.registerEditorOpener({
+      openCodeEditor: async (source, resource, selectionOrPosition) => {
+        if (source !== editor) return false;
+        if (resource.toString() === documentUri) {
+          if (selectionOrPosition) {
+            if ("startLineNumber" in selectionOrPosition) {
+              editor.setSelection(selectionOrPosition);
+              editor.revealRangeInCenter(selectionOrPosition);
+            } else {
+              editor.setPosition(selectionOrPosition);
+              editor.revealPositionInCenter(selectionOrPosition);
+            }
+          }
+          editor.focus();
+          return true;
+        }
+        const open = latestRef.current.onOpenResource;
+        if (!open) return false;
+        const selection = selectionOrPosition
+          ? "startLineNumber" in selectionOrPosition
+            ? {
+                line: selectionOrPosition.startLineNumber,
+                column: selectionOrPosition.startColumn,
+              }
+            : {
+                line: selectionOrPosition.lineNumber,
+                column: selectionOrPosition.column,
+              }
+          : null;
+        return (await open(resource.toString(), selection)) === true;
+      },
+    });
     return () => {
+      opener.dispose();
       lsp.unbind();
     };
   }, [created, lsp]);

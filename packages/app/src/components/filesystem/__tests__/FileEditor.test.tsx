@@ -32,7 +32,10 @@ import * as fileApi from "../../../utils/fileApi";
 import type { LspServer } from "../../../utils/lspApi";
 import { FileEditor } from "../FileEditor";
 
-const { acquireMock } = vi.hoisted(() => ({ acquireMock: vi.fn() }));
+const { acquireMock, resolveUriMock } = vi.hoisted(() => ({
+  acquireMock: vi.fn(),
+  resolveUriMock: vi.fn(),
+}));
 
 vi.mock(
   "@ttyx/ui-kit/monaco",
@@ -40,7 +43,10 @@ vi.mock(
 );
 vi.mock("../../../dock/fileActions", () => ({ openFile: vi.fn() }));
 vi.mock("../../../lsp/lspSessionManager", () => ({
-  lspSessionManager: { acquire: acquireMock },
+  lspSessionManager: {
+    acquire: acquireMock,
+    workspacePathForUri: resolveUriMock,
+  },
 }));
 
 describe("FileEditor", () => {
@@ -290,6 +296,7 @@ describe("FileEditor LSP wiring", () => {
     __resetLspCatalogForTests();
     __resetLspEnablementForTests();
     acquireMock.mockReset();
+    resolveUriMock.mockReset();
     acquireMock.mockImplementation(
       (request: LspSessionRequest) =>
         new FakeHandle(request.presetId, request.path),
@@ -585,5 +592,125 @@ describe("FileEditor LSP wiring", () => {
 
     act(() => requestReveal("src/main.rs", { line: 9, column: 2 }));
     expect(latestCodeEditorProps()?.reveal).toEqual({ line: 9, column: 2 });
+  });
+
+  // Cross-file LSP navigation (fix-lsp-definition-navigation, task 2.2).
+  it("opens a cross-file definition through the file-open seam with a reveal", async () => {
+    __installLspCatalogForTests([RUST_SERVER]);
+    stubTextFile();
+    const { handle } = attachReady();
+    vi.mocked(openFile).mockClear();
+    resolveUriMock.mockReturnValue("src/other.rs");
+    render(<FileEditor path="src/main.rs" />);
+    await screen.findByText("main.rs");
+    await waitFor(() => expect(latestCodeEditorProps()?.lsp).not.toBeNull());
+
+    const open = latestCodeEditorProps()?.onOpenResource;
+    if (!open) throw new Error("the editor has no resource opener");
+    const uri = "file:///srv/workspace/src/other.rs";
+    expect(await open(uri, { line: 12, column: 3 })).toBe(true);
+    expect(resolveUriMock).toHaveBeenCalledWith(handle, uri);
+    expect(openFile).toHaveBeenCalledWith("src/other.rs", {
+      reveal: { line: 12, column: 3 },
+    });
+  });
+
+  it("opens without a reveal when the location carries no selection", async () => {
+    __installLspCatalogForTests([RUST_SERVER]);
+    stubTextFile();
+    attachReady();
+    vi.mocked(openFile).mockClear();
+    resolveUriMock.mockReturnValue("src/other.rs");
+    render(<FileEditor path="src/main.rs" />);
+    await screen.findByText("main.rs");
+    await waitFor(() => expect(latestCodeEditorProps()?.lsp).not.toBeNull());
+
+    const open = latestCodeEditorProps()?.onOpenResource;
+    if (!open) throw new Error("the editor has no resource opener");
+    expect(await open("file:///srv/workspace/src/other.rs", null)).toBe(true);
+    expect(openFile).toHaveBeenCalledWith("src/other.rs", undefined);
+  });
+
+  it("reveals an already-open target through the intent seam", async () => {
+    __installLspCatalogForTests([RUST_SERVER]);
+    stubTextFile();
+    attachReady();
+    // Mirror the real seam's monaco branch: the reveal travels as an intent.
+    vi.mocked(openFile).mockImplementation((target, options) => {
+      if (options?.reveal) requestReveal(target, options.reveal);
+    });
+    resolveUriMock.mockReturnValue("src/main.rs");
+    render(<FileEditor path="src/main.rs" />);
+    await screen.findByText("main.rs");
+    await waitFor(() => expect(latestCodeEditorProps()?.lsp).not.toBeNull());
+
+    const open = latestCodeEditorProps()?.onOpenResource;
+    if (!open) throw new Error("the editor has no resource opener");
+    await act(async () => {
+      expect(
+        await open("file:///srv/workspace/src/main.rs", {
+          line: 9,
+          column: 2,
+        }),
+      ).toBe(true);
+    });
+    expect(latestCodeEditorProps()?.reveal).toEqual({ line: 9, column: 2 });
+  });
+
+  it("declines a URI outside the session's file root", async () => {
+    __installLspCatalogForTests([RUST_SERVER]);
+    stubTextFile();
+    attachReady();
+    vi.mocked(openFile).mockClear();
+    resolveUriMock.mockReturnValue(null);
+    render(<FileEditor path="src/main.rs" />);
+    await screen.findByText("main.rs");
+    await waitFor(() => expect(latestCodeEditorProps()?.lsp).not.toBeNull());
+
+    const open = latestCodeEditorProps()?.onOpenResource;
+    if (!open) throw new Error("the editor has no resource opener");
+    expect(await open("file:///etc/passwd", { line: 1, column: 1 })).toBe(
+      false,
+    );
+    expect(openFile).not.toHaveBeenCalled();
+  });
+
+  it("declines before the session reports its file root", async () => {
+    __installLspCatalogForTests([RUST_SERVER]);
+    stubTextFile();
+    attachPending();
+    vi.mocked(openFile).mockClear();
+    resolveUriMock.mockReturnValue(null);
+    render(<FileEditor path="src/main.rs" />);
+    await screen.findByText("main.rs");
+    await waitFor(() => expect(acquireMock).toHaveBeenCalled());
+
+    const open = latestCodeEditorProps()?.onOpenResource;
+    if (!open) throw new Error("the editor has no resource opener");
+    expect(
+      await open("file:///srv/workspace/src/other.rs", {
+        line: 4,
+        column: 1,
+      }),
+    ).toBe(false);
+    expect(openFile).not.toHaveBeenCalled();
+  });
+
+  it("declines without consulting the manager when no session is attached", async () => {
+    stubTextFile();
+    vi.mocked(openFile).mockClear();
+    render(<FileEditor path="src/main.rs" />);
+    await screen.findByText("main.rs");
+
+    const open = latestCodeEditorProps()?.onOpenResource;
+    if (!open) throw new Error("the editor has no resource opener");
+    expect(
+      await open("file:///srv/workspace/src/other.rs", {
+        line: 4,
+        column: 1,
+      }),
+    ).toBe(false);
+    expect(resolveUriMock).not.toHaveBeenCalled();
+    expect(openFile).not.toHaveBeenCalled();
   });
 });

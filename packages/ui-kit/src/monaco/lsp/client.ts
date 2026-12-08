@@ -227,6 +227,10 @@ class LspDocumentBindingImpl implements LspDocumentBinding {
     return this.state !== null;
   }
 
+  get documentUri(): string {
+    return this.options.documentUri;
+  }
+
   bind(
     runtime: MonacoRuntime,
     editor: IStandaloneCodeEditor,

@@ -31,6 +31,26 @@ export function toFileUri(absolutePath: string): string {
   return `file://${encoded}`;
 }
 
+/**
+ * Inverse of `toFileUri`: the normalized absolute path of a `file://` URI, or
+ * null for other schemes, a non-empty authority, or malformed escapes.
+ * Decoded segments may reintroduce separators or `..`; callers must still
+ * apply their own containment check.
+ */
+export function fromFileUri(uri: string): string | null {
+  const match = /^file:\/\/(\/[^?#]*)/.exec(uri);
+  if (!match) return null;
+  const segments: string[] = [];
+  for (const segment of match[1].split("/")) {
+    try {
+      segments.push(decodeURIComponent(segment));
+    } catch {
+      return null;
+    }
+  }
+  return normalizeAbsolutePath(segments.join("/"));
+}
+
 /** True for POSIX-absolute and Windows drive-absolute paths. */
 export function isAbsolutePath(path: string): boolean {
   const slashed = path.replace(/\\/g, "/");

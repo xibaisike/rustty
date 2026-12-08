@@ -70,6 +70,9 @@ export interface LspDocumentSymbol {
 
 /** One document riding on a session-level client. */
 export interface LspDocumentBinding {
+  /** The document's LSP URI; the navigation seam recognizes same-file
+   * locations by comparing against it. */
+  readonly documentUri: string;
   /** Register monaco providers for this document against the given runtime,
    * send didOpen, start incremental sync. No-op if already bound. */
   bind(

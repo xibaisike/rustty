@@ -6,10 +6,12 @@
 // path (server spawn -> WS bridge -> kit client -> monaco) without depending
 // on rust-analyzer's indexing time or a machine-specific toolchain:
 //
-//   - answers `initialize` with incremental sync, completion, hover, and
-//     documentSymbol capabilities;
+//   - answers `initialize` with incremental sync, completion, hover,
+//     definition, and documentSymbol capabilities;
 //   - publishes one error diagnostic as soon as a document opens;
 //   - answers `documentSymbol` / `completion` / `hover` from canned data;
+//   - answers `definition` with scripted locations: line 1 of main.rs jumps
+//     within the file, anything else jumps into `src/target.rs`;
 //   - records its pid in argv[2] so the spec can prove the ttyd bridge killed
 //     and reaped the child when the editor (and thus the socket) closed.
 //
@@ -91,6 +93,7 @@ function handle(message) {
           textDocumentSync: 2,
           completionProvider: { triggerCharacters: ["."] },
           hoverProvider: true,
+          definitionProvider: true,
           documentSymbolProvider: true,
         },
         serverInfo: { name: "lsp-stub", version: "1.0.0" },
@@ -125,6 +128,35 @@ function handle(message) {
         contents: { kind: "markdown", value: "**stub hover**" },
       });
       return;
+    case "textDocument/definition": {
+      const uri = message.params?.textDocument?.uri ?? "";
+      const line = message.params?.position?.line ?? 0;
+      if (!uri.endsWith("/main.rs")) {
+        respond(id, null);
+        return;
+      }
+      if (line === 0) {
+        // Same-file: `main` resolves to the closing brace on line 3.
+        respond(id, {
+          uri,
+          range: {
+            start: { line: 2, character: 0 },
+            end: { line: 2, character: 1 },
+          },
+        });
+        return;
+      }
+      // Cross-file: `missing_symbol` resolves into the second marked file,
+      // onto `target_fn` (line 1, column 8 in 1-based editor coordinates).
+      respond(id, {
+        uri: uri.replace(/main\.rs$/, "target.rs"),
+        range: {
+          start: { line: 0, character: 7 },
+          end: { line: 0, character: 16 },
+        },
+      });
+      return;
+    }
     case "shutdown":
       respond(id, null);
       return;
