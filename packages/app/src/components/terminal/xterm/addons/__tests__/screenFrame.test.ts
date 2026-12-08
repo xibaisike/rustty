@@ -293,6 +293,64 @@ describe("ScreenFrameAddon", () => {
     expect((addon as any).generation).toBe(3);
   });
 
+  test("renders stale diff runs in the muted palette color", () => {
+    const addon = new ScreenFrameAddon();
+    const terminal = makeMockTerminal();
+    addon.activate(terminal);
+    addon.applySnapshot(makeSnapshot());
+    addon.applyDiff(
+      makeDiff({
+        cell_runs: [
+          { row: 0, column: 0, wrapped: false, cells: [makeCell("X")] },
+          {
+            row: 0,
+            column: 1,
+            wrapped: false,
+            cells: [
+              {
+                ...makeCell("t"),
+                stale: true,
+                fg: { kind: "Rgb", value: [200, 10, 10] },
+              },
+            ],
+          },
+        ],
+      }),
+    );
+
+    const line = (terminal as any)._core._bufferService.buffers.normal.lines.get(0);
+    // Fresh cell keeps the default foreground.
+    expect(line[0].fg & 0x3000000).toBe(0);
+    // Stale cell: P256 palette 8 (theme brightBlack), text intact.
+    expect(line[1].fg & 0x3000000).toBe(0x2000000);
+    expect(line[1].fg & 0xff).toBe(8);
+    expect(line[1].content & 0x1fffff).toBe("t".codePointAt(0));
+  });
+
+  test("renders stale snapshot cells in the muted palette color", () => {
+    const addon = new ScreenFrameAddon();
+    const terminal = makeMockTerminal();
+    addon.activate(terminal);
+    addon.applySnapshot(
+      makeSnapshot({
+        screen: [
+          {
+            wrapped: false,
+            cells: [
+              makeCell("a"),
+              { ...makeCell("b"), stale: true },
+            ],
+          },
+        ],
+      }),
+    );
+
+    const line = (terminal as any)._core._bufferService.buffers.normal.lines.get(0);
+    expect(line[0].fg & 0x3000000).toBe(0);
+    expect(line[1].fg & 0x3000000).toBe(0x2000000);
+    expect(line[1].fg & 0xff).toBe(8);
+  });
+
   test("rejects a diff with a mismatched base revision and requests a snapshot", () => {
     const requestSnapshot = vi.fn();
     const addon = new ScreenFrameAddon({ requestSnapshot });
@@ -612,6 +670,7 @@ function makeCell(text: string): HistoryCell {
     italic: false,
     underline: false,
     inverse: false,
+    stale: false,
   };
 }
 

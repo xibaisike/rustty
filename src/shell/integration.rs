@@ -14,9 +14,7 @@ use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
 #[cfg(unix)]
-use std::os::unix::{
-    fs::{DirBuilderExt, MetadataExt, OpenOptionsExt, PermissionsExt},
-};
+use std::os::unix::fs::{DirBuilderExt, MetadataExt, OpenOptionsExt, PermissionsExt};
 
 /// Wrapper `.zshenv`: run the user's `.zshenv` from the original ZDOTDIR.
 /// ZDOTDIR itself is restored later, in `.zshrc`, so zsh keeps reading the

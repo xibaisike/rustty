@@ -200,7 +200,8 @@ function isHistoryCell(value: unknown): value is HistoryCell {
     typeof cell.dim === "boolean" &&
     typeof cell.italic === "boolean" &&
     typeof cell.underline === "boolean" &&
-    typeof cell.inverse === "boolean"
+    typeof cell.inverse === "boolean" &&
+    typeof cell.stale === "boolean"
   );
 }
 

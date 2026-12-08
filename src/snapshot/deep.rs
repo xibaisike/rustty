@@ -255,6 +255,7 @@ mod pure_tests {
                     italic: false,
                     underline: false,
                     inverse: false,
+                    stale: false,
                 })
                 .collect(),
         }

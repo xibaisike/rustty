@@ -91,6 +91,7 @@ pub fn history_cell(screen: &vt100::Screen, row: u16, col: u16) -> HistoryCell {
             italic: attrs.italic(),
             underline: attrs.underline(),
             inverse: attrs.inverse(),
+            stale: cell.is_stale(),
         },
         _ => HistoryCell {
             text: String::new(),
@@ -103,6 +104,7 @@ pub fn history_cell(screen: &vt100::Screen, row: u16, col: u16) -> HistoryCell {
             italic: false,
             underline: false,
             inverse: false,
+            stale: false,
         },
     }
 }
@@ -137,6 +139,7 @@ mod tests {
                     italic: true,
                     underline: false,
                     inverse: false,
+                    stale: false,
                 }],
             }],
         };
@@ -144,6 +147,21 @@ mod tests {
         let encoded = serde_json::to_vec(&page).unwrap();
         let decoded: HistoryPage = serde_json::from_slice(&encoded).unwrap();
         assert_eq!(decoded, page);
+    }
+
+    #[test]
+    fn binary_frames_reject_unsupported_versions() {
+        let page = HistoryPage {
+            generation: 1,
+            start: 0,
+            end: 0,
+            oldest_row: 0,
+            rows: vec![],
+        };
+        let mut encoded = page.to_binary();
+        encoded[3] = HISTORY_PAGE_VERSION - 1;
+        let err = HistoryPage::from_binary(&encoded).unwrap_err();
+        assert!(err.contains("version"), "{err}");
     }
 
     #[test]
@@ -178,6 +196,7 @@ mod tests {
                         italic: true,
                         underline: true,
                         inverse: false,
+                        stale: false,
                     },
                     HistoryCell {
                         text: "中".into(),
@@ -190,6 +209,7 @@ mod tests {
                         italic: false,
                         underline: false,
                         inverse: true,
+                        stale: true,
                     },
                 ],
             }],
@@ -213,6 +233,7 @@ mod tests {
             italic: true,
             underline: true,
             inverse: false,
+            stale: true,
         };
         let blank_cell = HistoryCell {
             text: String::new(),
@@ -225,6 +246,7 @@ mod tests {
             italic: false,
             underline: false,
             inverse: false,
+            stale: false,
         };
         let cursor = CursorState {
             row: 2,

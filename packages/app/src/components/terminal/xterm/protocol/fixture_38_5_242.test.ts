@@ -15,24 +15,24 @@ const CM_P256 = 0x2000000;
  * input `\x1b[38;5;242mX\x1b[48;5;196mY\x1b[0mZ` on a 2x10 screen.
  */
 
-// SSN v2, generation 0, revision 1: row 0 = X(fg 242) Y(fg 242, bg 196) Z(default) + 7 blanks, row 1 = 10 blanks.
+// SSN v3, generation 0, revision 1: row 0 = X(fg 242) Y(fg 242, bg 196) Z(default) + 7 blanks, row 1 = 10 blanks.
 const SNAPSHOT_BYTES = new Uint8Array([
-  83, 83, 78, 2, 0, 1, 0, 2, 10, 2, 0, 4, 1, 1, 88, 1, 0, 1, 242, 0, 0, 1, 1,
+  83, 83, 78, 3, 0, 1, 0, 2, 10, 2, 0, 4, 1, 1, 88, 1, 0, 1, 242, 0, 0, 1, 1,
   89, 1, 0, 1, 242, 1, 196, 1, 1, 90, 1, 0, 0, 0, 0, 0, 7, 0, 1, 0, 0, 0, 0,
   0, 0, 1, 10, 0, 1, 0, 0, 0, 0, 0, 0, 3, 1, 16, 0, 0, 0,
 ]);
 
-// SDI v2, generation 0, base revision 1, revision 2: single run at row 0, column 0 with the three colored cells.
+// SDI v3, generation 0, base revision 1, revision 2: single run at row 0, column 0 with the three colored cells.
 const DIFF_BYTES = new Uint8Array([
-  83, 68, 73, 2, 0, 1, 2, 0, 2, 10, 1, 0, 0, 0, 3, 1, 1, 88, 1, 0, 1, 242, 0,
+  83, 68, 73, 3, 0, 1, 2, 0, 2, 10, 1, 0, 0, 0, 3, 1, 1, 88, 1, 0, 1, 242, 0,
   0, 1, 1, 89, 1, 0, 1, 242, 1, 196, 1, 1, 90, 1, 0, 0, 0, 0, 0, 0, 3, 1, 16,
   0, 0, 0,
 ]);
 
-// SDI v2: single run at row 0, column 0 with X(bg Indexed 17), emitted for
+// SDI v3: single run at row 0, column 0 with X(bg Indexed 17), emitted for
 // `\x1b[48;5;17mX\x1b[0m` on a 2x10 screen.
 const DIFF_BG17_BYTES = new Uint8Array([
-  83, 68, 73, 2, 0, 1, 2, 0, 2, 10, 1, 0, 0, 0, 1, 1, 1, 88, 1, 0, 0, 0, 1,
+  83, 68, 73, 3, 0, 1, 2, 0, 2, 10, 1, 0, 0, 0, 1, 1, 1, 88, 1, 0, 0, 0, 1,
   17, 0, 1, 1, 16, 0, 0, 0,
 ]);
 
@@ -83,6 +83,7 @@ describe("server-generated frames with 256-color SGR (38;5;242)", () => {
       italic: false,
       underline: false,
       inverse: false,
+      stale: false,
     });
     // P256 mode bits set, palette index intact (xterm.js 5.5 Attributes ABI).
     expect(cell.fg & 0x3000000).toBe(CM_P256);

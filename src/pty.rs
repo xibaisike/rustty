@@ -108,7 +108,6 @@ pub fn spawn(
     };
     let inject_zsh_integration = argv.is_empty() && integration::is_zsh(&program);
 
-
     let pty_system = NativePtySystem::default();
     let pair = pty_system.openpty(PtySize {
         rows,
@@ -288,7 +287,6 @@ mod tests {
         assert!(cleared.is_ok(), "root pid cleared after process exit");
         drop(handle);
     }
-
 
     /// With the injected ZDOTDIR wrapper, a default zsh reports its cwd via
     /// OSC 7 on every prompt — no shell profile support or /proc needed

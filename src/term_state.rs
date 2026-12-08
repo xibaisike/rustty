@@ -1,3 +1,5 @@
+use std::num::NonZeroU16;
+
 use crate::history::history_cell;
 use crate::line_buf::LineBuf;
 use crate::term::{
@@ -31,6 +33,15 @@ pub struct TermState {
 /// point clamps to this floor.
 pub(crate) const MIN_COLUMNS: u16 = 2;
 pub(crate) const MIN_ROWS: u16 = 2;
+
+#[cfg(test)]
+pub(crate) fn test_parser(rows: u16, cols: u16, scrollback: usize) -> vt100::Parser {
+    vt100::Parser::new(
+        NonZeroU16::new(rows).unwrap(),
+        NonZeroU16::new(cols).unwrap(),
+        scrollback,
+    )
+}
 
 #[derive(Default)]
 struct TerminalCallbacks {
@@ -85,8 +96,8 @@ impl TermState {
         let cols = cols.max(MIN_COLUMNS);
         Self {
             parser: vt100::Parser::new_with_callbacks(
-                rows,
-                cols,
+                NonZeroU16::new(rows).unwrap(),
+                NonZeroU16::new(cols).unwrap(),
                 scrollback_lines,
                 TerminalCallbacks::default(),
             ),
@@ -118,7 +129,10 @@ impl TermState {
     pub fn resize(&mut self, rows: u16, cols: u16) {
         let rows = rows.max(MIN_ROWS);
         let cols = cols.max(MIN_COLUMNS);
-        self.parser.screen_mut().set_size(rows, cols);
+        self.parser.screen_mut().set_size(
+            NonZeroU16::new(rows).unwrap(),
+            NonZeroU16::new(cols).unwrap(),
+        );
         self.generation = self.generation.wrapping_add(1);
         // The scrollback coordinates are otherwise only refreshed on the next
         // feed, so the metadata broadcast alongside the forced snapshot after
@@ -152,10 +166,10 @@ impl TermState {
         HistoryMetadata {
             generation: self.generation,
             revision: self.revision,
-            columns: cols,
+            columns: cols.get(),
             screen_start: self.screen_start,
             end_row: self.end_row,
-            screen_rows: rows,
+            screen_rows: rows.get(),
             oldest_row: self.oldest_row,
         }
     }
@@ -163,7 +177,7 @@ impl TermState {
     pub fn current_screen(&self) -> Vec<u8> {
         let mut screen = self.parser.screen().clone();
         screen.set_scrollback(0);
-        screen.state_formatted()
+        screen.state_formatted().into_bytes()
     }
 
     pub fn history_page(&self, request: HistoryRequest) -> Option<HistoryPage> {
@@ -314,12 +328,12 @@ impl TermState {
 
         let mut dump = Vec::new();
         let (rows, _) = screen.size();
-        let step = usize::from(rows.max(1));
+        let step = usize::from(rows.get());
 
         let mut offset = screen.scrollback();
         while offset > 0 {
             screen.set_scrollback(offset);
-            dump.extend_from_slice(&screen.contents_formatted());
+            dump.extend_from_slice(screen.contents_formatted().as_bytes());
             for _ in 0..step {
                 dump.extend_from_slice(b"\r\n");
             }
@@ -327,7 +341,7 @@ impl TermState {
         }
 
         screen.set_scrollback(0);
-        dump.extend_from_slice(&screen.state_formatted());
+        dump.extend_from_slice(screen.state_formatted().as_bytes());
         dump
     }
 
@@ -406,7 +420,7 @@ impl TermState {
         let (rows, _) = self.parser.screen().size();
         self.oldest_row = 0;
         self.screen_start = self.scrollback_rows();
-        self.end_row = self.screen_start.saturating_add(u64::from(rows))
+        self.end_row = self.screen_start.saturating_add(u64::from(rows.get()))
     }
 
     fn scrollback_rows(&self) -> u64 {
@@ -418,6 +432,7 @@ impl TermState {
     fn capture_screen(&self) -> CanonicalScreen {
         let screen = self.parser.screen();
         let (screen_rows, columns) = screen.size();
+        let (screen_rows, columns) = (screen_rows.get(), columns.get());
         let mut rows = Vec::with_capacity(usize::from(columns));
         for row in 0..screen_rows {
             let mut cells = Vec::with_capacity(usize::from(columns));
@@ -809,6 +824,66 @@ mod tests {
     }
 
     #[test]
+    fn resize_restore_diff_reemits_stale_tail() {
+        let mut term = TermState::new(2, 10, 100);
+        term.feed(b"abcdefghij");
+        assert!(term.take_screen_frame().is_some());
+
+        // Shrink and restore without emitting a frame in between: geometry is
+        // compatible again, so the stale tail must arrive as diff runs.
+        term.resize(2, 5);
+        term.resize(2, 10);
+        let frame = term.take_screen_frame().expect("frame after restore");
+        let diff = match frame {
+            ScreenFrame::Diff(diff) => diff,
+            other => panic!("expected diff, got {other:?}"),
+        };
+
+        let run = diff
+            .cell_runs
+            .iter()
+            .find(|r| r.row == 0)
+            .expect("row 0 run");
+        assert_eq!(run.column, 5);
+        assert!(run.cells.iter().all(|c| c.stale));
+        let text: String = run.cells.iter().map(|c| c.text.as_str()).collect();
+        assert_eq!(text, "fghij");
+        // The fresh head is unchanged and must not be re-emitted.
+        assert!(diff.cell_runs.iter().all(|r| r.row != 0 || r.column >= 5));
+    }
+
+    #[test]
+    fn history_page_at_restored_width_carries_stale_flags() {
+        let mut term = TermState::new(2, 10, 100);
+        term.feed(b"abcdefghij");
+        term.resize(2, 5);
+        term.resize(2, 10);
+        // Scroll the wide row into retained history.
+        term.feed(b"\r\n\r\n\r\n");
+
+        let metadata = term.metadata();
+        assert_eq!(metadata.columns, 10);
+        let page = term
+            .history_page(HistoryRequest {
+                generation: metadata.generation,
+                before: metadata.screen_start,
+                limit: 10,
+            })
+            .unwrap();
+        let row = page
+            .rows
+            .iter()
+            .find(|row| row.cells.iter().any(|c| c.text == "a"))
+            .expect("wide row in history");
+        assert_eq!(row.cells.len(), 10);
+        let text: String = row.cells.iter().map(|c| c.text.as_str()).collect();
+        assert_eq!(text, "abcdefghij");
+        for (col, cell) in row.cells.iter().enumerate() {
+            assert_eq!(cell.stale, col >= 5, "col {col}");
+        }
+    }
+
+    #[test]
     fn stale_history_page_is_rejected() {
         let term = TermState::new(3, 20, 100);
         assert!(term
@@ -828,7 +903,7 @@ mod tests {
         let mut term = TermState::new(3, 8, 100);
         term.rebuild_from_lines(&line_buf, 3, 2, 100);
         let dump = term.dump();
-        let mut rebuilt = vt100::Parser::new(3, 2, 100);
+        let mut rebuilt = test_parser(3, 2, 100);
         rebuilt.process(&dump);
 
         let rendered = String::from_utf8_lossy(&dump);
@@ -841,7 +916,7 @@ mod tests {
     fn current_screen_restores_cursor_and_attributes() {
         let mut term = TermState::new(3, 8, 100);
         term.feed(b"\x1b[31mred\x1b[2;1Hcursor");
-        let mut rebuilt = vt100::Parser::new(3, 8, 100);
+        let mut rebuilt = test_parser(3, 8, 100);
         rebuilt.process(&term.current_screen());
 
         assert!(rebuilt.screen().contents().contains("red"));
@@ -871,7 +946,7 @@ mod tests {
         let mut term = TermState::new(2, 10, 100);
         term.feed(b"\x1b[38;5;242mgray\x1b[0m");
 
-        let mut lazy = vt100::Parser::new(2, 10, 100);
+        let mut lazy = test_parser(2, 10, 100);
         lazy.process(&term.current_screen());
         assert_eq!(
             lazy.screen().cell(0, 0).unwrap().fgcolor(),
@@ -880,7 +955,7 @@ mod tests {
             String::from_utf8_lossy(&term.current_screen())
         );
 
-        let mut legacy = vt100::Parser::new(2, 10, 100);
+        let mut legacy = test_parser(2, 10, 100);
         legacy.process(&term.dump());
         assert_eq!(
             legacy.screen().cell(0, 0).unwrap().fgcolor(),
@@ -952,7 +1027,7 @@ mod tests {
 
         // Reconnect re-serialization keeps it (via `48;5;17`, since 17 >= 16
         // is neither a basic nor a bright color).
-        let mut lazy = vt100::Parser::new(2, 10, 100);
+        let mut lazy = test_parser(2, 10, 100);
         lazy.process(&term.current_screen());
         assert_eq!(
             lazy.screen().cell(0, 0).unwrap().bgcolor(),
@@ -960,7 +1035,7 @@ mod tests {
             "current_screen: {:?}",
             String::from_utf8_lossy(&term.current_screen())
         );
-        let mut legacy = vt100::Parser::new(2, 10, 100);
+        let mut legacy = test_parser(2, 10, 100);
         legacy.process(&term.dump());
         assert_eq!(
             legacy.screen().cell(0, 0).unwrap().bgcolor(),
@@ -1008,8 +1083,8 @@ mod tests {
 
                 let screen = term.parser.screen();
                 let (rows, vendor_cols) = screen.size();
-                assert_eq!(rows, 24);
-                assert_eq!(vendor_cols, cols);
+                assert_eq!(rows.get(), 24);
+                assert_eq!(vendor_cols.get(), cols);
 
                 // 1-based row 17 == index 16.
                 let mut text = String::new();
@@ -1083,7 +1158,7 @@ mod tests {
         term.feed(b"current");
 
         let dump = term.dump();
-        let mut client = vt100::Parser::new(3, 20, 100);
+        let mut client = test_parser(3, 20, 100);
         client.process(&dump);
 
         let current = client.screen().contents();

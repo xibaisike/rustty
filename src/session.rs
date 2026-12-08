@@ -1323,7 +1323,7 @@ mod tests {
         session.feed(b"current");
 
         let dump = session.replay_screen_dump();
-        let mut client = vt100::Parser::new(3, 20, 100);
+        let mut client = crate::term_state::test_parser(3, 20, 100);
         client.process(&dump);
 
         let current = client.screen().contents();

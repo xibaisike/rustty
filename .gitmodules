@@ -4,3 +4,6 @@
 [submodule "deps/xterm.js"]
 	path = deps/xterm.js
 	url = https://github.com/xtermjs/xterm.js.git
+[submodule "deps/vt100-rust"]
+	path = deps/vt100-rust
+	url = https://github.com/xibaisike/vt100-rust.git

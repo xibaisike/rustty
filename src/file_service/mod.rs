@@ -18,6 +18,8 @@ pub use http::{
     text_get_handler, text_put_handler, tree_handler, upload_handler,
 };
 #[allow(unused_imports)]
+pub use pattern::add_pruned_dir_name;
+#[allow(unused_imports)]
 pub use search::search_handler;
 #[allow(unused_imports)]
 pub use service::FileService;
@@ -28,8 +30,6 @@ pub use types::{
     RenamedPath, ReplaceBody, ReplaceEdit, ReplaceFileEdit, ReplaceResponse, ReplaceResult,
     SearchFile, SearchPage, TextFile, TreeEntry, TreePage,
 };
-#[allow(unused_imports)]
-pub use pattern::add_pruned_dir_name;
 #[allow(unused_imports)]
 pub use watch::{watch_handler, WatchRegistry};
 

@@ -26,7 +26,8 @@ jobs:
           github_action_config.auto_review: "true"
           github_action_config.auto_describe: "true"
           github_action_config.auto_improve: "true"
-          github_action_config.review_states: '["changes_requested"]'
+          github_action_config.review_states: '["changes_requested","commented"]'
+          github_action_config.review_commands: '["/review"]'
           config.fallback_models: '["dashscope/qwen-max"]'
           config.custom_model_max_tokens: 64000
           github_action_config.pr_actions: '["opened", "reopened", "ready_for_review", "review_requested"]'

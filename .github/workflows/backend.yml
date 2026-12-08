@@ -15,6 +15,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Clone vt100-rust
+        run: git clone https://github.com/xibaisike/vt100-rust.git deps/vt100-rust
+
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: clippy, rustfmt

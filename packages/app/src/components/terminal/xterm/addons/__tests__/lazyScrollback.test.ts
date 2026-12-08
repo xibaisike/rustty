@@ -1,5 +1,5 @@
 import { Terminal } from "@xterm/xterm";
-import { HistoryMetadata, HistoryRequest } from "../../protocol/types";
+import { HistoryCell, HistoryMetadata, HistoryRequest } from "../../protocol/types";
 import { describe, expect, vi, test } from "vitest";
 import { LazyScrollbackAddon } from "../lazyScrollback";
 
@@ -255,6 +255,55 @@ describe("LazyScrollbackAddon", () => {
     expect(normal.lines.length).toBe(50);
     expect((addon as any).loadedStart).toBe(0);
     expect((addon as any).pendingBefore).toBeUndefined();
+  });
+
+  test("history rows render stale cells in the muted palette color", () => {
+    const addon = new LazyScrollbackAddon(undefined, undefined, true);
+    const { terminal, normal } = makeMockTerminalWithScreens("normal");
+    addon.activate(terminal);
+    addon.setMetadata(
+      makeMetadata({ generation: 1, screen_start: 50, end_row: 74 }),
+    );
+    (addon as any).pendingBefore = 50;
+
+    const base: Omit<HistoryCell, "text" | "stale"> = {
+      width: 1,
+      wide_continuation: false,
+      fg: { kind: "Named", value: 0 },
+      bg: { kind: "Named", value: 0 },
+      bold: false,
+      dim: false,
+      italic: false,
+      underline: false,
+      inverse: false,
+    };
+    addon.applyPage({
+      generation: 1,
+      start: 49,
+      end: 50,
+      oldest_row: 0,
+      rows: [
+        {
+          wrapped: false,
+          cells: [
+            { ...base, text: "a", stale: false },
+            {
+              ...base,
+              text: "t",
+              stale: true,
+              fg: { kind: "Rgb", value: [200, 10, 10] },
+            },
+          ],
+        },
+      ],
+    });
+
+    const line = normal.lines.get(49);
+    const writes = line.setCell.mock.calls;
+    expect(writes[0][1].fg & 0x3000000).toBe(0);
+    expect(writes[1][1].fg & 0x3000000).toBe(0x2000000);
+    expect(writes[1][1].fg & 0xff).toBe(8);
+    expect(writes[1][1].content & 0x1fffff).toBe("t".codePointAt(0));
   });
 
   test("lays placeholders into the normal buffer even when metadata arrives on the alternate screen", () => {
