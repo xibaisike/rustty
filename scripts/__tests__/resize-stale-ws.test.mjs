@@ -107,7 +107,18 @@ describe.skipIf(!existsSync(BINARY))(
           reject(new Error(`timed out waiting for ${what}`));
         }, timeout);
         const check = () => {
-          const found = scan();
+          let found;
+          try {
+            found = scan();
+          } catch (err) {
+            // pred may throw to surface protocol error frames; reject the
+            // waiter instead of letting it escape the ws message listener.
+            clearTimeout(timer);
+            const idx = notify.indexOf(check);
+            if (idx >= 0) notify.splice(idx, 1);
+            reject(err);
+            return;
+          }
           if (found !== undefined) {
             clearTimeout(timer);
             const idx = notify.indexOf(check);
