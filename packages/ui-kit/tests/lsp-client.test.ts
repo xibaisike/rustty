@@ -251,6 +251,15 @@ describe("LspClient document synchronization", () => {
     return { ...session, ...document };
   }
 
+  it("exposes the document URI it was constructed with", () => {
+    const session = createSession();
+    const binding = session.client.document({
+      documentUri: DOC_URI,
+      languageId: "typescript",
+    });
+    expect(binding.documentUri).toBe(DOC_URI);
+  });
+
   it("streams incremental changes with incrementing versions", async () => {
     const { transport, model } = await openedSession();
 

@@ -61,6 +61,8 @@ const KIT_AUTHORED: Record<string, string> = {
   "src/monaco/lsp/index.ts": "LSP submodule exports, kit-authored seam",
   "src/monaco/lsp/jsonrpc.ts":
     "minimal JSON-RPC engine authored for the kit's LSP client",
+  "src/monaco/lsp/links.ts":
+    "definition-backed import-path link source, kit-authored over monaco's link provider API",
   "src/monaco/lsp/mute.ts":
     "built-in semantic-service mute bookkeeping, kit-authored over monaco's defaults API",
   "src/monaco/lsp/providers.ts":

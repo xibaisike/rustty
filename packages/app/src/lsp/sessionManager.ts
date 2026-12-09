@@ -36,6 +36,7 @@ import {
   WebSocketLspTransport,
 } from "./transport";
 import {
+  fromFileUri,
   isAbsolutePath,
   isPathInside,
   joinAbsolutePath,
@@ -285,6 +286,28 @@ export class LspSessionManager {
     const joinable = this.findJoinable(request);
     if (joinable) return this.attach(joinable, request);
     return this.spawn(request);
+  }
+
+  /**
+   * Inverse of the document-URI builder (fix-lsp-definition-navigation, D3):
+   * the workspace-relative path of a `file://` location inside this handle's
+   * session file root. Null when the handle is detached, the session has no
+   * reported file root, or the URI resolves outside it.
+   */
+  workspacePathForUri(handle: LspDocumentHandle, uri: string): string | null {
+    if (this.disposed) return null;
+    if (!(handle instanceof DocumentHandle)) return null;
+    const session = handle.sessionRef();
+    if (!session || session.closing || session.fileRoot === null) return null;
+    const absolute = fromFileUri(uri);
+    if (absolute === null) return null;
+    const fileRoot = normalizeAbsolutePath(session.fileRoot).replace(
+      /\/+$/,
+      "",
+    );
+    if (!isPathInside(fileRoot, absolute)) return null;
+    const relative = absolute.slice(fileRoot.length).replace(/^\/+/, "");
+    return relative === "" ? null : relative;
   }
 
   /**

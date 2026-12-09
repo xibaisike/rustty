@@ -35,6 +35,7 @@ class ScriptedLspTransport implements LspTransport {
   private readonly messageListeners = new Set<(message: unknown) => void>();
   private readonly closeListeners = new Set<() => void>();
   private readonly timers = new Set<ReturnType<typeof setTimeout>>();
+  private documentText = "";
 
   send(message: unknown): void {
     if (typeof message !== "object" || message === null) return;
@@ -104,6 +105,7 @@ class ScriptedLspTransport implements LspTransport {
             textDocumentSync: 2,
             completionProvider: { triggerCharacters: ["."] },
             hoverProvider: true,
+            definitionProvider: true,
             documentSymbolProvider: true,
           },
           serverInfo: { name: "scripted-lsp", version: "1.0.0" },
@@ -113,10 +115,11 @@ class ScriptedLspTransport implements LspTransport {
         return;
       case "textDocument/didOpen": {
         const textDocument = params.textDocument as
-          | { uri?: string }
+          | { uri?: string; text?: string }
           | undefined;
         const uri = textDocument?.uri;
         if (!uri) return;
+        this.documentText = textDocument?.text ?? "";
         this.later(() => {
           this.notify("textDocument/publishDiagnostics", {
             uri,
@@ -237,9 +240,63 @@ class ScriptedLspTransport implements LspTransport {
           },
         ]);
         return;
+      case "textDocument/definition": {
+        const position = params.position as { line?: number } | undefined;
+        // On a module specifier: resolve `./x` to the sibling `src/x.ts`;
+        // `./missing` has no target, so the specifier stays plain text.
+        const lineText = this.documentText.split("\n")[position?.line ?? -1];
+        const specifier = /(?:from\s*|import\s*)["']([^"']+)["']/.exec(
+          lineText ?? "",
+        )?.[1];
+        if (specifier) {
+          if (specifier === "./missing") {
+            this.respond(id, null);
+            return;
+          }
+          const name = specifier.replace(/^\.\//, "");
+          this.respond(id, [
+            {
+              uri: `file:///workspace/src/${name}.ts`,
+              range: {
+                start: { line: 0, character: 0 },
+                end: { line: 0, character: 20 },
+              },
+            },
+          ]);
+          return;
+        }
+        // On the `pending(todos)` call line: the declaration in this file.
+        if (position?.line === 7) {
+          this.respond(id, [
+            {
+              targetUri: DOCUMENT_URI,
+              targetRange: {
+                start: { line: 2, character: 0 },
+                end: { line: 4, character: 1 },
+              },
+              targetSelectionRange: {
+                start: { line: 2, character: 9 },
+                end: { line: 2, character: 16 },
+              },
+            },
+          ]);
+          return;
+        }
+        // Anywhere else (e.g. the `Todo` references): a foreign document.
+        this.respond(id, [
+          {
+            uri: "file:///workspace/src/types.ts",
+            range: {
+              start: { line: 0, character: 0 },
+              end: { line: 0, character: 20 },
+            },
+          },
+        ]);
+        return;
+      }
       default:
-        // definition/references/signatureHelp/formatting have no scripted
-        // answer; a real server would return null or an empty result.
+        // references/signatureHelp/formatting have no scripted answer; a real
+        // server would return null or an empty result.
         this.respond(id, null);
     }
   }
@@ -247,6 +304,7 @@ class ScriptedLspTransport implements LspTransport {
 
 function LspBoundEditor() {
   const [value, setValue] = useState(SAMPLE);
+  const [openedResources, setOpenedResources] = useState<string[]>([]);
   const [session, setSession] = useState<{
     client: LspClient;
     binding: LspDocumentBinding;
@@ -278,6 +336,13 @@ function LspBoundEditor() {
       path="src/todo.ts"
       rootLabel="workspace"
       lsp={session?.binding ?? null}
+      onOpenResource={(uri, selection) => {
+        setOpenedResources((log) => [
+          ...log,
+          selection ? `${uri}:${selection.line}:${selection.column}` : uri,
+        ]);
+        return true;
+      }}
       headerExtra={
         <span className="text-[12px] text-muted-foreground">
           LSP: scripted server
@@ -288,7 +353,14 @@ function LspBoundEditor() {
           The server publishes two diagnostics when the document opens (red
           underline on line 7, warning on line 4). Trigger suggestions inside
           the function, hover <code>pending</code>, or press Ctrl/Cmd+Shift+O
-          for the document symbols.
+          for the document symbols. Go to definition (F12) on{" "}
+          <code>pending</code> in the last line jumps to its declaration; on{" "}
+          <code>Todo</code> it delegates the foreign file to the log below.
+          {openedResources.length > 0 && (
+            <span className="block">
+              Opened resources: {openedResources.join(", ")}
+            </span>
+          )}
         </span>
       }
     />
@@ -362,5 +434,121 @@ const binding = client.document({
   language="typescript"
   path="src/todo.ts"
   lsp={binding}
+/>`),
+};
+
+/**
+ * Definition navigation on the same scripted session: a same-file location
+ * reveals in place, a foreign location is offered to `onOpenResource` (the
+ * app opens the file there; the story logs it).
+ */
+export const DefinitionNavigation: Story = {
+  render: () => <LspBoundEditor />,
+  ...source(`<CodeEditor
+  value={source}
+  onChange={setSource}
+  language="typescript"
+  lsp={binding}
+  onOpenResource={(uri, selection) => {
+    // The app converts the file URI to a workspace path and opens it
+    // at the selection; returning true accepts the navigation.
+    openWorkspaceFile(uri, selection);
+    return true;
+  }}
+/>`),
+};
+
+const IMPORT_SAMPLE = `import { Todo } from "./types";
+import "./missing";
+
+const todos: Todo[] = [];
+`;
+
+/**
+ * Import-path links on the same scripted session: the kit's link provider
+ * resolves each module specifier through definition, monaco underlines the
+ * whole string on Ctrl/Cmd+hover, and a click rides the same navigation seam
+ * as a definition jump (the story logs the foreign open).
+ */
+function ImportLinkEditor() {
+  const [value, setValue] = useState(IMPORT_SAMPLE);
+  const [openedResources, setOpenedResources] = useState<string[]>([]);
+  const [session, setSession] = useState<{
+    client: LspClient;
+    binding: LspDocumentBinding;
+  } | null>(null);
+
+  useEffect(() => {
+    const transport = new ScriptedLspTransport();
+    const client = new LspClient(transport, {
+      rootUri: ROOT_URI,
+      clientInfo: { name: "ttyx-storybook", version: "0.0.0" },
+    });
+    const binding = client.document({
+      documentUri: DOCUMENT_URI,
+      languageId: "typescript",
+      text: IMPORT_SAMPLE,
+    });
+    setSession({ client, binding });
+    return () => {
+      client.dispose();
+      transport.close();
+    };
+  }, []);
+
+  return (
+    <CodeEditor
+      value={value}
+      onChange={setValue}
+      language="typescript"
+      path="src/todo.ts"
+      rootLabel="workspace"
+      lsp={session?.binding ?? null}
+      onOpenResource={(uri, selection) => {
+        setOpenedResources((log) => [
+          ...log,
+          selection ? `${uri}:${selection.line}:${selection.column}` : uri,
+        ]);
+        return true;
+      }}
+      headerExtra={
+        <span className="text-[12px] text-muted-foreground">
+          LSP: scripted server
+        </span>
+      }
+      banner={
+        <span className="text-[12px] text-muted-foreground">
+          Ctrl/Cmd+hover <code>"./types"</code>: the whole specifier underlines
+          as a link; clicking it delegates the target to the log below.{" "}
+          <code>"./missing"</code> resolves to no location and stays plain text.
+          {openedResources.length > 0 && (
+            <span className="block">
+              Opened resources: {openedResources.join(", ")}
+            </span>
+          )}
+        </span>
+      }
+    />
+  );
+}
+
+/**
+ * Import-path links (add-lsp-import-path-links): module specifiers in an
+ * LSP-bound document render as clickable links resolved through the
+ * definition request; activation navigates through the editor's existing
+ * location-navigation seam.
+ */
+export const ImportPathLinks: Story = {
+  render: () => <ImportLinkEditor />,
+  ...source(`<CodeEditor
+  value={source}
+  onChange={setSource}
+  language="typescript"
+  lsp={binding}
+  onOpenResource={(uri, selection) => {
+    // An import-link click arrives exactly like a definition jump.
+    openWorkspaceFile(uri, selection);
+    return true;
+  }}
 />`),
 };

@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import type { LspSessionRequest } from "../sessionManager";
 import { LspSessionManager } from "../sessionManager";
+import { joinAbsolutePath, toFileUri } from "../uri";
 import { type FakeBinding, FakeClient, flush, MockSocket } from "./testSupport";
 
 const RUST = "rust-analyzer";
@@ -392,5 +393,81 @@ describe("LspSessionManager", () => {
     expect(harness.clients[0].disposeCalls).toBe(1);
     expect(harness.clients[1].disposeCalls).toBe(1);
     expect(other.getSnapshot().status).toBe("released");
+  });
+});
+
+// URI → workspace-path resolution (fix-lsp-definition-navigation, task 2.1):
+// the inverse of the document-URI builder, scoped to the handle's session.
+describe("LspSessionManager workspacePathForUri", () => {
+  it("round-trips the document-URI builder", async () => {
+    const harness = setup();
+    const { handle } = await openSession(harness, "repo/src/main.rs");
+    expect(
+      harness.manager.workspacePathForUri(
+        handle,
+        "file:///srv/workspace/repo/src/main.rs",
+      ),
+    ).toBe("repo/src/main.rs");
+  });
+
+  it("decodes percent-encoded segments and spaces", async () => {
+    const harness = setup();
+    const path = "repo/src/my file.ts";
+    const { handle } = await openSession(harness, path);
+    const uri = toFileUri(joinAbsolutePath("/srv/workspace", path));
+    expect(uri).toBe("file:///srv/workspace/repo/src/my%20file.ts");
+    expect(harness.manager.workspacePathForUri(handle, uri)).toBe(path);
+  });
+
+  it("declines URIs outside the file root, including traversal", async () => {
+    const harness = setup();
+    const { handle } = await openSession(harness, "repo/src/main.rs");
+    expect(
+      harness.manager.workspacePathForUri(handle, "file:///etc/passwd"),
+    ).toBeNull();
+    expect(
+      harness.manager.workspacePathForUri(
+        handle,
+        "file:///srv/workspace/../etc/passwd",
+      ),
+    ).toBeNull();
+    expect(
+      harness.manager.workspacePathForUri(
+        handle,
+        "file:///srv/workspace-other/repo/src/main.rs",
+      ),
+    ).toBeNull();
+  });
+
+  it("declines before the ready frame reports the file root", () => {
+    const harness = setup();
+    const handle = harness.manager.acquire(request("src/main.rs"));
+    expect(
+      harness.manager.workspacePathForUri(
+        handle,
+        "file:///srv/workspace/src/main.rs",
+      ),
+    ).toBeNull();
+  });
+
+  it("declines released handles, foreign schemes, and malformed escapes", async () => {
+    const harness = setup();
+    const { handle } = await openSession(harness, "repo/src/main.rs");
+    expect(
+      harness.manager.workspacePathForUri(handle, "https://example.com/a.rs"),
+    ).toBeNull();
+    expect(
+      harness.manager.workspacePathForUri(
+        handle,
+        "file:///srv/workspace/repo/%zz.rs",
+      ),
+    ).toBeNull();
+    handle.release();
+    expect(
+      harness.manager.workspacePathForUri(
+        handle,
+        "file:///srv/workspace/repo/src/main.rs",
+      ),
+    ).toBeNull();
   });
 });

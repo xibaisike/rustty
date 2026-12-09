@@ -24,6 +24,7 @@ import { EditorChrome, type EditorMountState } from "./chrome";
 import { type EditorAction, EditorHeader } from "./editor-header";
 import { loadMonaco, type MonacoLoader, type MonacoRuntime } from "./loader";
 import type { LspDocumentBinding } from "./lsp";
+import { importLinkTarget } from "./lsp/links";
 import type {
   IStandaloneCodeEditor,
   IStandaloneEditorConstructionOptions,
@@ -95,6 +96,14 @@ export interface CodeEditorProps {
    * replaced, and releases it on unmount. The caller owns the binding's
    * lifetime: the component never disposes it. */
   lsp?: LspDocumentBinding | null;
+  /** Accepts a foreign LSP resource (a definition or reference location in
+   * another document). Receives the target URI and the location's 1-based
+   * start, or null when it carries no position. Return true when the
+   * navigation was handled; without this prop foreign resources decline. */
+  onOpenResource?: (
+    uri: string,
+    selection: { line: number; column: number } | null,
+  ) => boolean | Promise<boolean>;
   /** Navigation intent: scroll the 1-based {line, column} into the center,
    * place the cursor there, and focus the editor. Applied when the editor is
    * ready; re-applied whenever the object's identity changes, so a caller
@@ -166,6 +175,7 @@ export function CodeEditor({
   headerExtra,
   banner,
   lsp,
+  onOpenResource,
   reveal,
   className,
   style,
@@ -191,6 +201,7 @@ export function CodeEditor({
     onSave,
     options,
     loader,
+    onOpenResource,
   });
   latestRef.current = {
     value,
@@ -200,6 +211,7 @@ export function CodeEditor({
     onSave,
     options,
     loader,
+    onOpenResource,
   };
 
   // LSP binding seam (spec: "CodeEditor LSP binding prop"). Declared before
@@ -212,7 +224,65 @@ export function CodeEditor({
     const model = modelRef.current;
     if (!created || !lsp || !runtime || !editor || !model) return;
     lsp.bind(runtime, editor, model);
+    // LSP locations carry the document's file URI while the model is
+    // URI-less, so even same-file jumps arrive here as foreign resources
+    // (fix-lsp-definition-navigation, design D1/D2).
+    const documentUri = runtime.Uri.parse(lsp.documentUri).toString();
+    // The one location-navigation seam: same-file reveals in place, foreign
+    // resources go to the caller's onOpenResource. Both the editor opener
+    // (definition/reference jumps) and the import-link opener ride it.
+    const navigate = async (
+      resourceUri: string,
+      selectionOrPosition: monaco.IRange | monaco.IPosition | undefined,
+    ): Promise<boolean> => {
+      if (resourceUri === documentUri) {
+        if (selectionOrPosition) {
+          if ("startLineNumber" in selectionOrPosition) {
+            editor.setSelection(selectionOrPosition);
+            editor.revealRangeInCenter(selectionOrPosition);
+          } else {
+            editor.setPosition(selectionOrPosition);
+            editor.revealPositionInCenter(selectionOrPosition);
+          }
+        }
+        editor.focus();
+        return true;
+      }
+      const open = latestRef.current.onOpenResource;
+      if (!open) return false;
+      const selection = selectionOrPosition
+        ? "startLineNumber" in selectionOrPosition
+          ? {
+              line: selectionOrPosition.startLineNumber,
+              column: selectionOrPosition.startColumn,
+            }
+          : {
+              line: selectionOrPosition.lineNumber,
+              column: selectionOrPosition.column,
+            }
+        : null;
+      return (await open(resourceUri, selection)) === true;
+    };
+    const opener = runtime.editor.registerEditorOpener({
+      openCodeEditor: async (source, resource, selectionOrPosition) => {
+        if (source !== editor) return false;
+        return navigate(resource.toString(), selectionOrPosition);
+      },
+    });
+    // Import-link clicks arrive via openerService, which carries no source
+    // editor (add-lsp-import-path-links, design D3). Claim only URLs this
+    // editor's link provider registered, then navigate with this editor as
+    // the source through the same seam.
+    const linkOpener = runtime.editor.registerLinkOpener({
+      open: async (resource) => {
+        const target = importLinkTarget(model, resource.toString());
+        if (!target) return false;
+        return navigate(target.uri, target.selection);
+      },
+    });
     return () => {
+      linkOpener.dispose();
+      opener.dispose();
       lsp.unbind();
     };
   }, [created, lsp]);

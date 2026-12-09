@@ -148,6 +148,27 @@ export async function startLspTtyd(
     "fn main() {\n    let value: i32 = missing_symbol;\n}\n",
     "utf-8",
   );
+  // The cross-file definition target: `target_fn` starts at line 1, column 8
+  // (1-based), where the stub's foreign location points.
+  writeFileSync(
+    path.join(workspace, "src", "target.rs"),
+    "pub fn target_fn() {}\n",
+    "utf-8",
+  );
+  // Import-path link fixtures (add-lsp-import-path-links): a TypeScript
+  // importer whose first specifier resolves into src/target.ts and whose
+  // second specifier has no target.
+  writeFileSync(
+    path.join(workspace, "src", "importer.ts"),
+    'import { target_fn } from "./target";\nimport "./missing";\n',
+    "utf-8",
+  );
+  // `target_fn` starts at line 1, column 17 (1-based) in this file.
+  writeFileSync(
+    path.join(workspace, "src", "target.ts"),
+    "export function target_fn() {}\n",
+    "utf-8",
+  );
 
   const pidFile = path.join(tmpdir(), `ttyd-e2e-lsp-stub-${port}.pid`);
   rmSync(pidFile, { force: true });
@@ -162,7 +183,7 @@ export async function startLspTtyd(
             cmd: "node",
             args: [LSP_STUB_SCRIPT, pidFile],
             env: { LSP_STUB_MODE: "e2e" },
-            languages: { rs: "rust" },
+            languages: { rs: "rust", ts: "typescript" },
             root_markers: ["Cargo.toml"],
             initialization_options: { stub: true },
             install: {

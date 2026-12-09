@@ -123,6 +123,57 @@ export function defineKitThemes(runtime: MonacoRuntime): void {
 
 const documentObservers = new WeakMap<MonacoRuntime, MutationObserver>();
 
+/** Monaco renders the context view in a shadow root whose host sits *beside*
+ *  `.monaco-editor` (outside it with `fixedOverflowWidgets`), so the theme
+ *  service's variable rule — scoped to `.monaco-editor, .monaco-diff-editor,
+ *  .monaco-component` — never reaches the host, and custom properties only
+ *  cross a shadow boundary by inheriting from the host. Re-emitting the same
+ *  declarations on the host is what keeps menus opaque in both themes. */
+const shadowVarMirrors = new WeakMap<
+  MonacoRuntime,
+  { style: HTMLStyleElement; observer: MutationObserver }
+>();
+
+function syncShadowVarMirror(runtime: MonacoRuntime): void {
+  const entry = shadowVarMirrors.get(runtime);
+  if (!entry) return;
+  const source = document.head.querySelector<HTMLStyleElement>(
+    "style.monaco-colors",
+  );
+  let declarations = "";
+  for (const rule of Array.from(source?.sheet?.cssRules ?? [])) {
+    if (
+      rule instanceof CSSStyleRule &&
+      rule.selectorText.includes(".monaco-component") &&
+      rule.style.cssText.includes("--vscode-")
+    ) {
+      declarations = rule.style.cssText;
+      break;
+    }
+  }
+  const text = declarations ? `.shadow-root-host { ${declarations} }` : "";
+  // Writing only on change keeps the head observer from re-triggering itself.
+  if (entry.style.textContent !== text) entry.style.textContent = text;
+}
+
+function ensureShadowVarMirror(runtime: MonacoRuntime): void {
+  if (shadowVarMirrors.has(runtime) || typeof document === "undefined") return;
+  const style = document.createElement("style");
+  style.className = "ttyx-monaco-shadow-vars";
+  document.head.appendChild(style);
+  // The theme service rewrites its `monaco-colors` sheet on every theme
+  // change (and creates it on first editor mount, after this runs), so the
+  // mirror follows the sheet itself rather than the kit's toggle alone.
+  const observer = new MutationObserver(() => syncShadowVarMirror(runtime));
+  observer.observe(document.head, {
+    childList: true,
+    subtree: true,
+    characterData: true,
+  });
+  shadowVarMirrors.set(runtime, { style, observer });
+  syncShadowVarMirror(runtime);
+}
+
 /**
  * Ensures both kit themes exist and follow the root `.dark` toggles. Called
  * once per resolved runtime; repeated calls are no-ops. Re-defining a theme
@@ -131,6 +182,7 @@ const documentObservers = new WeakMap<MonacoRuntime, MutationObserver>();
  */
 export function ensureKitThemeRuntime(runtime: MonacoRuntime): void {
   applyTheme(runtime);
+  ensureShadowVarMirror(runtime);
   if (documentObservers.has(runtime) || typeof document === "undefined") return;
   const observer = new MutationObserver(() => applyTheme(runtime));
   observer.observe(document.documentElement, {
@@ -143,6 +195,7 @@ export function ensureKitThemeRuntime(runtime: MonacoRuntime): void {
 function applyTheme(runtime: MonacoRuntime): void {
   defineKitThemes(runtime);
   runtime.editor.setTheme(currentKitThemeName());
+  syncShadowVarMirror(runtime);
 }
 
 /** Test hook: stop observing so a test runtime can be re-watched. */
@@ -152,6 +205,12 @@ export function __resetKitThemeWatchers(...runtimes: MonacoRuntime[]): void {
     if (observer) {
       observer.disconnect();
       documentObservers.delete(runtime);
+    }
+    const mirror = shadowVarMirrors.get(runtime);
+    if (mirror) {
+      mirror.observer.disconnect();
+      mirror.style.remove();
+      shadowVarMirrors.delete(runtime);
     }
   }
 }

@@ -4,6 +4,7 @@ import { expect, userEvent, within } from "storybook/test";
 
 import { Icon } from "../../src/icon/Icon";
 import { DockFloatingBar } from "../../src/surfaces/dock/dock-floating-bar";
+import { DockFloatingZoneFrame } from "../../src/surfaces/dock/dock-floating-zone-frame";
 import {
   type DockFloatingRect,
   DockZoneFrame,
@@ -602,10 +603,9 @@ function FloatingWorkbench() {
         Both floating zones are minimized — restore one from the pill bar.
       </div>
       {zones.map((zone) => (
-        <DockZoneFrame
+        <DockFloatingZoneFrame
           key={zone.key}
-          zone="right"
-          variant="floating"
+          zone={zone.key}
           open
           expanded={zone.expanded}
           minimized={zone.minimized}
@@ -626,7 +626,7 @@ function FloatingWorkbench() {
           onRenameCommit={(name) => update(zone.key, { label: name })}
         >
           <StubPanel lines={5} />
-        </DockZoneFrame>
+        </DockFloatingZoneFrame>
       ))}
       <DockFloatingBar
         items={zones
@@ -645,10 +645,11 @@ function FloatingWorkbench() {
 export const ZoneFloatingMinimized: Story = {
   render: () => <FloatingWorkbench />,
   ...storyNote(
-    `<DockFloatingBar
+    `<DockFloatingZoneFrame zone={key} open minimized={minimized} floatingRect={rect} ... />
+<DockFloatingBar
   items={minimizedZones.map(({ key, label, icon }) => ({ key, label, icon }))}
   onRestore={(key) => restore(key)}
 />`,
-    "Every minimized floating zone becomes a pill in the fixed bottom bar. The bar is one surface for the whole dock; clicking a pill restores that card at its last position, and the pills scroll sideways when they outgrow the viewport.",
+    "Every minimized floating zone becomes a pill in the fixed bottom bar. The bar is one surface for the whole dock; clicking a pill restores that card at its last position, and the pills scroll sideways when they outgrow the viewport. Each card's `zone` names its pill (`data-floating-pill`), so the minimize flight lands on its own pill.",
   ),
 };

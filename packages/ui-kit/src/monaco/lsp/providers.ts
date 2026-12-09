@@ -194,7 +194,7 @@ function toMonacoTextEdits(
   return edits;
 }
 
-function toMonacoLocations(
+export function toMonacoLocations(
   runtime: MonacoRuntime,
   raw: unknown,
 ): monaco.languages.Location[] | null {

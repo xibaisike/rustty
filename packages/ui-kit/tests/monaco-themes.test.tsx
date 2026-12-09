@@ -143,4 +143,31 @@ describe("kit themes", () => {
     document.documentElement.classList.remove("dark");
     expect(currentKitThemeName()).toBe(KIT_THEME_LIGHT);
   });
+
+  it("mirrors theme variables onto the context view shadow host", async () => {
+    // Monaco scopes its variable rule to `.monaco-editor, …, .monaco-component`,
+    // which never matches the shadow host sitting beside the editor; without
+    // the mirror the context menu paints transparent.
+    const source = document.createElement("style");
+    source.className = "monaco-colors";
+    source.textContent =
+      ".monaco-editor, .monaco-diff-editor, .monaco-component { --vscode-menu-background: #3c3c3c; }";
+    document.head.appendChild(source);
+    const runtime = createStubRuntime();
+    ensureKitThemeRuntime(runtime);
+    const mirror = document.head.querySelector("style.ttyx-monaco-shadow-vars");
+    expect(mirror?.textContent).toContain(".shadow-root-host");
+    expect(mirror?.textContent).toContain("--vscode-menu-background: #3c3c3c");
+
+    source.textContent =
+      ".monaco-editor, .monaco-diff-editor, .monaco-component { --vscode-menu-background: #ffffff; }";
+    await act(async () => {});
+    expect(mirror?.textContent).toContain("--vscode-menu-background: #ffffff");
+
+    __resetKitThemeWatchers(runtime);
+    expect(
+      document.head.querySelector("style.ttyx-monaco-shadow-vars"),
+    ).toBeNull();
+    source.remove();
+  });
 });

@@ -3,9 +3,9 @@
 // `/ws/lsp` URL builder, the protocol client from the kit's monaco subpath,
 // and the exit report from the app's toast surface.
 //
-// `FileEditor` imports this singleton through `useLspDocument`; nothing else
-// in the app touches the manager directly, so tests can `vi.mock` this module
-// and drive a stubbed session manager.
+// `useLspDocument` and `FileEditor` are the only consumers of this singleton;
+// nothing else in the app touches the manager directly, so tests can `vi.mock`
+// this module and drive a stubbed session manager.
 
 import { toast } from "@ttyx/ui-kit";
 import { LspClient } from "@ttyx/ui-kit/monaco";

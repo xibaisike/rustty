@@ -20,6 +20,7 @@ import type {
   ITextModel,
 } from "../monaco-runtime";
 import { JsonRpcConnection } from "./jsonrpc";
+import { registerImportLinkProvider } from "./links";
 import { acquireSemanticMute } from "./mute";
 import {
   normalizeDocumentSymbols,
@@ -227,6 +228,10 @@ class LspDocumentBindingImpl implements LspDocumentBinding {
     return this.state !== null;
   }
 
+  get documentUri(): string {
+    return this.options.documentUri;
+  }
+
   bind(
     runtime: MonacoRuntime,
     editor: IStandaloneCodeEditor,
@@ -235,14 +240,19 @@ class LspDocumentBindingImpl implements LspDocumentBinding {
     if (this.disposed || this.state !== null) return;
     this.state = { runtime, editor, model };
     const isActive = () => !this.disposed && this.state !== null;
-    this.providerSubscriptions = registerLspProviders({
+    const providerContext = {
       runtime,
       model,
       documentUri: this.options.documentUri,
       isActive,
-      request: (method, params) => this.client.request(method, params),
-      onSymbols: (symbols) => this.cacheSymbols(symbols),
-    });
+      request: (method: string, params: unknown) =>
+        this.client.request(method, params),
+      onSymbols: (symbols: LspDocumentSymbol[]) => this.cacheSymbols(symbols),
+    };
+    this.providerSubscriptions = [
+      ...registerLspProviders(providerContext),
+      registerImportLinkProvider(providerContext),
+    ];
     this.muteHandle = acquireSemanticMute(runtime, model.getLanguageId());
     this.contentSubscription = model.onDidChangeContent((event) =>
       this.handleContentChange(event),
