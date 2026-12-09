@@ -6,7 +6,9 @@ import { cleanup, render } from "@testing-library/react";
 import { act } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { CodeEditor } from "../src/monaco/code-editor";
-import type { LspDocumentBinding } from "../src/monaco/lsp";
+import { LspClient, type LspDocumentBinding } from "../src/monaco/lsp";
+import type { ITextModel } from "../src/monaco/monaco-runtime";
+import { FakeLspTransport, flushAsync } from "./lsp-fake-transport";
 import { createStubRuntime } from "./monaco-stub";
 
 afterEach(cleanup);
@@ -356,5 +358,186 @@ describe("CodeEditor LSP navigation", () => {
     );
     await flushMicrotasks();
     expect(disposable.dispose).toHaveBeenCalledTimes(1);
+  });
+});
+
+// Import-path link clicks (add-lsp-import-path-links, ui-kit delta): a real
+// binding resolves a specifier through definition, and the registered link
+// opener routes the click through the same same-file/onOpenResource seam.
+// The hover underline itself is monaco's links contribution rendering these
+// links — asserted in the app e2e spec.
+describe("CodeEditor import-link routing", () => {
+  const DOC_URI = "file:///stub/doc.ts";
+  const OTHER_URI = "file:///stub/other.ts";
+  const IMPORT_TEXT = 'import { a } from "./other";';
+
+  const token = {
+    isCancellationRequested: false,
+    onCancellationRequested: () => ({ dispose: () => {} }),
+  } as unknown as monaco.CancellationToken;
+
+  interface StubLinkOpener {
+    open(resource: { toString(): string }): Promise<boolean>;
+  }
+
+  async function mountWithClient(
+    props: {
+      onOpenResource?: (
+        uri: string,
+        selection: { line: number; column: number } | null,
+      ) => boolean | Promise<boolean>;
+    } = {},
+  ) {
+    const runtime = createStubRuntime();
+    const transport = new FakeLspTransport();
+    const client = new LspClient(transport, { rootUri: "file:///stub" });
+    const binding = client.document({
+      documentUri: DOC_URI,
+      languageId: "typescript",
+      text: IMPORT_TEXT,
+    });
+    const view = render(
+      <CodeEditor
+        value={IMPORT_TEXT}
+        language="typescript"
+        loader={() => Promise.resolve(runtime)}
+        lsp={binding}
+        {...props}
+      />,
+    );
+    await flushMicrotasks();
+    const initialize = transport.request("initialize");
+    if (!initialize) throw new Error("initialize was not sent");
+    transport.respond(initialize.id, { capabilities: {} });
+    await flushAsync();
+    const editor = runtime.editor.create.mock.results[0].value as {
+      setPosition: Mock;
+      revealPositionInCenter: Mock;
+      focus: Mock;
+      dispose: Mock;
+    };
+    const model = runtime.editor.createModel.mock.results[0].value;
+    const linkOpener = runtime.editor.registerLinkOpener.mock
+      .calls[0][0] as StubLinkOpener;
+    const linkDisposable = runtime.editor.registerLinkOpener.mock.results[0]
+      .value as { dispose: Mock };
+    return {
+      runtime,
+      transport,
+      client,
+      editor,
+      model,
+      linkOpener,
+      linkDisposable,
+      view,
+    };
+  }
+
+  /** Drives provideLinks and answers the definition request at the specifier. */
+  async function resolveLink(
+    ctx: Awaited<ReturnType<typeof mountWithClient>>,
+    targetUri: string,
+  ): Promise<string> {
+    const provider = ctx.runtime.languages.registerLinkProvider.mock
+      .calls[0][1] as monaco.languages.LinkProvider;
+    const pending = provider.provideLinks(
+      ctx.model as unknown as ITextModel,
+      token,
+    );
+    await flushAsync();
+    const request = ctx.transport.lastRequest("textDocument/definition");
+    if (!request) throw new Error("definition was not sent");
+    ctx.transport.respond(request.id, {
+      uri: targetUri,
+      range: {
+        start: { line: 2, character: 3 },
+        end: { line: 2, character: 8 },
+      },
+    });
+    const result = await pending;
+    const url = result?.links[0]?.url;
+    if (typeof url !== "string") throw new Error("no link resolved");
+    return url;
+  }
+
+  it("delegates a cross-file link click to onOpenResource at the location", async () => {
+    const onOpenResource = vi.fn(async () => true);
+    const ctx = await mountWithClient({ onOpenResource });
+    const url = await resolveLink(ctx, OTHER_URI);
+    const handled = await ctx.linkOpener.open(ctx.runtime.Uri.parse(url));
+    expect(handled).toBe(true);
+    expect(onOpenResource).toHaveBeenCalledWith(OTHER_URI, {
+      line: 3,
+      column: 4,
+    });
+    expect(ctx.editor.setPosition).not.toHaveBeenCalled();
+    ctx.client.dispose();
+  });
+
+  it("reveals a same-file link click in place", async () => {
+    const ctx = await mountWithClient();
+    const url = await resolveLink(ctx, DOC_URI);
+    const handled = await ctx.linkOpener.open(ctx.runtime.Uri.parse(url));
+    expect(handled).toBe(true);
+    expect(ctx.editor.setPosition).toHaveBeenCalledWith({
+      lineNumber: 3,
+      column: 4,
+    });
+    expect(ctx.editor.revealPositionInCenter).toHaveBeenCalled();
+    expect(ctx.editor.focus).toHaveBeenCalled();
+    ctx.client.dispose();
+  });
+
+  it("declines URLs its own provider did not register", async () => {
+    const onOpenResource = vi.fn(() => true);
+    const ctx = await mountWithClient({ onOpenResource });
+    await resolveLink(ctx, OTHER_URI);
+    const handled = await ctx.linkOpener.open(
+      ctx.runtime.Uri.parse("file:///stub/elsewhere.ts#L1,1"),
+    );
+    expect(handled).toBe(false);
+    expect(onOpenResource).not.toHaveBeenCalled();
+    ctx.client.dispose();
+  });
+
+  it("declines cross-file clicks without a callback", async () => {
+    const ctx = await mountWithClient();
+    const url = await resolveLink(ctx, OTHER_URI);
+    await expect(ctx.linkOpener.open(ctx.runtime.Uri.parse(url))).resolves.toBe(
+      false,
+    );
+    ctx.client.dispose();
+  });
+
+  it("registers no link opener without a binding", async () => {
+    const runtime = createStubRuntime();
+    render(<CodeEditor value="" loader={() => Promise.resolve(runtime)} />);
+    await flushMicrotasks();
+    expect(runtime.editor.registerLinkOpener).not.toHaveBeenCalled();
+    expect(runtime.languages.registerLinkProvider).not.toHaveBeenCalled();
+  });
+
+  it("disposes the link opener on unmount before the editor disposes", async () => {
+    const ctx = await mountWithClient();
+    ctx.view.unmount();
+    expect(ctx.linkDisposable.dispose).toHaveBeenCalledTimes(1);
+    expect(ctx.linkDisposable.dispose.mock.invocationCallOrder[0]).toBeLessThan(
+      ctx.editor.dispose.mock.invocationCallOrder[0],
+    );
+    ctx.client.dispose();
+  });
+
+  it("disposes the link opener when the binding prop is removed", async () => {
+    const ctx = await mountWithClient();
+    ctx.view.rerender(
+      <CodeEditor
+        value=""
+        loader={() => Promise.resolve(ctx.runtime)}
+        lsp={null}
+      />,
+    );
+    await flushMicrotasks();
+    expect(ctx.linkDisposable.dispose).toHaveBeenCalledTimes(1);
+    ctx.client.dispose();
   });
 });

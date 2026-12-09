@@ -24,6 +24,7 @@ import { EditorChrome, type EditorMountState } from "./chrome";
 import { type EditorAction, EditorHeader } from "./editor-header";
 import { loadMonaco, type MonacoLoader, type MonacoRuntime } from "./loader";
 import type { LspDocumentBinding } from "./lsp";
+import { importLinkTarget } from "./lsp/links";
 import type {
   IStandaloneCodeEditor,
   IStandaloneEditorConstructionOptions,
@@ -227,39 +228,60 @@ export function CodeEditor({
     // URI-less, so even same-file jumps arrive here as foreign resources
     // (fix-lsp-definition-navigation, design D1/D2).
     const documentUri = runtime.Uri.parse(lsp.documentUri).toString();
+    // The one location-navigation seam: same-file reveals in place, foreign
+    // resources go to the caller's onOpenResource. Both the editor opener
+    // (definition/reference jumps) and the import-link opener ride it.
+    const navigate = async (
+      resourceUri: string,
+      selectionOrPosition: monaco.IRange | monaco.IPosition | undefined,
+    ): Promise<boolean> => {
+      if (resourceUri === documentUri) {
+        if (selectionOrPosition) {
+          if ("startLineNumber" in selectionOrPosition) {
+            editor.setSelection(selectionOrPosition);
+            editor.revealRangeInCenter(selectionOrPosition);
+          } else {
+            editor.setPosition(selectionOrPosition);
+            editor.revealPositionInCenter(selectionOrPosition);
+          }
+        }
+        editor.focus();
+        return true;
+      }
+      const open = latestRef.current.onOpenResource;
+      if (!open) return false;
+      const selection = selectionOrPosition
+        ? "startLineNumber" in selectionOrPosition
+          ? {
+              line: selectionOrPosition.startLineNumber,
+              column: selectionOrPosition.startColumn,
+            }
+          : {
+              line: selectionOrPosition.lineNumber,
+              column: selectionOrPosition.column,
+            }
+        : null;
+      return (await open(resourceUri, selection)) === true;
+    };
     const opener = runtime.editor.registerEditorOpener({
       openCodeEditor: async (source, resource, selectionOrPosition) => {
         if (source !== editor) return false;
-        if (resource.toString() === documentUri) {
-          if (selectionOrPosition) {
-            if ("startLineNumber" in selectionOrPosition) {
-              editor.setSelection(selectionOrPosition);
-              editor.revealRangeInCenter(selectionOrPosition);
-            } else {
-              editor.setPosition(selectionOrPosition);
-              editor.revealPositionInCenter(selectionOrPosition);
-            }
-          }
-          editor.focus();
-          return true;
-        }
-        const open = latestRef.current.onOpenResource;
-        if (!open) return false;
-        const selection = selectionOrPosition
-          ? "startLineNumber" in selectionOrPosition
-            ? {
-                line: selectionOrPosition.startLineNumber,
-                column: selectionOrPosition.startColumn,
-              }
-            : {
-                line: selectionOrPosition.lineNumber,
-                column: selectionOrPosition.column,
-              }
-          : null;
-        return (await open(resource.toString(), selection)) === true;
+        return navigate(resource.toString(), selectionOrPosition);
+      },
+    });
+    // Import-link clicks arrive via openerService, which carries no source
+    // editor (add-lsp-import-path-links, design D3). Claim only URLs this
+    // editor's link provider registered, then navigate with this editor as
+    // the source through the same seam.
+    const linkOpener = runtime.editor.registerLinkOpener({
+      open: async (resource) => {
+        const target = importLinkTarget(model, resource.toString());
+        if (!target) return false;
+        return navigate(target.uri, target.selection);
       },
     });
     return () => {
+      linkOpener.dispose();
       opener.dispose();
       lsp.unbind();
     };

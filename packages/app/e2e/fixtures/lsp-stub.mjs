@@ -131,6 +131,23 @@ function handle(message) {
     case "textDocument/definition": {
       const uri = message.params?.textDocument?.uri ?? "";
       const line = message.params?.position?.line ?? 0;
+      if (uri.endsWith("/importer.ts")) {
+        // The first import's specifier resolves into src/target.ts, onto
+        // `target_fn` (line 1, column 17 in 1-based editor coordinates);
+        // the second specifier ("./missing") has no target.
+        if (line === 0) {
+          respond(id, {
+            uri: uri.replace(/importer\.ts$/, "target.ts"),
+            range: {
+              start: { line: 0, character: 16 },
+              end: { line: 0, character: 25 },
+            },
+          });
+          return;
+        }
+        respond(id, null);
+        return;
+      }
       if (!uri.endsWith("/main.rs")) {
         respond(id, null);
         return;

@@ -44,6 +44,11 @@ interface E2eCodeEditor {
   getPosition(): { lineNumber: number; column: number } | null;
   getModel(): { getValue(): string } | null;
   trigger(source: string, handlerId: string, payload: unknown): void;
+  getDomNode(): HTMLElement | null;
+  getScrolledVisiblePosition(position: {
+    lineNumber: number;
+    column: number;
+  }): { top: number; left: number; height: number } | null;
 }
 
 type MonacoWindow = Window & {
@@ -249,6 +254,119 @@ test.describe("LSP editor integration", () => {
           );
         const position = target?.getPosition();
         return position?.lineNumber === 1 && position.column === 8;
+      },
+      undefined,
+      { timeout: 15_000 },
+    );
+  });
+
+  test("import paths underline on hover and navigate on activation", async ({
+    page,
+  }) => {
+    test.skip(
+      !TTYD_BIN_EXISTS,
+      "target/debug/rustty is missing — run cargo build --bin rustty",
+    );
+    test.skip(
+      !DIST_EXISTS,
+      "packages/app/dist is missing — run npm run build in packages/app",
+    );
+    test.skip(!STUB_EXISTS, "the LSP stub fixture is missing");
+    test.setTimeout(90_000);
+
+    const started: LspTtydHandle = await startLspTtyd();
+    server = started;
+    test.skip(
+      started.detected === null,
+      "node is not on the server's PATH, so the LSP preset cannot be detected",
+    );
+
+    await page.goto(`${started.origin}/?mode=session&rendererType=dom`);
+    await page.getByRole("button", { name: "Files", exact: true }).click();
+    await expect(
+      page.getByRole("tree", { name: "Workspace files" }),
+    ).toBeVisible();
+    await page.locator('[role="treeitem"][title="src"]').click();
+    await page.locator('[role="treeitem"][title="src/importer.ts"]').click();
+    await expect(page.locator(".view-lines").first()).toContainText("./target");
+
+    // Markers prove the session bound; the link provider then resolves the
+    // first specifier through definition and monaco decorates it.
+    await page.waitForFunction(
+      () =>
+        (window as MonacoWindow).monaco?.editor
+          .getModelMarkers({})
+          .some((marker) => marker.owner === "lsp") ?? false,
+      undefined,
+      { timeout: 30_000 },
+    );
+    await page.waitForFunction(
+      () => document.querySelector(".monaco-editor .detected-link") !== null,
+      undefined,
+      { timeout: 15_000 },
+    );
+
+    // The unresolvable specifier stays plain text: no link decoration on
+    // the "./missing" line.
+    const missingIsPlain = await page.evaluate(() => {
+      const lines = document.querySelectorAll(".monaco-editor .view-line");
+      for (const line of lines) {
+        if (line.textContent?.includes("./missing")) {
+          return line.querySelector(".detected-link") === null;
+        }
+      }
+      return false;
+    });
+    expect(missingIsPlain).toBe(true);
+
+    // Ctrl+hover the middle of "./target": the whole specifier activates
+    // the clickable-link underline.
+    const point = await page.evaluate(() => {
+      const editor = (window as MonacoWindow).monaco?.editor.getEditors()[0];
+      const dom = editor?.getDomNode();
+      const visible = editor?.getScrolledVisiblePosition({
+        lineNumber: 1,
+        column: 30,
+      });
+      if (!dom || !visible) return null;
+      const rect = dom.getBoundingClientRect();
+      return {
+        x: rect.left + visible.left + 2,
+        y: rect.top + visible.top + visible.height / 2,
+      };
+    });
+    expect(point).not.toBeNull();
+    await page.keyboard.down("Control");
+    await page.mouse.move(
+      (point as { x: number }).x,
+      (point as { y: number }).y,
+    );
+    await page.waitForFunction(
+      () =>
+        document.querySelector(".monaco-editor .detected-link-active") !== null,
+      undefined,
+      { timeout: 10_000 },
+    );
+
+    // Activating the link rides the definition seam: the app opens
+    // src/target.ts and reveals the server-reported location.
+    await page.mouse.click(
+      (point as { x: number }).x,
+      (point as { y: number }).y,
+    );
+    await page.keyboard.up("Control");
+    await expect(page.locator('[aria-label="Close target.ts"]')).toBeVisible({
+      timeout: 15_000,
+    });
+    await page.waitForFunction(
+      () => {
+        const target = (window as MonacoWindow).monaco?.editor
+          .getEditors()
+          .find((editor) =>
+            editor.getModel()?.getValue().includes("export function target_fn"),
+          );
+        const position = target?.getPosition();
+        return position?.lineNumber === 1 && position.column === 17;
       },
       undefined,
       { timeout: 15_000 },

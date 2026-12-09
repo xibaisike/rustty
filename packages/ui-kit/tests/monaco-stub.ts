@@ -289,6 +289,7 @@ function createLanguages() {
     registerReferenceProvider: vi.fn(() => createDisposable()),
     registerDocumentFormattingEditProvider: vi.fn(() => createDisposable()),
     registerDocumentSymbolProvider: vi.fn(() => createDisposable()),
+    registerLinkProvider: vi.fn(() => createDisposable()),
   };
 }
 
@@ -315,6 +316,7 @@ export function createStubRuntime() {
       model.setLanguage(language),
     ),
     registerEditorOpener: vi.fn(() => createDisposable()),
+    registerLinkOpener: vi.fn(() => createDisposable()),
     defineTheme: vi.fn(),
     setTheme: vi.fn(),
     setModelMarkers: vi.fn(
@@ -381,6 +383,7 @@ export type StubRuntime = MonacoRuntime & {
     createDiffEditor: Mock;
     setModelLanguage: Mock;
     registerEditorOpener: Mock;
+    registerLinkOpener: Mock;
     defineTheme: Mock;
     setTheme: Mock;
     setModelMarkers: Mock;
@@ -394,6 +397,7 @@ export type StubRuntime = MonacoRuntime & {
     registerReferenceProvider: Mock;
     registerDocumentFormattingEditProvider: Mock;
     registerDocumentSymbolProvider: Mock;
+    registerLinkProvider: Mock;
   };
   typescript: {
     typescriptDefaults: {
