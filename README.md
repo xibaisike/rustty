@@ -111,6 +111,142 @@ Common server flags (see `rustty --help` for the full list):
 | `--lsp-config <FILE>` | JSON document providing the language-server preset registry. |
 | `--themes-dir <DIR>` | Appearance catalog directory (see below). |
 
+## Local VS Code extension server (development only)
+
+The optional backend uses the copied runtime in `packages/vscode`, not the
+external Hermes checkout. Install workspace dependencies with `pnpm install`
+first. **Node.js 22 or newer must be provided by the host**, available on
+`PATH`, and compatible with the runtime dependencies and their native-module
+ABI; it is not bundled into Docker or the desktop app. Rebuild native
+dependencies for the Node version you actually use.
+
+From the repository root, let ttyx launch and supervise the backend:
+
+```bash
+cargo run --bin rustty -- --interface 127.0.0.1 --port 7681 \
+  --vscode-server packages/vscode
+```
+
+`--vscode-node` selects the host executable (default: `node` on `PATH`).
+The extensions, user-data, and VSIX directories default to
+`$HOME/.local/share/rustty/{extensions,data,vsix}`; override them with
+`--vscode-extensions-dir`, `--vscode-user-data-dir`, and
+`--vscode-vsix-dir`. The VSIX directory supplies direct regular `.vsix`
+files; a missing or empty directory is a no-op, and individual install
+failures are reported without blocking the remaining files.
+`--vscode-server-port` defaults to `0`.
+
+Management routes use ttyx authentication and the configured base path:
+`GET /api/vscode/status`, `GET /api/vscode/extensions`,
+`POST /api/vscode/extensions/sync`, and `POST /api/vscode/restart`.
+Enable `--check-origin` for the existing POST origin checks. Sync stops the
+backend, installs files, and restarts it; restart resets the five-attempt
+crash-recovery budget. Status remains available when disabled or failed.
+Stopping ttyx with `SIGTERM` or `SIGINT` terminates and reaps its backend.
+
+For standalone launcher testing:
+
+```bash
+node packages/vscode/server/server.mjs --bind-addr 127.0.0.1:9001 \
+  --disable-telemetry --disable-update-check
+```
+
+Only literal loopback addresses (`127.0.0.1` or `[::1]`) are accepted; ports
+range from `0` (automatic selection) to `65535`. `GET /healthz` returns `200`
+only after runtime initialization, and `503` while it is not ready. Stop with
+`SIGTERM` or `SIGINT` for bounded runtime/listener cleanup.
+
+Install operator-selected local VSIX files or list installed extensions:
+
+```bash
+node packages/vscode/server/server.mjs --install-extension /path/to/extension.vsix --force \
+  --user-data-dir /tmp/ttyx-vscode/data --extensions-dir /tmp/ttyx-vscode/extensions
+
+node packages/vscode/server/server.mjs --list-extensions --show-versions \
+  --user-data-dir /tmp/ttyx-vscode/data --extensions-dir /tmp/ttyx-vscode/extensions
+
+node packages/vscode/server/server.mjs --help
+node --test packages/vscode/server/tests/launcher.test.mjs
+```
+
+`--install-extension` is repeatable. When omitted, the launcher's data and
+extension directories default to `$HOME/.local/share/rustty/{data,extensions}`
+and can be overridden with `--user-data-dir` / `--extensions-dir`; both modes
+use the same canonical directories. Telemetry and update checks are disabled. An
+explicit empty built-in-extension directory is created under user data, with
+no imported built-in extensions or Hermes services. Workspace trust remains
+enabled. The unauthenticated listener is for trusted local development only.
+Readiness and inventory do not imply extension activation: a compatible VS
+Code client is still required, and no web workbench or Monaco bridge is
+provided. ttyx remains unchanged unless its optional VS Code backend is
+explicitly configured.
+
+### Editor language features from installed extensions
+
+When the backend is running and ttyx's own facade extension is installed, the
+language-server catalog lists a reserved `vscode` entry ahead of the registry
+presets, claiming only the languages installed extensions contribute. Opening a
+claimed file attaches the editor to an extension host instead of a registry
+child process, over the same `/ws/lsp` wire.
+
+- `--vscode-lsp-port <PORT>` fixes the loopback port of ttyx's language relay
+  inside the backend; it defaults to `0`, which reserves a free port. The relay
+  binds a literal loopback address only and is an unauthenticated local
+  development surface.
+- The session's workspace root is the nearest ancestor of the opened file that
+  holds a project marker, never above `--file-root`; without a marker the file
+  root is used. ttyx's markers are `Cargo.toml`, `package.json`,
+  `pyproject.toml`, `go.mod`, `pom.xml`, `build.gradle`, `Gemfile`,
+  `composer.json`, `mix.exs`, and `.git`.
+- Extension settings come from `<user-data>/User/settings.json` — the
+  `--vscode-user-data-dir` directory. A missing or unparsable file leaves the
+  session on the extensions' contributed defaults and logs
+  `VS Code relay: <file>: <reason>`; edits apply to sessions started
+  afterwards. The workspace folder is opened as trusted, without a prompt.
+- Completion, hover, signature help, definition, references, document symbols,
+  formatting, and diagnostics are answered by the extensions' own providers
+  against the editor's unsaved content; nothing is written to disk. Semantic
+  tokens are not served.
+- Turning the `vscode` entry off in **Settings → Language servers** makes files
+  fall back to the first registry preset that claims them and is itself detected
+  and enabled; when no such preset exists, the file opens without a language
+  session.
+
+The relay can also be driven from the standalone launcher:
+
+```bash
+node packages/vscode/server/server.mjs --bind-addr 127.0.0.1:9001 \
+  --lsp-bind-addr 127.0.0.1:9002 \
+  --disable-telemetry --disable-update-check
+```
+
+### Desktop artifact
+
+The desktop shell cannot bundle `packages/vscode` directly: pnpm links the
+package's dependencies with directory symlinks, and Tauri drops symlinked
+directories while copying resources, so the packaged runtime would resolve no
+dependency at all. Stage a self-contained copy instead:
+
+```bash
+pnpm artifact:vscode
+```
+
+The script deploys the package with production dependencies and a hoisted
+`node_modules` into `vscode-artifact/` (gitignored, about 97 MB, no linked
+directories) and refuses to stage an artifact Tauri could not bundle. The
+artifact is platform- and ABI-specific: produce it on the target platform with
+the host Node, so the native modules (`node-pty`, `@parcel/watcher`,
+`@vscode/spdlog`, `native-watchdog`, `kerberos`) match the Node that will run
+them. Node itself is never bundled — the host still provides Node 22 or newer
+on `PATH`.
+
+The artifact stays read-only: the launcher writes the facade `.vsix` and the
+empty built-in extension directory under the user-data directory, never inside
+the package. A build without a staged artifact still compiles and runs, and so
+does one whose host has no Node 22 on `PATH` — the shell reports the VS Code
+backend as unavailable and everything else keeps working. A development build
+falls back to the repository checkout in `packages/vscode`.
+
 ## Appearance catalog
 
 The server can register the generated built-in appearance catalog — themes
@@ -166,7 +302,9 @@ server, which answers with a CORS allow-list for the Tauri asset origin
 The shell bundles the generated appearance catalog (`catalog/`) and the
 repository `config.json` as Tauri resources, so a packaged desktop build
 serves themes and the `lsp` preset registry without extra flags. An
-unpackaged `cargo run` falls back to the repository copies.
+unpackaged `cargo run` falls back to the repository copies. The staged
+`vscode-artifact/` is bundled the same way as the `vscode` resource; without it
+the optional VS Code backend stays unavailable.
 
 Build the UI first — the window serves `packages/app/dist` — then run the
 shell:
@@ -210,11 +348,15 @@ what to run — see `packages/app/README.md` for the full choreography.
 - `packages/app` — the React web UI (see `packages/app/README.md`).
 - `packages/ui-kit` — the design system package (and Monaco build artifact).
 - `packages/xterm-kit` — the xterm.js integration kit for the UI.
+- `packages/vscode` — the optional VS Code extension server (see above).
+- `vscode-artifact/` — its staged desktop artifact (gitignored;
+  `pnpm artifact:vscode` produces it).
 - `tauri/` — the Tauri desktop shell (`rustty` binary in `tauri/target/`).
 - `build-in/` — built-in theme and icon-theme sources plus the generated
   appearance catalog.
 - `deps/` — vendored submodules: `xterm.js` and `monaco-editor`.
 - `config.json` — sample engine/LSP registry for `--engines-config` and
   `--lsp-config` (also bundled into desktop builds).
-- `scripts/` — catalog and app-icon generators.
+- `scripts/` — catalog and app-icon generators, plus the VS Code artifact
+  staging script.
 - `openspec/` — change specs driving the feature work.

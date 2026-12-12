@@ -1,0 +1,10 @@
+{
+  "nameShort": "next-ide",
+  "nameLong": "NextIDE - Hermes",
+  "applicationName": "Next IDE",
+  "licenseName": "MIT",
+  "serverGreeting": [],
+  "serverLicense": [],
+  "serverLicensePrompt": "",
+  "nodejsRepository": "https://nodejs.org"
+}

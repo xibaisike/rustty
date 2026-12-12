@@ -11,7 +11,9 @@
 //  - re-enabling must acquire again.
 //
 // Attach condition is exactly the spec's: a catalog entry claims the path AND
-// the preset is enabled AND its CLI was detected. Anything else leaves the
+// the preset is enabled AND its CLI was detected. The model's `lookup` already
+// resolves that — the first claimant that is detected and enabled, in catalog
+// order (add-vscode-language-facade, task 6.1) — so anything else leaves the
 // editor syntax-only with no socket and no user-visible error.
 
 import {
@@ -24,7 +26,7 @@ import {
 
 import { lspCatalogModel } from "../models/LspCatalogModel";
 import {
-  isLspEnabled,
+  getLspEnablement,
   subscribeLspEnablement,
 } from "../settings/lspEnablement";
 import type { LspDocumentBinding } from "./kitTypes";
@@ -55,6 +57,14 @@ export function useLspDocument(path: string): LspDocumentAttachment {
     lspCatalogModel.getSnapshot,
     lspCatalogModel.getSnapshot,
   );
+  // The lookup reads the enablement store itself; this subscription is what
+  // re-resolves the path when the user toggles an entry in Settings, so a
+  // disabled claimant hands the file to the next one.
+  useSyncExternalStore(
+    subscribeLspEnablement,
+    getLspEnablement,
+    getLspEnablement,
+  );
   // The snapshot subscription is what makes this hook reactive; each publish
   // re-renders and re-resolves the path against the (index-cached) model.
   // An empty catalog claims nothing, so skip the lookup entirely.
@@ -63,15 +73,7 @@ export function useLspDocument(path: string): LspDocumentAttachment {
 
   const presetId = lookup?.presetId ?? null;
   const lspLanguageId = lookup?.lspLanguageId ?? null;
-  const detected = lookup !== null && lookup.server.detected !== null;
-
-  const enabled = useSyncExternalStore(
-    subscribeLspEnablement,
-    () => (presetId === null ? true : isLspEnabled(presetId)),
-    () => true,
-  );
-
-  const eligible = lookup !== null && detected && enabled;
+  const eligible = lookup !== null;
 
   // The effect re-runs only on the attach *identity*, not on every catalog
   // refresh: a Settings refetch replaces the server objects but must not tear

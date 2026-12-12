@@ -2,5 +2,13 @@ packages:
   - packages/*
 allowBuilds:
   "@parcel/watcher": true
-  core-js: false 
+  "@vscode/deviceid": true
+  "@vscode/ripgrep": true
+  "@vscode/spdlog": true
+  "@vscode/windows-process-tree": true
+  "@vscode/windows-registry": true
+  kerberos: true
+  native-watchdog: true
+  node-pty: true
+  core-js: false
   esbuild: true

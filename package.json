@@ -7,6 +7,7 @@
     "catalog:generate": "node scripts/generate-theme-catalog.mjs",
     "catalog:check": "node scripts/generate-theme-catalog.mjs --check",
     "icon:generate": "node scripts/generate-app-icon.mjs",
+    "artifact:vscode": "node scripts/vscode-artifact.mjs",
     "test": "vitest run",
     "check": "biome check .",
     "check:summary": "biome check . --max-diagnostics=none --reporter=summary",

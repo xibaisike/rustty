@@ -31,6 +31,7 @@ use tokio::sync::mpsc;
 
 use crate::config::{resolve_secret_refs, SecretError};
 use crate::lsp::registry::LspPreset;
+use crate::lsp::toolchain::augmented_path;
 
 /// Bound on the header block of one frame. LSP headers are a few dozen bytes;
 /// a sender that never sends the blank line is rejected instead of buffered
@@ -244,6 +245,10 @@ pub fn spawn(
         .current_dir(cwd)
         // `envs` adds to the inherited environment; it never clears it, so a
         // language server still sees PATH/HOME like it would interactively.
+        // The toolchain directories are appended to PATH because a server
+        // started from a desktop launcher inherits a PATH without them, and
+        // `rust-analyzer` needs `cargo` to load the crate graph.
+        .env("PATH", augmented_path(std::env::var_os("PATH").as_deref()))
         .envs(env)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
@@ -575,7 +580,7 @@ mod tests {
             "/bin/sh",
             &[
                 "-c",
-                r#"printf 'ARGV=%s|%s\nCWD=%s\nSECRET=%s\nEXTRA=%s' "$0" "$1" "$PWD" "$PROBE_SECRET" "$PROBE_PLAIN""#,
+                r#"printf 'ARGV=%s|%s\nCWD=%s\nSECRET=%s\nEXTRA=%s\nPATH=%s' "$0" "$1" "$PWD" "$PROBE_SECRET" "$PROBE_PLAIN" "$PATH""#,
                 "fixed-zero",
                 "fixed-one",
             ],
@@ -606,6 +611,12 @@ mod tests {
         );
         assert!(output.contains("SECRET=bridge-secret-32"), "{output}");
         assert!(output.contains("EXTRA=plain-value"), "{output}");
+        // The child's PATH carries the toolchain directories, so a language
+        // server finds `cargo` even when the server inherited a PATH without
+        // it.
+        for dir in crate::lsp::toolchain::toolchain_dirs() {
+            assert!(output.contains(&dir.display().to_string()), "{output}");
+        }
 
         std::env::remove_var("TTYX_LSP_BRIDGE_SECRET_32");
         let _ = tokio::fs::remove_dir_all(&dir).await;

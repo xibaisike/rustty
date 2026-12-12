@@ -1,0 +1,51 @@
+{
+  "source": "/mnt/nas/projects/core/packages/core-node/lib/server",
+  "sourceRevision": "1b818c5216a39977444887ffe994ca382b3996d1",
+  "runtimeVersion": "1.103.0",
+  "runtimeDistro": "5545a7bcc7ca289eee3a1bd8fff5d381f3811934",
+  "dependencyEvidence": [
+    "core/packages/core-node/package.json",
+    "core/pnpm-lock.yaml: packages/core-node importer",
+    "core/deps/vscode/remote/package.json: jschardet and kerberos"
+  ],
+  "computedLoaders": {
+    "importAMDNodeModule": "Literal package callers are declared dependencies; generated fs/vm/module imports are Node builtins.",
+    "vsda": "Optional upstream signing module, enabled only when present; not included in this development snapshot.",
+    "electron": "Optional Electron-only branch; launcher runs host Node, not Electron.",
+    "global.config.js": "Hermes web-workbench branch is inactive because workbench HTML is absent.",
+    "extensionModules": "Extension-host loaders resolve installed operator-controlled extensions, not the original checkout."
+  },
+  "files": {
+    "lib/bootstrap-fork.js": "14025466bb7bfbc8265254f52769d9fc2196973ebc249a4b2c4f6f0cdc1c9aad",
+    "lib/bootstrap-fork.js.map": "33f042df3882fd04a7e902ca0a75c64f1ff0757e7e5a3d54a5279c57f0fe288a",
+    "lib/nls.keys.json": "2b9022cbc2c680b6ee3af7cc9f2235731750f120ed0a6755367253fb46ef8bf4",
+    "lib/nls.messages.json": "2862395c1949ebf2aaad376a05169509cbcd49dba00940cce986d91a63f95fed",
+    "lib/server-cli.js": "dd63d455dffc4222320128c26764e83362fab3bb9571b0e5a446d4389c282178",
+    "lib/server-cli.js.map": "a1d252757714cc9b8a6c112aab4bdc73678be7d8590fe77fb0dfea4bcfaa9abd",
+    "lib/server-main.js": "403eb05f023cd8e885d45ead0b615b331c6f41200f3cb77fd63af1a2a8e21b0f",
+    "lib/server-main.js.map": "c64958826dbaf45087d955d397e157fde11e622ca47596c3df98da943688802c",
+    "lib/vs/base/node/cpuUsage.sh": "2bfe7e6f1939a446c2a4d21998202a247ce58edb1890e10d97b633a91e5a71b5",
+    "lib/vs/base/node/ps.sh": "ae84a295fe2b6869134369c7e8671d233b5ce773b3b41e78c741e8b629cc1025",
+    "lib/vs/platform/files/node/watcher/watcherMain.js": "a174606e6a2b2201f37f8230c110b55be63c5fbba5ccd15576d65d7ee67c05f2",
+    "lib/vs/platform/files/node/watcher/watcherMain.js.map": "f6b76b54547fc5a8a75970a44087de624d8f01b80665ae3ef75b095b871ed52c",
+    "lib/vs/platform/terminal/node/ptyHostMain.js": "ff01a84ee49a9ac18b753077cf2460d0c5fe2082dea113ad7ec7154c8c31ad85",
+    "lib/vs/platform/terminal/node/ptyHostMain.js.map": "6a1db6b6c9cad68a11307d19405bb2b70bbb6bf99e5b5b4ded92ea26cb07e137",
+    "lib/vs/workbench/api/node/extensionHostProcess.js": "890c3f0fd6abfa9523d318beff047a408dec23af2a33f138603f8bf5b5f42f11",
+    "lib/vs/workbench/api/node/extensionHostProcess.js.map": "962438d651f7a0769ccb8e490e7e1386989c9cfa8a898f13718871decd2de4d5",
+    "lib/vs/workbench/contrib/externalTerminal/node/TerminalHelper.scpt": "a41abd4213d67d88daa71e747e105cd9cf742218c5603f9c48670df9b35740a9",
+    "lib/vs/workbench/contrib/externalTerminal/node/iTermHelper.scpt": "e306e13fa30c874e6d5de48f5057a25af6a6591f21c706f4795880e61a61890e",
+    "lib/vs/workbench/contrib/terminal/common/scripts/shellIntegration-bash.sh": "6de9b04c45e42ec37a01dd69ea5c858672638d8ed537d6acb2b458b4f04dd87e",
+    "lib/vs/workbench/contrib/terminal/common/scripts/shellIntegration-env.zsh": "62f9926d8a8944d828bbccb5057ffccbe0fe9a562955a68d42193fb8ff1da481",
+    "lib/vs/workbench/contrib/terminal/common/scripts/shellIntegration-login.zsh": "d2093614a02f616f259b7a3f801cd8cb20ecd5e75320d1919a71356f47cc3184",
+    "lib/vs/workbench/contrib/terminal/common/scripts/shellIntegration-profile.zsh": "a58dd43cae4c60243643247de00c47a74c7eca081ecc30620423c6e427fd3c46",
+    "lib/vs/workbench/contrib/terminal/common/scripts/shellIntegration-rc.zsh": "92f5c438e28114d71ae5374c6385f96cf562c9200876d4ded3ac72dcdf8212c8",
+    "lib/vs/workbench/contrib/terminal/common/scripts/shellIntegration.fish": "ba24dbf4f195ecf21fef98acbd4589c3c5ad8c5cefc18dcfc5b6c9bb3776f21e",
+    "lib/vs/workbench/contrib/terminal/common/scripts/shellIntegration.ps1": "7a517823fbac019488b4872f0c5e69c30506ea6fdeabe354fbf7e11d9ece3492",
+    "product.json": "8d15b7b2bf47bf37816f3a63c1836e67f3607ff545c09fe8c6a961d26e18fa8e",
+    "web/nls.messages.json": "2862395c1949ebf2aaad376a05169509cbcd49dba00940cce986d91a63f95fed",
+    "web/nls.keys.json": "2b9022cbc2c680b6ee3af7cc9f2235731750f120ed0a6755367253fb46ef8bf4",
+    "LICENSE.txt": "cce33203a80863c22499035b1cfb6aba5df5f02e4ea2669cf5bc5730c1864236",
+    "ThirdPartyNotices.txt": "bbd2f5ab0dadd010a19b8b65ab068ed9ab4d46ec50d1664cdce830bb4b94a721",
+    "cglicenses.json": "1896d5e65ac2d2911f472e21d16cc7618c1eded962837e17358e85378fcf2c85"
+  }
+}

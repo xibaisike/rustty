@@ -220,6 +220,16 @@ const RUST_SERVER: LspServer = {
   detected: "/usr/local/bin/rust-analyzer",
 };
 
+/** The reserved entry the server lists first when the backend is ready. */
+const VSCODE_SERVER: LspServer = {
+  id: "vscode",
+  name: "VS Code extensions",
+  languages: { rs: "rust" },
+  initializationOptions: null,
+  install: null,
+  detected: "/home/user/.ttyx/extensions/ttyx.ttyx-language-facade-1.0.0",
+};
+
 function stubTextFile(path = "src/main.rs", content = "fn main() {}") {
   return vi.spyOn(fileApi, "fetchFileText").mockResolvedValue({
     path,
@@ -356,6 +366,45 @@ describe("FileEditor LSP wiring", () => {
 
     expect(acquireMock).not.toHaveBeenCalled();
     expect(latestCodeEditorProps()?.lsp).toBeNull();
+  });
+
+  it("serves a file the vscode entry claims, then falls back when it is disabled", async () => {
+    __installLspCatalogForTests([VSCODE_SERVER, RUST_SERVER]);
+    stubTextFile();
+    render(<FileEditor path="src/main.rs" />);
+    await screen.findByText("main.rs");
+
+    await waitFor(() =>
+      expect(acquireMock).toHaveBeenCalledWith(
+        expect.objectContaining({ presetId: "vscode", path: "src/main.rs" }),
+      ),
+    );
+
+    act(() => setLspEnabled("vscode", false));
+    await waitFor(() =>
+      expect(acquireMock).toHaveBeenCalledWith(
+        expect.objectContaining({ presetId: "rust-analyzer" }),
+      ),
+    );
+  });
+
+  it("falls back to the registry preset when the vscode entry is not detected", async () => {
+    __installLspCatalogForTests([
+      { ...VSCODE_SERVER, detected: null },
+      RUST_SERVER,
+    ]);
+    stubTextFile();
+    render(<FileEditor path="src/main.rs" />);
+    await screen.findByText("main.rs");
+
+    await waitFor(() =>
+      expect(acquireMock).toHaveBeenCalledWith(
+        expect.objectContaining({ presetId: "rust-analyzer" }),
+      ),
+    );
+    expect(acquireMock).not.toHaveBeenCalledWith(
+      expect.objectContaining({ presetId: "vscode" }),
+    );
   });
 
   it("stays syntax-only when no preset claims the file", async () => {

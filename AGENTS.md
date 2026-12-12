@@ -3,7 +3,7 @@
 ## Environment
 
 - Default shell: `zsh`.
-- Use zsh-compatible syntax for shell commands, scripts, and terminal examples.
+- `zsh -ic '${command}'`
 - Prefer project scripts and package-manager/workspace commands over ad hoc setup.
 
 ## Rust Organization

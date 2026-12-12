@@ -1,3 +1,4 @@
+import { isLspEnabled } from "../settings/lspEnablement";
 import { fetchLspServers, type LspServer } from "../utils/lspApi";
 
 /**
@@ -10,8 +11,16 @@ import { fetchLspServers, type LspServer } from "../utils/lspApi";
  *
  * The catalog doubles as the editor attach path's extension lookup: every
  * preset's `languages` map (extension → LSP languageId) is inverted into
- * extension → `{presetId, lspLanguageId, server}` (design D10), so resolving a
- * file path is a map hit, not a scan.
+ * extension → the claiming entries in catalog order (design D10), so resolving a
+ * file path is a map hit, not a scan. `lookup` then returns the first claim
+ * that can actually serve the file — detected and enabled — so an entry that
+ * claims a file type but is switched off in Settings or has no detected
+ * backend falls through to the next claimant (change add-vscode-language-facade,
+ * task 6.1).
+ *
+ * Enablement is read from the settings store at lookup time rather than
+ * cached: the store notifies its own subscribers, so a consumer that
+ * subscribes to both re-resolves a path when the user toggles an entry.
  *
  * Imports nothing from React and hardcodes no URL (the loader is injected),
  * mirroring ThemeCatalogModel.
@@ -55,8 +64,8 @@ export class LspCatalogModel {
   private snapshot: LspCatalogSnapshot = IDLE;
   private inflight: Promise<void> | null = null;
   /** Inverted `languages` maps for the snapshot's servers, built lazily. */
-  private index: Map<string, LspPresetLookup> | null = null;
-  private indexSource: LspServer[] | null = null;
+  private claims: Map<string, LspPresetLookup[]> | null = null;
+  private claimsSource: LspServer[] | null = null;
 
   constructor(private readonly loader: LspCatalogLoader = fetchLspServers) {}
 
@@ -90,16 +99,18 @@ export class LspCatalogModel {
   }
 
   /**
-   * Resolves a workspace-relative path to the preset that claims it.
+   * Resolves a workspace-relative path to the entry that serves it: the first
+   * catalog entry, in server order, that claims one of the file's dot-suffixes
+   * and is detected and enabled.
    *
    * An idle, empty, or failed catalog claims nothing, which is exactly the
    * syntax-only degradation the file-explorer spec requires. A refetch keeps
    * the last known servers, so files opened while the Settings section
    * refreshes still resolve. Matching is case-insensitive over the file's
    * dot-suffixes, longest first, so a multi-part extension (`spec.ts`, `d.ts`)
-   * wins over its shorter suffix. When two presets claim the same extension
-   * the first in catalog order wins (the server's document order is the
-   * tie-break).
+   * wins over its shorter suffix. A claim that cannot serve the file — not
+   * detected, or disabled in Settings — is skipped, so the next claimant for
+   * that suffix, and then the next shorter suffix, answers instead.
    */
   lookup(path: string): LspPresetLookup | null {
     if (this.snapshot.servers.length === 0) return null;
@@ -118,8 +129,11 @@ export class LspCatalogModel {
     for (let index = suffixes.length - 1; index >= 0; index -= 1) {
       const extension = normalizeExtension(suffixes[index]);
       if (extension.length === 0) continue;
-      const hit = this.indexFor().get(extension);
-      if (hit) return hit;
+      for (const claim of this.claimsFor().get(extension) ?? []) {
+        if (claim.server.detected !== null && isLspEnabled(claim.presetId)) {
+          return claim;
+        }
+      }
     }
     return null;
   }
@@ -134,23 +148,26 @@ export class LspCatalogModel {
     );
   }
 
-  private indexFor(): Map<string, LspPresetLookup> {
-    if (this.index && this.indexSource === this.snapshot.servers) {
-      return this.index;
+  private claimsFor(): Map<string, LspPresetLookup[]> {
+    if (this.claims && this.claimsSource === this.snapshot.servers) {
+      return this.claims;
     }
-    const index = new Map<string, LspPresetLookup>();
+    const claims = new Map<string, LspPresetLookup[]>();
     for (const server of this.snapshot.servers) {
       for (const [extension, lspLanguageId] of Object.entries(
         server.languages,
       )) {
         const key = normalizeExtension(extension);
-        if (key.length === 0 || index.has(key)) continue;
-        index.set(key, { presetId: server.id, lspLanguageId, server });
+        if (key.length === 0) continue;
+        const claim = { presetId: server.id, lspLanguageId, server };
+        const existing = claims.get(key);
+        if (existing) existing.push(claim);
+        else claims.set(key, [claim]);
       }
     }
-    this.index = index;
-    this.indexSource = this.snapshot.servers;
-    return index;
+    this.claims = claims;
+    this.claimsSource = this.snapshot.servers;
+    return claims;
   }
 
   private async run(): Promise<void> {
@@ -187,8 +204,8 @@ export class LspCatalogModel {
 
   private publish(next: LspCatalogSnapshot): void {
     this.snapshot = next;
-    this.index = null;
-    this.indexSource = null;
+    this.claims = null;
+    this.claimsSource = null;
     for (const listener of this.listeners) listener();
   }
 }

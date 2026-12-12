@@ -24,6 +24,10 @@
 //! header framing. Nothing client-supplied contributes argv or environment:
 //! the query only names a registry preset and a workspace-relative path.
 //!
+//! The reserved id `vscode` is not a registry preset: it routes to
+//! [`crate::lsp::relay`], which speaks the same wire protocol over a loopback
+//! connection to ttyx's relay inside the VS Code server.
+//!
 //! Lifecycle: a socket close for any reason (tab gone, navigation, transport
 //! error, missed ping pong) kills and reaps a still-running child, so a
 //! language server never outlives the connection that spawned it.
@@ -38,16 +42,17 @@ use tokio::sync::mpsc;
 
 use crate::config::Config;
 use crate::lsp::bridge::{self, ChildExit, SpawnedChild};
-use crate::lsp::{root, LspRegistry};
+use crate::lsp::{relay, root, LspRegistry};
+use crate::vscode::Manager;
 
 /// WS close codes (axum 0.7 carries raw u16 codes): 1000 after a delivered
 /// exit frame, 1008 (policy violation) after an error frame.
-const CLOSE_NORMAL: u16 = 1000;
-const CLOSE_POLICY_VIOLATION: u16 = 1008;
+pub(super) const CLOSE_NORMAL: u16 = 1000;
+pub(super) const CLOSE_POLICY_VIOLATION: u16 = 1008;
 
 /// Bounded queue between the stdout pump and the socket: backpressure instead
 /// of unbounded buffering when the client is slow (design Risks).
-const STDOUT_CHANNEL_CAPACITY: usize = 64;
+pub(super) const STDOUT_CHANNEL_CAPACITY: usize = 64;
 
 /// The `/ws/lsp` query. Only these two fields are read; unknown query
 /// parameters are ignored by serde, so a client cannot smuggle a command line
@@ -65,8 +70,16 @@ pub(crate) async fn handle(
     mut socket: WebSocket,
     config: Arc<Config>,
     lsp: Arc<LspRegistry>,
+    vscode: Arc<Manager>,
     query: LspWsQuery,
 ) {
+    // 0. The reserved `vscode` id is served by the extension host behind
+    //    ttyx's relay, never by a registry child — it wins over a preset that
+    //    happens to carry the same id (add-vscode-language-facade task 5.1).
+    if query.preset.as_deref() == Some(relay::PRESET_ID) {
+        return relay::handle(socket, config, vscode, query).await;
+    }
+
     // 1. Registry lookup. Unknown ids (including every id when the server runs
     //    without `--lsp-config`) are rejected before anything spawns.
     let Some(preset) = query.preset.as_deref().and_then(|id| lsp.get(id)).cloned() else {
@@ -280,7 +293,7 @@ pub(crate) async fn handle(
 /// Reject a session before/without streaming: error frame, then a
 /// policy-violation close. The pinned error codes are `unknown_preset`,
 /// `invalid_path`, and `spawn_failed`.
-async fn reject(socket: &mut WebSocket, code: &str, message: &str) {
+pub(super) async fn reject(socket: &mut WebSocket, code: &str, message: &str) {
     let _ = socket
         .send(Message::Text(bridge::error_frame(code, message)))
         .await;
@@ -311,12 +324,12 @@ async fn drain_stdout(socket: &mut WebSocket, rx: &mut mpsc::Receiver<String>) -
 /// Periodic server → client pings with a one-interval grace period for the
 /// pong (design D6/Risks: a half-open socket must not strand a child). The
 /// interval is the existing `--ping-interval` (0 disables pings).
-struct PingTimer {
+pub(super) struct PingTimer {
     interval: Option<tokio::time::Interval>,
 }
 
 impl PingTimer {
-    fn new(seconds: u64) -> Self {
+    pub(super) fn new(seconds: u64) -> Self {
         let interval = (seconds > 0).then(|| {
             let period = Duration::from_secs(seconds);
             tokio::time::interval_at(tokio::time::Instant::now() + period, period)
@@ -324,13 +337,13 @@ impl PingTimer {
         Self { interval }
     }
 
-    fn enabled(&self) -> bool {
+    pub(super) fn enabled(&self) -> bool {
         self.interval.is_some()
     }
 
     /// Tick once, or never resolve when pings are disabled (the select branch
     /// is additionally guarded by [`Self::enabled`]).
-    async fn tick(&mut self) {
+    pub(super) async fn tick(&mut self) {
         match self.interval.as_mut() {
             Some(interval) => {
                 interval.tick().await;

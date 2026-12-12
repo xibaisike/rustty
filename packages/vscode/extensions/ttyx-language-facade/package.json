@@ -1,0 +1,16 @@
+{
+  "name": "language-facade",
+  "displayName": "ttyx Language Facade",
+  "description": "Serves ttyx's editor from the language providers registered by installed extensions.",
+  "version": "1.103.0",
+  "publisher": "ttyx",
+  "license": "MIT",
+  "type": "commonjs",
+  "engines": {
+    "vscode": "^1.93.0"
+  },
+  "main": "./extension.js",
+  "activationEvents": [
+    "*"
+  ]
+}

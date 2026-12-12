@@ -1,0 +1,707 @@
+mod process;
+pub(crate) mod routes;
+#[cfg(test)]
+mod tests;
+
+use crate::Config;
+use process::{Groups, Process};
+use serde::{Deserialize, Serialize};
+use std::{
+    ffi::OsString,
+    path::{Path, PathBuf},
+    sync::{Arc, Mutex},
+    time::Duration,
+};
+use tokio::{
+    io::{AsyncReadExt, AsyncWriteExt},
+    net::{TcpListener, TcpStream},
+    sync::{mpsc, oneshot, watch},
+    time::{timeout, Instant},
+};
+
+const ERROR_LIMIT: usize = 512;
+const MAX_RESTARTS: u32 = 5;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum ServerState {
+    NotConfigured,
+    Starting,
+    Running,
+    Failed,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct Status {
+    pub configured: bool,
+    pub state: ServerState,
+    pub pid: Option<u32>,
+    pub base_url: Option<String>,
+    pub relay_address: Option<String>,
+    pub restarts: u32,
+    pub last_error: Option<String>,
+    pub extensions_dir: PathBuf,
+    pub vsix_dir: Option<PathBuf>,
+    pub install_results: Vec<InstallResult>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub(crate) struct InstallResult {
+    pub file: String,
+    pub ok: bool,
+    pub error: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub(crate) struct Extension {
+    pub id: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub version: Option<String>,
+}
+
+/// The facade archive the launcher built, as it reports it on stdout.
+#[derive(Debug, Deserialize)]
+struct FacadePackage {
+    id: String,
+    version: String,
+    path: PathBuf,
+}
+
+/// Name recorded for the facade when the launcher never reported an archive.
+const FACADE_FILE: &str = "ttyx-language-facade.vsix";
+
+fn facade_package(output: &[u8]) -> Result<FacadePackage, String> {
+    String::from_utf8_lossy(output)
+        .lines()
+        .rev()
+        .find_map(|line| serde_json::from_str::<FacadePackage>(line.trim()).ok())
+        .ok_or_else(|| "the launcher reported no facade package".to_string())
+}
+
+fn bounded(text: impl AsRef<str>) -> String {
+    text.as_ref()
+        .chars()
+        .filter(|c| !c.is_control())
+        .take(ERROR_LIMIT)
+        .collect()
+}
+
+#[derive(Clone, Copy)]
+struct Limits {
+    readiness: Duration,
+    cli: Duration,
+}
+impl Default for Limits {
+    fn default() -> Self {
+        Self {
+            readiness: Duration::from_secs(30),
+            cli: Duration::from_secs(60),
+        }
+    }
+}
+
+enum Request {
+    Restart(oneshot::Sender<Result<Status, String>>),
+    Sync(oneshot::Sender<Result<Vec<InstallResult>, String>>),
+    Inventory(oneshot::Sender<Result<Vec<Extension>, String>>),
+}
+
+pub(crate) struct Manager {
+    requests: Option<mpsc::Sender<Request>>,
+    status: watch::Receiver<Status>,
+    shutdown: watch::Sender<bool>,
+    done: watch::Receiver<bool>,
+    groups: Arc<Mutex<Groups>>,
+}
+
+impl Manager {
+    pub fn new(config: &Config) -> Self {
+        Self::with_limits(config, Limits::default())
+    }
+
+    fn with_limits(config: &Config, limits: Limits) -> Self {
+        let configured = config.vscode_server.is_some();
+        let (status_tx, status) = watch::channel(Status {
+            configured,
+            state: if configured {
+                ServerState::Starting
+            } else {
+                ServerState::NotConfigured
+            },
+            pid: None,
+            base_url: None,
+            relay_address: None,
+            restarts: 0,
+            last_error: None,
+            extensions_dir: absolute(config.vscode_extensions_dir()),
+            vsix_dir: Some(absolute(config.vscode_vsix_dir())),
+            install_results: Vec::new(),
+        });
+        let (shutdown, mut shutdown_rx) = watch::channel(false);
+        let (done_tx, done) = watch::channel(!configured);
+        let groups = Arc::new(Mutex::new(Groups::default()));
+        let requests = if configured {
+            let (tx, rx) = mpsc::channel(16);
+            let mut supervisor = Supervisor {
+                config: config.clone(),
+                launcher: None,
+                node: config.vscode_node(),
+                data: absolute(config.vscode_user_data_dir()),
+                status: status_tx,
+                requests: rx,
+                groups: groups.clone(),
+                server: None,
+                cli: None,
+                limits,
+                port: 0,
+                relay_port: 0,
+            };
+            tokio::spawn(async move {
+                tokio::select! {
+                    _ = async { while !*shutdown_rx.borrow_and_update() { if shutdown_rx.changed().await.is_err() { break; } } } => {},
+                    _ = supervisor.run() => {},
+                }
+                supervisor.cleanup().await;
+                supervisor.update(|status| {
+                    status.pid = None;
+                    status.base_url = None;
+                    status.state = ServerState::Failed;
+                    if status.last_error.is_none() {
+                        status.last_error = Some("VS Code supervisor stopped".into());
+                    }
+                });
+                done_tx.send_replace(true);
+            });
+            Some(tx)
+        } else {
+            None
+        };
+        Self {
+            requests,
+            status,
+            shutdown,
+            done,
+            groups,
+        }
+    }
+
+    pub fn status(&self) -> Status {
+        self.status.borrow().clone()
+    }
+
+    /// A manager frozen on one status, with no supervisor and no children: the
+    /// seam route tests use to drive a backend state.
+    #[cfg(test)]
+    pub(crate) fn stub(status: Status) -> Self {
+        let (_status, status) = watch::channel(status);
+        let (shutdown, _) = watch::channel(false);
+        let (_, done) = watch::channel(true);
+        Self {
+            requests: None,
+            status,
+            shutdown,
+            done,
+            groups: Arc::new(Mutex::new(Groups::default())),
+        }
+    }
+
+    pub fn stop_now(&self) {
+        self.groups.lock().unwrap().close();
+        self.shutdown.send_replace(true);
+    }
+
+    pub async fn stop(&self) {
+        self.stop_now();
+        let mut done = self.done.clone();
+        while !*done.borrow_and_update() {
+            if done.changed().await.is_err() {
+                break;
+            }
+        }
+    }
+
+    async fn request<T>(
+        &self,
+        make: impl FnOnce(oneshot::Sender<Result<T, String>>) -> Request,
+    ) -> Result<T, String> {
+        let tx = self.requests.as_ref().ok_or("vscode_not_configured")?;
+        let (reply, rx) = oneshot::channel();
+        tx.send(make(reply))
+            .await
+            .map_err(|_| "VS Code supervisor stopped")?;
+        rx.await.map_err(|_| "VS Code supervisor stopped")?
+    }
+
+    pub async fn restart(&self) -> Result<Status, String> {
+        self.request(Request::Restart).await
+    }
+    pub async fn sync(&self) -> Result<Vec<InstallResult>, String> {
+        self.request(Request::Sync).await
+    }
+    pub async fn inventory(&self) -> Result<Vec<Extension>, String> {
+        self.request(Request::Inventory).await
+    }
+}
+
+impl Drop for Manager {
+    fn drop(&mut self) {
+        self.stop_now();
+    }
+}
+
+pub(crate) struct LifecycleGuard(pub Arc<Manager>);
+impl Drop for LifecycleGuard {
+    fn drop(&mut self) {
+        self.0.stop_now();
+    }
+}
+
+fn absolute(path: PathBuf) -> PathBuf {
+    if path.is_absolute() {
+        path
+    } else {
+        std::env::current_dir()
+            .unwrap_or_else(|_| PathBuf::from("."))
+            .join(path)
+    }
+}
+
+struct Supervisor {
+    config: Config,
+    launcher: Option<PathBuf>,
+    node: PathBuf,
+    data: PathBuf,
+    status: watch::Sender<Status>,
+    requests: mpsc::Receiver<Request>,
+    groups: Arc<Mutex<Groups>>,
+    server: Option<Process>,
+    cli: Option<Process>,
+    limits: Limits,
+    port: u16,
+    relay_port: u16,
+}
+
+impl Supervisor {
+    fn update(&self, f: impl FnOnce(&mut Status)) {
+        self.status.send_modify(f);
+    }
+    fn failed(&self, error: &str) {
+        self.update(|s| {
+            s.state = ServerState::Failed;
+            s.pid = None;
+            s.base_url = None;
+            s.relay_address = None;
+            s.last_error = Some(bounded(error));
+        });
+    }
+
+    async fn prepare(&mut self) -> Result<(), String> {
+        self.launcher = self.config.vscode_launcher()?;
+        if self.node.components().count() > 1 {
+            self.node = absolute(self.node.clone());
+        }
+        let configured = self.config.vscode_server.as_ref().unwrap();
+        if configured.is_dir() {
+            for resource in ["package.json", "product.json", "lib/server-main.js"] {
+                if !configured.join(resource).is_file() {
+                    return Err(format!(
+                        "VS Code package is missing required resource: {resource}"
+                    ));
+                }
+            }
+        }
+        let extensions = self.status.borrow().extensions_dir.clone();
+        for dir in [&self.data, &extensions] {
+            tokio::fs::create_dir_all(dir)
+                .await
+                .map_err(|e| format!("cannot create VS Code data directory: {e}"))?;
+        }
+        Ok(())
+    }
+
+    fn directory_args(&self) -> Vec<OsString> {
+        vec![
+            "--user-data-dir".into(),
+            self.data.clone().into(),
+            "--extensions-dir".into(),
+            self.status.borrow().extensions_dir.clone().into(),
+        ]
+    }
+
+    async fn start(&mut self) -> Result<(), String> {
+        self.update(|s| {
+            s.state = ServerState::Starting;
+            s.pid = None;
+            s.base_url = None;
+            s.relay_address = None;
+        });
+        self.port = if self.config.vscode_server_port != 0 {
+            self.config.vscode_server_port
+        } else {
+            let listener = TcpListener::bind(("127.0.0.1", 0))
+                .await
+                .map_err(|e| format!("cannot reserve VS Code loopback port: {e}"))?;
+            listener.local_addr().map_err(|e| e.to_string())?.port()
+        };
+        self.relay_port = if self.config.vscode_lsp_port != 0 {
+            self.config.vscode_lsp_port
+        } else {
+            let listener = TcpListener::bind(("127.0.0.1", 0))
+                .await
+                .map_err(|e| format!("cannot reserve VS Code relay port: {e}"))?;
+            listener.local_addr().map_err(|e| e.to_string())?.port()
+        };
+        let mut args = vec![
+            "--bind-addr".into(),
+            format!("127.0.0.1:{}", self.port).into(),
+        ];
+        args.extend(self.directory_args());
+        args.extend([
+            "--lsp-bind-addr".into(),
+            format!("127.0.0.1:{}", self.relay_port).into(),
+            "--disable-telemetry".into(),
+            "--disable-update-check".into(),
+        ]);
+        let launcher = self
+            .launcher
+            .as_ref()
+            .ok_or("VS Code launcher is unavailable")?;
+        self.server = Some(Process::spawn(&self.node, launcher, &args, &self.groups)?);
+        let deadline = Instant::now() + self.limits.readiness;
+        loop {
+            let process = self.server.as_mut().unwrap();
+            if let Some(exit) = process.child.try_wait().map_err(|e| e.to_string())? {
+                self.stop_server().await;
+                return Err(format!("VS Code exited before readiness: {exit}"));
+            }
+            if Instant::now() >= deadline {
+                self.stop_server().await;
+                return Err("VS Code readiness timed out".into());
+            }
+            if timeout(
+                deadline
+                    .saturating_duration_since(Instant::now())
+                    .min(Duration::from_millis(500)),
+                healthy(self.port),
+            )
+            .await
+            .unwrap_or(false)
+            {
+                let pid = self.server.as_ref().unwrap().child.id();
+                self.update(|s| {
+                    s.state = ServerState::Running;
+                    s.pid = pid;
+                    s.base_url = Some(format!("http://127.0.0.1:{}", self.port));
+                    s.relay_address = Some(format!("127.0.0.1:{}", self.relay_port));
+                });
+                return Ok(());
+            }
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+    }
+
+    async fn stop_server(&mut self) {
+        if let Some(process) = self.server.as_mut() {
+            process.cleanup().await;
+        }
+        self.server.take();
+        self.update(|s| {
+            s.pid = None;
+            s.base_url = None;
+            s.relay_address = None;
+        });
+    }
+
+    async fn cleanup(&mut self) {
+        if let Some(process) = self.cli.as_mut() {
+            process.cleanup().await;
+        }
+        self.cli.take();
+        self.stop_server().await;
+    }
+
+    async fn cli(&mut self, operation: Vec<OsString>) -> Result<Vec<u8>, String> {
+        let mut args = operation;
+        args.extend(self.directory_args());
+        let launcher = self
+            .launcher
+            .as_ref()
+            .ok_or("VS Code launcher is unavailable")?;
+        self.cli = Some(Process::spawn(&self.node, launcher, &args, &self.groups)?);
+        let exit = timeout(self.limits.cli, self.cli.as_mut().unwrap().child.wait()).await;
+        let output = self.cli.as_mut().unwrap().cleanup().await;
+        self.cli.take();
+        match exit {
+            Ok(Ok(status)) if status.success() => Ok(output),
+            Ok(Ok(status)) => Err(format!("VS Code extension CLI exited: {status}")),
+            Ok(Err(e)) => Err(format!("cannot wait for VS Code extension CLI: {e}")),
+            Err(_) => Err("VS Code extension CLI timed out".into()),
+        }
+    }
+
+    /// Install the facade the launcher built, unless the inventory already
+    /// reports the built version. A failure is recorded, never propagated:
+    /// neither startup nor the user's archives depend on it.
+    async fn install_facade(&mut self) -> Option<InstallResult> {
+        let built = match self
+            .cli(vec!["--write-facade".into()])
+            .await
+            .and_then(|output| facade_package(&output))
+        {
+            Ok(built) => built,
+            Err(error) => {
+                return Some(InstallResult {
+                    file: FACADE_FILE.into(),
+                    ok: false,
+                    error: Some(bounded(error)),
+                })
+            }
+        };
+        let installed = self
+            .cli(vec!["--list-extensions".into(), "--show-versions".into()])
+            .await
+            .map(|output| inventory(&output))
+            .unwrap_or_default();
+        if installed
+            .iter()
+            .any(|e| e.id == built.id && e.version.as_deref() == Some(built.version.as_str()))
+        {
+            return None;
+        }
+        let result = self
+            .cli(vec![
+                "--install-extension".into(),
+                built.path.clone().into(),
+                "--force".into(),
+            ])
+            .await;
+        Some(InstallResult {
+            file: bounded(
+                built
+                    .path
+                    .file_name()
+                    .map(|name| name.to_string_lossy().into_owned())
+                    .unwrap_or_else(|| FACADE_FILE.into()),
+            ),
+            ok: result.is_ok(),
+            error: result.err().map(bounded),
+        })
+    }
+
+    async fn install(&mut self) -> Result<Vec<InstallResult>, String> {
+        let dir = self.status.borrow().vsix_dir.clone();
+        let files = discover(dir.as_deref()).await?;
+        let mut results = Vec::new();
+        self.update(|s| s.install_results.clear());
+        if let Some(result) = self.install_facade().await {
+            results.push(result);
+            self.update(|s| s.install_results = results.clone());
+        }
+        for file in files {
+            let result = self
+                .cli(vec![
+                    "--install-extension".into(),
+                    file.clone().into(),
+                    "--force".into(),
+                ])
+                .await;
+            results.push(InstallResult {
+                file: bounded(file.file_name().unwrap().to_string_lossy()),
+                ok: result.is_ok(),
+                error: result.err().map(bounded),
+            });
+            self.update(|s| s.install_results = results.clone());
+        }
+        Ok(results)
+    }
+
+    async fn initialize(&mut self) -> Result<(), String> {
+        self.prepare().await?;
+        self.install().await?;
+        self.start().await
+    }
+
+    async fn recover(&mut self) {
+        self.stop_server().await;
+        while self.status.borrow().restarts < MAX_RESTARTS {
+            let attempt = self.status.borrow().restarts;
+            self.update(|s| {
+                s.state = ServerState::Starting;
+                s.restarts += 1;
+            });
+            tokio::time::sleep(Duration::from_millis(250 * (1u64 << attempt))).await;
+            match self.start().await {
+                Ok(()) => return,
+                Err(error) => {
+                    self.stop_server().await;
+                    self.update(|s| s.last_error = Some(bounded(error)));
+                }
+            }
+        }
+        self.update(|s| s.state = ServerState::Failed);
+    }
+
+    async fn run(&mut self) {
+        if let Err(error) = self.initialize().await {
+            self.stop_server().await;
+            self.failed(&error);
+        }
+        loop {
+            let request = tokio::select! {
+                request = self.requests.recv() => request,
+                exit = async {
+                    match self.server.as_mut() {
+                        Some(server) => server.child.wait().await,
+                        None => std::future::pending().await,
+                    }
+                } => {
+                    let error = match exit { Ok(status) => format!("VS Code server exited unexpectedly: {status}"), Err(e) => format!("VS Code child wait failed: {e}") };
+                    self.update(|s| {
+                        s.state = ServerState::Starting;
+                        s.pid = None;
+                        s.base_url = None;
+                        s.last_error = Some(bounded(error));
+                    });
+                    self.recover().await;
+                    continue;
+                }
+            };
+            let Some(request) = request else {
+                return;
+            };
+            match request {
+                Request::Restart(reply) => {
+                    self.stop_server().await;
+                    self.update(|s| {
+                        s.restarts = 0;
+                        s.last_error = None;
+                        s.state = ServerState::Starting;
+                    });
+                    let result = async {
+                        self.prepare().await?;
+                        self.start().await
+                    }
+                    .await;
+                    if let Err(error) = &result {
+                        self.stop_server().await;
+                        self.failed(error);
+                    }
+                    let _ = reply.send(
+                        result
+                            .map(|_| self.status.borrow().clone())
+                            .map_err(bounded),
+                    );
+                }
+                Request::Sync(reply) => {
+                    self.stop_server().await;
+                    self.update(|s| {
+                        s.restarts = 0;
+                        s.last_error = None;
+                        s.state = ServerState::Starting;
+                    });
+                    let result = async {
+                        self.prepare().await?;
+                        self.install().await
+                    }
+                    .await;
+                    match self.start().await {
+                        Ok(()) => {}
+                        Err(error) => {
+                            self.stop_server().await;
+                            self.failed(&error);
+                        }
+                    }
+                    if let Err(error) = &result {
+                        self.update(|s| s.last_error = Some(bounded(error)));
+                    }
+                    let _ = reply.send(result.map_err(bounded));
+                }
+                Request::Inventory(reply) => {
+                    let result = self
+                        .cli(vec!["--list-extensions".into(), "--show-versions".into()])
+                        .await
+                        .map(|out| inventory(&out));
+                    let _ = reply.send(result.map_err(bounded));
+                }
+            }
+        }
+    }
+}
+
+async fn healthy(port: u16) -> bool {
+    let Ok(mut socket) = TcpStream::connect(("127.0.0.1", port)).await else {
+        return false;
+    };
+    if socket
+        .write_all(b"GET /healthz HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n")
+        .await
+        .is_err()
+    {
+        return false;
+    }
+    let mut bytes = Vec::new();
+    let mut byte = [0];
+    while bytes.len() < 128 {
+        match socket.read(&mut byte).await {
+            Ok(1) => bytes.push(byte[0]),
+            _ => return false,
+        }
+        if byte[0] == b'\n' {
+            break;
+        }
+    }
+    let text = String::from_utf8_lossy(&bytes);
+    let mut fields = text.split_ascii_whitespace();
+    matches!(fields.next(), Some("HTTP/1.0" | "HTTP/1.1"))
+        && fields
+            .next()
+            .and_then(|s| s.parse::<u16>().ok())
+            .is_some_and(|code| (200..300).contains(&code))
+}
+
+async fn discover(dir: Option<&Path>) -> Result<Vec<PathBuf>, String> {
+    let Some(dir) = dir else {
+        return Ok(Vec::new());
+    };
+    let mut entries = match tokio::fs::read_dir(dir).await {
+        Ok(entries) => entries,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
+        Err(e) => return Err(format!("cannot read VSIX directory: {e}")),
+    };
+    let mut files = Vec::new();
+    while let Some(entry) = entries
+        .next_entry()
+        .await
+        .map_err(|e| format!("cannot read VSIX directory entry: {e}"))?
+    {
+        if entry
+            .file_type()
+            .await
+            .map_err(|e| format!("cannot inspect VSIX entry: {e}"))?
+            .is_file()
+            && entry
+                .path()
+                .extension()
+                .is_some_and(|suffix| suffix.eq_ignore_ascii_case("vsix"))
+        {
+            files.push(entry.path());
+        }
+    }
+    files.sort_by(|a, b| a.file_name().cmp(&b.file_name()));
+    Ok(files)
+}
+
+fn inventory(bytes: &[u8]) -> Vec<Extension> {
+    let regex = regex::Regex::new(r"^([A-Za-z0-9][A-Za-z0-9_-]*\.[A-Za-z0-9][A-Za-z0-9_-]*)(?:@([0-9]+\.[0-9]+\.[0-9]+(?:[-+][A-Za-z0-9.-]+)?))?$").unwrap();
+    String::from_utf8_lossy(bytes)
+        .lines()
+        .filter_map(|line| {
+            let matched = regex.captures(line.trim_end_matches('\r'))?;
+            Some(Extension {
+                id: matched[1].into(),
+                version: matched.get(2).map(|m| m.as_str().into()),
+            })
+        })
+        .collect()
+}
