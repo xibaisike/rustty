@@ -152,6 +152,15 @@ export interface UiKitDockStrings {
   resizePanel: string;
   /** The bottom bar that lists minimized floating zones. */
   minimizedPanels: string;
+  /** The shell's bottom status strip. */
+  statusBarLabel: string;
+  /** The state words a status item's tone folds into its accessible name. */
+  statusBarTone: {
+    neutral: string;
+    success: string;
+    warning: string;
+    danger: string;
+  };
   /** The region name of the rail icon strip. */
   railLabel: string;
   /** The rail context-menu zone moves. */
@@ -350,6 +359,13 @@ export const DEFAULT_STRINGS: UiKitStrings = {
     zoneBottom: "Bottom",
     resizePanel: "Resize panel",
     minimizedPanels: "Minimized panels",
+    statusBarLabel: "Status bar",
+    statusBarTone: {
+      neutral: "Normal",
+      success: "OK",
+      warning: "Warning",
+      danger: "Error",
+    },
     railLabel: "Panel surfaces",
     moveToLeftZone: "Move to left zone",
     moveToBottomZone: "Move to bottom zone",

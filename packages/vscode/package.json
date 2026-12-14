@@ -1,0 +1,22 @@
+{
+  "name": "@ttyx/vscode",
+  "version": "1.151.0",
+  "distro": "60bef720f8892e2e93cb054d9b96f8b7a0eedfd0",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "start": "node server/server.mjs",
+    "test": "node --test server/tests/*.test.mjs extensions/*/tests/*.test.mjs scripts/tests/*.test.mjs"
+  },
+  "dependencies": {
+    "@rustty/vscode-server-worker": "1.151.0",
+    "yazl": "2.4.3"
+  },
+  "devDependencies": {
+    "yauzl": "3.3.1"
+  }
+}

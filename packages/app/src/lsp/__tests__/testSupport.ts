@@ -10,6 +10,7 @@ import type {
   LspDocumentOptions,
   LspDocumentSymbol,
   LspInitializeOptions,
+  LspServerMessage,
   LspTransport,
 } from "../kitTypes";
 import type { LspDocumentHandle, LspSessionSnapshot } from "../sessionManager";
@@ -50,6 +51,11 @@ export class MockSocket implements LspSocketLike {
   /** Delivers an `error` control frame. */
   errorFrame(code: string, message: string): void {
     this.frame({ type: "error", code, message });
+  }
+
+  /** Delivers a `log` control frame: a chunk of the child's stderr. */
+  log(text: string, stream = "stderr"): void {
+    this.frame({ type: "log", stream, text });
   }
 
   /** Simulates a socket close event (e.g. the server dropping the link). */
@@ -138,6 +144,9 @@ export class FakeClient implements LspClient {
   readonly ready: Promise<void>;
   resolveReady!: () => void;
   rejectReady!: (reason?: unknown) => void;
+  private readonly serverMessageListeners = new Set<
+    (message: LspServerMessage) => void
+  >();
 
   constructor(
     readonly transport: LspTransport,
@@ -160,8 +169,27 @@ export class FakeClient implements LspClient {
     return binding;
   }
 
+  onServerMessage(
+    listener: (message: LspServerMessage) => void,
+  ): LspDisposable {
+    this.serverMessageListeners.add(listener);
+    return {
+      dispose: () => {
+        this.serverMessageListeners.delete(listener);
+      },
+    };
+  }
+
+  /** Test helper: delivers a server notification like the kit client would. */
+  emitServerMessage(method: string, params: unknown): void {
+    for (const listener of [...this.serverMessageListeners]) {
+      listener({ method, params });
+    }
+  }
+
   dispose(): void {
     this.disposeCalls += 1;
+    this.serverMessageListeners.clear();
   }
 }
 

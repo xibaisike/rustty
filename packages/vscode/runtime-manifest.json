@@ -1,0 +1,25 @@
+{
+  "source": "node_modules/@rustty/vscode-server-worker",
+  "sourceRevision": "60bef720f8892e2e93cb054d9b96f8b7a0eedfd0",
+  "runtimeVersion": "1.151.0",
+  "runtimeDistro": "60bef720f8892e2e93cb054d9b96f8b7a0eedfd0",
+  "dependencyEvidence": [
+    "node_modules/@rustty/vscode-server-worker/package.json: declared dependency closure of the published runtime",
+    "node_modules/@rustty/vscode-server-worker/out: node bundles the launcher loads and the runtime spawns"
+  ],
+  "computedLoaders": {
+    "importAMDNodeModule": "Literal package callers are declared dependencies; generated fs/vm/module imports are Node builtins.",
+    "vsda": "Optional upstream signing module, enabled only when present; absent from the published worker.",
+    "electron": "Optional Electron-only branch; launcher runs host Node, not Electron.",
+    "windows": "@vscode/windows-process-tree and @vscode/windows-registry are absent from the published worker and load only on Windows.",
+    "jschardet": "Absent from the published worker; only the automatic encoding guess of a non-UTF-8 file reaches it.",
+    "nls": "The runtime reads no nls.messages.json, so the loader keeps the inline English messages.",
+    "extensionModules": "Extension-host loaders resolve the built-in facade under extensions/ and installed operator-controlled extensions."
+  },
+  "files": {
+    "product.json": "e711992096c99b1228ff16f3625ae4fa30991ac00a2787014cc52329117861c8",
+    "LICENSE.txt": "cce33203a80863c22499035b1cfb6aba5df5f02e4ea2669cf5bc5730c1864236",
+    "ThirdPartyNotices.txt": "51b3fd6b279f33c324ba7d32ed9f8849bb51cc2d7c61eaf13c2e8eba5efdd523",
+    "cglicenses.json": "bcbb2e2bf38942277ec8b45f21956dea07b5bd8d07d1c9774691929767f4feea"
+  }
+}

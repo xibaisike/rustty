@@ -80,6 +80,70 @@ describe("DockShell floating layer", () => {
   });
 });
 
+describe("DockShell status bar slot", () => {
+  const bar = <div data-status-bar-stub="">status</div>;
+
+  it("composes the bar beneath the workspace row, keeping the row's anchors", () => {
+    const { container } = render(
+      <DockShell items={items} onToggle={() => {}} statusBar={bar} />,
+    );
+    const shell = container.querySelector(".ttyd-shell") as HTMLElement;
+    const main = shell.querySelector(".ttyd-shell-main") as HTMLElement;
+    const row = main.querySelector("[data-workspace-row]") as HTMLElement;
+    const status = shell.querySelector("[data-status-bar-stub]") as HTMLElement;
+
+    // The row band is one flex line; the strip is the shell's floor after it.
+    expect(row.parentElement).toBe(main);
+    expect(main.nextElementSibling).toBe(status);
+    expect(status.parentElement).toBe(shell);
+    expect(main.querySelector("[data-workspace-dock]")).not.toBeNull();
+    expect(main.querySelector("[data-center-host]")).not.toBeNull();
+  });
+
+  it("renders nothing when the slot is unset", () => {
+    const { container } = render(
+      <DockShell items={items} onToggle={() => {}} />,
+    );
+    expect(container.querySelector("[data-status-bar-stub]")).toBeNull();
+    expect(container.querySelector(".ttyd-status-bar")).toBeNull();
+  });
+
+  it("keeps the narrow rail and the bar both mounted, the bar beneath the rail", () => {
+    const { container } = render(
+      <DockShell narrow items={items} onToggle={() => {}} statusBar={bar} />,
+    );
+    const shell = container.querySelector(".ttyd-shell") as HTMLElement;
+    const rail = shell.querySelector(
+      ".ttyd-context-rail--narrow",
+    ) as HTMLElement;
+    const status = shell.querySelector("[data-status-bar-stub]") as HTMLElement;
+    const center = shell.querySelector(".ttyd-narrow-center") as HTMLElement;
+
+    expect(rail).not.toBeNull();
+    expect(status).not.toBeNull();
+    // DOM order: center, rail, strip — the strip is the shell's last floor.
+    expect(
+      center.compareDocumentPosition(rail) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(
+      rail.compareDocumentPosition(status) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+  });
+
+  it("keeps the floating layer above the strip in the stacking order", () => {
+    const { container } = render(
+      <DockShell
+        items={items}
+        onToggle={() => {}}
+        statusBar={bar}
+        floatingBar={<div data-floating-floor-stub="">bar</div>}
+      />,
+    );
+    const shell = container.querySelector(".ttyd-shell") as HTMLElement;
+    expect(shell.lastElementChild).toHaveAttribute("data-floating-layer");
+  });
+});
+
 describe("DockShell panel-to-zone drag", () => {
   it("forwards the drag lifecycle and suppresses reorder after a consumed zone drop", async () => {
     const onZoneDragStart = vi.fn();

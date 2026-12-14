@@ -75,11 +75,20 @@ export interface LspDocumentBinding {
   dispose(): void;
 }
 
+/** A server→client notification the kit client does not otherwise handle. */
+export interface LspServerMessage {
+  method: string;
+  params: unknown;
+}
+
 /** The kit's JSON-RPC client, initialized once per session. */
 export interface LspClient {
   /** Resolves with the server's `initialize` result. */
   readonly ready: Promise<void>;
   document(options: LspDocumentOptions): LspDocumentBinding;
+  /** Observes notifications the client ignores (`window/logMessage`, …);
+   * delivery stops on subscription or client disposal. */
+  onServerMessage(listener: (message: LspServerMessage) => void): LspDisposable;
   /** Releases listeners/providers; does not close the transport. */
   dispose(): void;
 }

@@ -182,6 +182,36 @@ pub struct Config {
     #[arg(long)]
     pub themes_dir: Option<PathBuf>,
 
+    /// Local VS Code package directory or launcher file (disabled when unset).
+    #[arg(long)]
+    pub vscode_server: Option<PathBuf>,
+
+    /// Host Node executable (default: node on PATH).
+    #[arg(long)]
+    pub vscode_node: Option<PathBuf>,
+
+    /// VS Code extensions directory (default: ~/.local/share/rustty/extensions).
+    #[arg(long)]
+    pub vscode_extensions_dir: Option<PathBuf>,
+
+    /// VS Code user data directory (default: ~/.local/share/rustty/data).
+    #[arg(long)]
+    pub vscode_user_data_dir: Option<PathBuf>,
+
+    /// Directory of local VSIX archives to install
+    /// (default: ~/.local/share/rustty/vsix).
+    #[arg(long)]
+    pub vscode_vsix_dir: Option<PathBuf>,
+
+    /// Loopback VS Code server port (0 = random).
+    #[arg(long, default_value_t = 0)]
+    pub vscode_server_port: u16,
+
+    /// Loopback port for ttyx's language relay inside the VS Code server
+    /// (0 = random).
+    #[arg(long, default_value_t = 0)]
+    pub vscode_lsp_port: u16,
+
     /// Command and arguments to run
     #[arg(last = true, required = false)]
     pub command: Vec<String>,
@@ -273,6 +303,56 @@ impl Config {
     /// cannot be determined.
     pub fn themes_dir(&self) -> Option<PathBuf> {
         self.themes_dir.clone().or_else(default_themes_dir)
+    }
+
+    pub fn vscode_node(&self) -> PathBuf {
+        self.vscode_node
+            .clone()
+            .unwrap_or_else(|| PathBuf::from("node"))
+    }
+
+    pub fn vscode_extensions_dir(&self) -> PathBuf {
+        self.vscode_extensions_dir
+            .clone()
+            .unwrap_or_else(|| default_vscode_dir("extensions"))
+    }
+
+    pub fn vscode_user_data_dir(&self) -> PathBuf {
+        self.vscode_user_data_dir
+            .clone()
+            .unwrap_or_else(|| default_vscode_dir("data"))
+    }
+
+    pub fn vscode_vsix_dir(&self) -> PathBuf {
+        self.vscode_vsix_dir
+            .clone()
+            .unwrap_or_else(|| default_vscode_dir("vsix"))
+    }
+
+    pub fn vscode_launcher(&self) -> Result<Option<PathBuf>, String> {
+        let Some(path) = &self.vscode_server else {
+            return Ok(None);
+        };
+        let path = if path.is_dir() {
+            path.join("server").join("server.mjs")
+        } else {
+            path.clone()
+        };
+        if path
+            .file_name()
+            .is_some_and(|name| name == "server-main.js")
+        {
+            return Err("server-main.js is a loader, not a launcher; use server/server.mjs".into());
+        }
+        if !path.is_file() {
+            return Err(format!(
+                "VS Code launcher is not a regular file: {}",
+                path.display()
+            ));
+        }
+        std::fs::canonicalize(&path)
+            .map(Some)
+            .map_err(|e| format!("cannot resolve VS Code launcher: {e}"))
     }
 
     /// Load the agent engine registry named by `--engines-config`. No flag =
@@ -826,6 +906,20 @@ fn default_agent_log_dir_from(xdg_data_home: Option<&str>, home: Option<&str>) -
     default_data_dir_from(xdg_data_home, home, "agent-runs")
 }
 
+fn default_vscode_base_from(home: Option<&str>) -> PathBuf {
+    match home.filter(|path| !path.is_empty()) {
+        Some(home) => PathBuf::from(home)
+            .join(".local")
+            .join("share")
+            .join("rustty"),
+        None => std::env::temp_dir().join("rustty"),
+    }
+}
+
+fn default_vscode_dir(leaf: &str) -> PathBuf {
+    default_vscode_base_from(std::env::var("HOME").ok().as_deref()).join(leaf)
+}
+
 fn default_data_dir_from(xdg_data_home: Option<&str>, home: Option<&str>, leaf: &str) -> PathBuf {
     if let Some(xdg) = xdg_data_home.filter(|path| !path.is_empty()) {
         return PathBuf::from(xdg).join("ttyx").join(leaf);
@@ -884,6 +978,13 @@ impl Config {
             lsp_detect_path: None,
             agent_log_dir: None,
             themes_dir: None,
+            vscode_server: None,
+            vscode_node: None,
+            vscode_extensions_dir: None,
+            vscode_user_data_dir: None,
+            vscode_vsix_dir: None,
+            vscode_server_port: 0,
+            vscode_lsp_port: 0,
             command: vec![],
         }
     }
@@ -947,6 +1048,102 @@ mod tests {
     }
 
     use super::*;
+    #[test]
+    fn vscode_flags_defaults_and_help() {
+        let config = Config::try_parse_from(["rustty"]).unwrap();
+        assert!(config.vscode_server.is_none());
+        assert_eq!(config.vscode_node(), PathBuf::from("node"));
+        assert_eq!(config.vscode_server_port, 0);
+        assert_eq!(config.vscode_lsp_port, 0);
+        assert_eq!(
+            config.vscode_extensions_dir(),
+            default_vscode_dir("extensions")
+        );
+        assert_eq!(config.vscode_user_data_dir(), default_vscode_dir("data"));
+        assert_eq!(config.vscode_vsix_dir(), default_vscode_dir("vsix"));
+        assert_eq!(
+            default_vscode_base_from(Some("/home/u")).join("extensions"),
+            PathBuf::from("/home/u/.local/share/rustty/extensions")
+        );
+        assert_eq!(
+            default_vscode_base_from(None),
+            std::env::temp_dir().join("rustty")
+        );
+        let config = Config::try_parse_from([
+            "rustty",
+            "--vscode-server",
+            "/srv/vscode",
+            "--vscode-node",
+            "/opt/node",
+            "--vscode-extensions-dir",
+            "/exts",
+            "--vscode-user-data-dir",
+            "/user-data",
+            "--vscode-vsix-dir",
+            "/vsix",
+            "--vscode-server-port",
+            "9876",
+            "--vscode-lsp-port",
+            "9877",
+        ])
+        .unwrap();
+        assert_eq!(config.vscode_server, Some(PathBuf::from("/srv/vscode")));
+        assert_eq!(config.vscode_node(), PathBuf::from("/opt/node"));
+        assert_eq!(config.vscode_extensions_dir(), PathBuf::from("/exts"));
+        assert_eq!(config.vscode_user_data_dir(), PathBuf::from("/user-data"));
+        assert_eq!(config.vscode_vsix_dir(), PathBuf::from("/vsix"));
+        assert_eq!(config.vscode_server_port, 9876);
+        assert_eq!(config.vscode_lsp_port, 9877);
+        let help = Config::try_parse_from(["rustty", "--help"])
+            .unwrap_err()
+            .to_string();
+        for flag in [
+            "--vscode-server",
+            "--vscode-node",
+            "--vscode-extensions-dir",
+            "--vscode-user-data-dir",
+            "--vscode-vsix-dir",
+            "--vscode-server-port",
+            "--vscode-lsp-port",
+        ] {
+            assert!(help.contains(flag));
+        }
+    }
+
+    #[test]
+    fn vscode_launcher_resolves_package_or_file_and_rejects_loader() {
+        let root = std::env::temp_dir().join(format!(
+            "ttyx-vscode-config-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        std::fs::create_dir_all(&root).unwrap();
+        let mut config = Config::test_default();
+        assert!(config.vscode_launcher().unwrap().is_none());
+        config.vscode_server = Some(root.clone());
+        assert!(config
+            .vscode_launcher()
+            .unwrap_err()
+            .contains("server/server.mjs"));
+        std::fs::create_dir_all(root.join("server")).unwrap();
+        std::fs::write(root.join("server").join("server.mjs"), "launcher").unwrap();
+        assert_eq!(
+            config.vscode_launcher().unwrap(),
+            Some(root.join("server").join("server.mjs"))
+        );
+        config.vscode_server = Some(root.join("server").join("server.mjs"));
+        assert_eq!(
+            config.vscode_launcher().unwrap(),
+            Some(root.join("server").join("server.mjs"))
+        );
+        config.vscode_server = Some(root.join("server-main.js"));
+        assert!(config.vscode_launcher().unwrap_err().contains("loader"));
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
     #[test]
     fn file_root_defaults_to_home_and_explicit_value_wins() {
         assert_eq!(

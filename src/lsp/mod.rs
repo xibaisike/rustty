@@ -15,6 +15,10 @@
 //! - [`bridge`]: `Content-Length` codec, registry-only child spawn, stdio
 //!   pumps, exit reporting.
 //! - [`ws`]: `/ws/lsp` upgrade handler and the session event loop.
+//! - [`relay`]: the reserved `vscode` session, served by the extension host
+//!   behind ttyx's relay in the VS Code server.
+//! - [`toolchain`]: the toolchain directories appended to the `PATH` used
+//!   for detection and for the spawned child.
 //!
 //! Without `--lsp-config` the registry is empty and every LSP route stays
 //! mounted: the catalog answers `{"servers":[]}` and every spawn is rejected
@@ -22,8 +26,10 @@
 
 mod bridge;
 mod registry;
+pub(crate) mod relay;
 mod root;
 pub(crate) mod routes;
+pub(crate) mod toolchain;
 pub(crate) mod ws;
 
 pub(crate) use registry::LspRegistry;

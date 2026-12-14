@@ -10,6 +10,7 @@ import {
   MinimizedPanelsProvider,
 } from "../../adapters/MinimizedPanels";
 import { RailPeekPanel } from "../../adapters/RailPeek";
+import { StatusBar } from "../../adapters/StatusBar";
 import { ZoneDropOverlay } from "../../adapters/ZoneDropOverlay";
 import { ZoneFitArbiter } from "../../adapters/ZoneFitArbiter";
 import { ContextPanel } from "../../adapters/ZoneFrame";
@@ -166,6 +167,9 @@ export function DockShell(_props: Props) {
       // pills with the provider around the shell (a docked pill names its
       // zone; a floating card keeps its surface label).
       floatingBar={<MinimizedPanelsBar />}
+      // The shell's floor chrome, beneath the row (and beneath the narrow
+      // rail): outside the zone system, so no zone placement or fit changes.
+      statusBar={<StatusBar />}
       // Rendered after the zone frames: they register their bodies from refs
       // and begin their layout animations before panes attach (design D1).
       // The command palette mounts in both layouts (add-workspace-content-

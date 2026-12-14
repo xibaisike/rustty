@@ -1,3 +1,5 @@
+import { readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 import {
   act,
   cleanup,
@@ -9,6 +11,12 @@ import {
 import { type ReactNode, useState } from "react";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { __resetHotkeysForTests, setChord } from "../../hotkeys/store";
+import {
+  __installLspCatalogForTests,
+  __resetLspCatalogForTests,
+} from "../../models/LspCatalogModel";
+import { __resetLspStatusForTests } from "../../models/LspStatusModel";
+import type { LspServer } from "../../utils/lspApi";
 import { DockShell } from "../components/shell/DockShell";
 import {
   registerPaneContent,
@@ -95,6 +103,7 @@ beforeEach(() => {
   resetPaneContentForTests();
   localStorage.clear();
   __resetHotkeysForTests();
+  __resetLspStatusForTests();
   resizeObserverTargets = [];
 });
 
@@ -102,6 +111,8 @@ afterEach(() => {
   cleanup();
   resetZoneHostsForTests();
   resetPaneContentForTests();
+  __resetLspCatalogForTests();
+  __resetLspStatusForTests();
   vi.unstubAllGlobals();
 });
 
@@ -1288,5 +1299,70 @@ describe("DockShell content-driven rail entries", () => {
     const before = getSurfaceZonesState().zones.right.activeSurface;
     pressKey("4", { ctrlKey: true });
     expect(getSurfaceZonesState().zones.right.activeSurface).toBe(before);
+  });
+});
+
+// ── The shell's floor: the status bar slot (change add-dock-status-bar) ──────
+
+describe("DockShell status bar", () => {
+  const RUST_SERVER: LspServer = {
+    id: "rust-analyzer",
+    name: "rust-analyzer",
+    languages: { rs: "rust" },
+    initializationOptions: null,
+    install: null,
+    detected: "/usr/local/bin/rust-analyzer",
+  };
+
+  beforeEach(() => {
+    __installLspCatalogForTests([RUST_SERVER]);
+    registerPaneContent(EDITOR_SURFACE_ID, (path) => (
+      <TermProbe instanceId={path} />
+    ));
+  });
+
+  test("the bar renders beneath the workspace row, outside the zone system", () => {
+    registerDefaultPanels();
+    const { container } = render(<DockShell />);
+    // No editor tab: the LSP item has nothing to report, so no strip at all.
+    expect(container.querySelector("[data-status-bar]")).toBeNull();
+
+    act(() => {
+      openSurface(EDITOR_SURFACE_ID, "repo/src/main.rs", { home: "right" });
+    });
+
+    const shell = container.querySelector(".ttyd-shell") as HTMLElement;
+    const bar = shell.querySelector("[data-status-bar]") as HTMLElement;
+    expect(bar).not.toBeNull();
+    const row = shell.querySelector("[data-workspace-row]") as HTMLElement;
+    // The strip is the shell's floor: a sibling after the whole row band, not
+    // a zone, a column, or anything inside the row.
+    expect(bar.parentElement).toBe(shell);
+    expect(
+      row.compareDocumentPosition(bar) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(bar.closest("[data-context-zone]")).toBeNull();
+    expect(row.contains(bar)).toBe(false);
+    expect(bar.querySelector("[data-status-bar-item='lsp']")).not.toBeNull();
+
+    // Closing the last editor tab takes the strip away again.
+    act(() => closeInstance(EDITOR_SURFACE_ID, "repo/src/main.rs"));
+    expect(shell.querySelector("[data-status-bar]")).toBeNull();
+  });
+
+  test("no app stylesheet styles the bar's DOM", () => {
+    // Vitest runs from the app package root; jsdom serves modules over http,
+    // so `import.meta.url` is no file path to resolve against.
+    const src = join(process.cwd(), "src");
+    const sheets = readdirSync(src, {
+      recursive: true,
+      encoding: "utf8",
+    }).filter((file) => file.endsWith(".scss") || file.endsWith(".css"));
+    expect(sheets.length).toBeGreaterThan(0);
+    for (const sheet of sheets) {
+      expect(readFileSync(join(src, sheet), "utf8"), sheet).not.toContain(
+        "ttyd-status-bar",
+      );
+    }
   });
 });

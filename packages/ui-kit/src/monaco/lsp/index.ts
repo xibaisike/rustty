@@ -10,5 +10,6 @@ export type {
   LspInitializeOptions,
   LspPosition,
   LspRange,
+  LspServerMessage,
   LspTransport,
 } from "./types";

@@ -27,6 +27,13 @@ export interface LspTransport {
   onClose(listener: () => void): LspDisposable;
 }
 
+/** A server→client notification the client does not otherwise handle, as
+ * `LspClient.onServerMessage` delivers it (`window/logMessage`, …). */
+export interface LspServerMessage {
+  method: string;
+  params: unknown;
+}
+
 /** Options of the one session-level `initialize` exchange. */
 export interface LspInitializeOptions {
   rootUri: string;

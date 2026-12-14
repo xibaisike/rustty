@@ -12,6 +12,7 @@ import type {
   LspDocumentBinding as KitDocumentBinding,
   LspDocumentSymbol as KitDocumentSymbol,
   LspInitializeOptions as KitInitializeOptions,
+  LspServerMessage as KitServerMessage,
   LspTransport as KitTransport,
 } from "@ttyx/ui-kit/monaco";
 
@@ -20,6 +21,7 @@ import type {
   LspDocumentBinding,
   LspDocumentSymbol,
   LspInitializeOptions,
+  LspServerMessage,
   LspTransport,
 } from "./kitTypes";
 
@@ -36,6 +38,7 @@ interface KitMatchesAppSeam {
   initializeOptions: Satisfies<KitInitializeOptions, LspInitializeOptions>;
   documentBinding: Satisfies<KitDocumentBinding, LspDocumentBinding>;
   documentSymbol: Satisfies<KitDocumentSymbol, LspDocumentSymbol>;
+  serverMessage: Satisfies<KitServerMessage, LspServerMessage>;
 }
 
 const kitMatchesAppSeam: KitMatchesAppSeam = {
@@ -44,6 +47,7 @@ const kitMatchesAppSeam: KitMatchesAppSeam = {
   initializeOptions: true,
   documentBinding: true,
   documentSymbol: true,
+  serverMessage: true,
 };
 
 /** Exported so the check is part of the module graph, not dead code. */

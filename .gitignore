@@ -13,3 +13,9 @@ dist
 storybook-static
 playwright-report
 .*-review
+*.js.map
+
+# staged desktop artifact for the VS Code backend
+/vscode-artifact/*
+!/vscode-artifact/.gitkeep
+/vscode-artifact.staging

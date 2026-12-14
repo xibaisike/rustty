@@ -36,6 +36,7 @@ import type {
   LspDocumentSymbol,
   LspInitializeOptions,
   LspPosition,
+  LspServerMessage,
   LspTransport,
 } from "./types";
 
@@ -521,6 +522,10 @@ export class LspClient {
 
   private readonly connection: JsonRpcConnection;
   private readonly documents = new Map<string, LspDocumentBindingImpl>();
+  private readonly serverMessageListeners = new Set<
+    (message: LspServerMessage) => void
+  >();
+  private serverMessageSubscription: LspDisposable | null = null;
   private disposed = false;
 
   constructor(
@@ -560,6 +565,28 @@ export class LspClient {
     return binding;
   }
 
+  /** Subscribes to the server→client notifications this client does not
+   * otherwise handle — `window/logMessage`, `window/showMessage`, and any
+   * other method without a handler of its own. Delivery stops when the
+   * subscription or the client is disposed; disposing twice is a no-op. */
+  onServerMessage(
+    listener: (message: LspServerMessage) => void,
+  ): LspDisposable {
+    if (this.disposed) return { dispose: () => {} };
+    this.serverMessageListeners.add(listener);
+    this.serverMessageSubscription ??= this.connection.onUnhandledNotification(
+      (method, params) => this.emitServerMessage(method, params),
+    );
+    return {
+      dispose: () => {
+        this.serverMessageListeners.delete(listener);
+        if (this.serverMessageListeners.size > 0) return;
+        this.serverMessageSubscription?.dispose();
+        this.serverMessageSubscription = null;
+      },
+    };
+  }
+
   /** Disposes every document binding and the transport subscriptions. The
    * transport itself stays open — the app owns the socket. Idempotent. */
   dispose(): void {
@@ -567,6 +594,9 @@ export class LspClient {
     this.disposed = true;
     for (const binding of [...this.documents.values()]) binding.dispose();
     this.documents.clear();
+    this.serverMessageSubscription?.dispose();
+    this.serverMessageSubscription = null;
+    this.serverMessageListeners.clear();
     this.connection.dispose();
   }
 
@@ -640,6 +670,17 @@ export class LspClient {
   private forget(binding: LspDocumentBindingImpl): void {
     for (const [uri, current] of this.documents) {
       if (current === binding) this.documents.delete(uri);
+    }
+  }
+
+  private emitServerMessage(method: string, params: unknown): void {
+    if (this.disposed) return;
+    for (const listener of [...this.serverMessageListeners]) {
+      try {
+        listener({ method, params });
+      } catch {
+        // A throwing subscriber must not stop the others.
+      }
     }
   }
 

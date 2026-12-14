@@ -220,6 +220,12 @@ export {
   type DockSidebarToggleProps,
 } from "./surfaces/dock/dock-sidebar-toggle";
 export {
+  DockStatusBar,
+  type DockStatusBarItem,
+  type DockStatusBarProps,
+  type DockStatusBarTone,
+} from "./surfaces/dock/dock-status-bar";
+export {
   type DockTab,
   type DockTabDragBounds,
   DockTabs,

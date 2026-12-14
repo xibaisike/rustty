@@ -41,6 +41,7 @@ export type {
   LspInitializeOptions,
   LspPosition,
   LspRange,
+  LspServerMessage,
   LspTransport,
 } from "./lsp";
 // Transport-agnostic LSP client: the app implements `LspTransport` over its

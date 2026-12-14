@@ -1,4 +1,8 @@
-import { describe, expect, test, vi } from "vitest";
+import { beforeEach, describe, expect, test, vi } from "vitest";
+import {
+  __resetLspEnablementForTests,
+  setLspEnabled,
+} from "../../settings/lspEnablement";
 import type { LspServer } from "../../utils/lspApi";
 import { LspCatalogModel } from "../LspCatalogModel";
 
@@ -22,7 +26,19 @@ const rust = server({
   detected: "/usr/local/bin/rust-analyzer",
 });
 
+/** The reserved entry `GET /api/lsp/servers` prepends (task 5.2). */
+const vscode = server({
+  id: "vscode",
+  name: "VS Code extensions",
+  languages: { rs: "rust" },
+  detected: "/home/user/.ttyx/extensions/ttyx.ttyx-language-facade-1.0.0",
+});
+
 describe("LspCatalogModel", () => {
+  beforeEach(() => {
+    __resetLspEnablementForTests();
+  });
+
   test("starts idle and stays referentially stable until a load", () => {
     const model = new LspCatalogModel(() => Promise.resolve([]));
 
@@ -77,7 +93,6 @@ describe("LspCatalogModel", () => {
           id: "angular",
           name: "Angular",
           languages: { ts: "typescript", "spec.ts": "typescript" },
-          detected: null,
         }),
       ]),
     );
@@ -87,6 +102,89 @@ describe("LspCatalogModel", () => {
     // The returned entry is the multi-part one, so a longer title suffix is
     // distinguishable in a future preset; both map to the same languageId.
     expect(model.lookup("src/app.ts")?.lspLanguageId).toBe("typescript");
+  });
+
+  test("the reserved vscode entry wins a tie with a registry preset", async () => {
+    // The server lists the reserved entry first (task 5.2), so it takes the
+    // file types it claims even though a registry preset claims them too.
+    const model = new LspCatalogModel(() => Promise.resolve([vscode, rust]));
+    await model.load();
+
+    expect(model.lookup("src/main.rs")).toEqual({
+      presetId: "vscode",
+      lspLanguageId: "rust",
+      server: vscode,
+    });
+  });
+
+  test("a disabled vscode entry falls back to the registry preset", async () => {
+    const model = new LspCatalogModel(() => Promise.resolve([vscode, rust]));
+    await model.load();
+    setLspEnabled("vscode", false);
+
+    expect(model.lookup("src/main.rs")?.presetId).toBe("rust-analyzer");
+
+    setLspEnabled("vscode", true);
+    expect(model.lookup("src/main.rs")?.presetId).toBe("vscode");
+  });
+
+  test("an undetected vscode entry falls back to the registry preset", async () => {
+    const undetected = { ...vscode, detected: null };
+    const model = new LspCatalogModel(() =>
+      Promise.resolve([undetected, rust]),
+    );
+    await model.load();
+
+    expect(model.lookup("src/main.rs")?.presetId).toBe("rust-analyzer");
+  });
+
+  test("an ineligible claim hands the file to the next claimant", async () => {
+    const model = new LspCatalogModel(() =>
+      Promise.resolve([
+        server({
+          id: "specs",
+          name: "Specs",
+          languages: { "spec.ts": "typescript" },
+          detected: null,
+        }),
+        server({ id: "typescript", languages: { ts: "typescript" } }),
+      ]),
+    );
+    await model.load();
+
+    // The longest suffix is claimed by an entry that cannot serve the file, so
+    // the shorter suffix's eligible claimant answers instead.
+    expect(model.lookup("src/app.spec.ts")?.presetId).toBe("typescript");
+    // A file whose only claimant is ineligible stays unclaimed.
+    const lone = new LspCatalogModel(() =>
+      Promise.resolve([server({ id: "disabled", languages: { rs: "rust" } })]),
+    );
+    await lone.load();
+    setLspEnabled("disabled", false);
+    expect(lone.lookup("src/main.rs")).toBeNull();
+  });
+
+  test("a registry-only catalog resolves as it did before", async () => {
+    const first = server({
+      id: "first",
+      name: "First",
+      languages: { ts: "a" },
+    });
+    const second = server({
+      id: "second",
+      name: "Second",
+      languages: { ts: "b" },
+    });
+    const model = new LspCatalogModel(() => Promise.resolve([first, second]));
+    await model.load();
+
+    // No reserved entry in the catalog: the first claimant still wins, and an
+    // entry the user never touched is enabled by default.
+    expect(model.lookup("a.ts")).toEqual({
+      presetId: "first",
+      lspLanguageId: "a",
+      server: first,
+    });
   });
 
   test("a duplicate extension across presets resolves to the first", async () => {

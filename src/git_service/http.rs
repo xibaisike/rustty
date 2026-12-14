@@ -559,6 +559,7 @@ mod tests {
                 root.join("logs"),
             )),
             lsp: Arc::new(crate::lsp::LspRegistry::default()),
+            vscode: Arc::new(crate::vscode::Manager::new(&Config::test_default())),
             watch_registry: Arc::new(crate::WatchRegistry::new()),
         };
         Fixture {

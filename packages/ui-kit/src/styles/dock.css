@@ -592,7 +592,8 @@
 .ttyd-floating-bar {
   position: fixed;
   left: 50%;
-  bottom: 14px;
+  /* The status strip owns the shell's floor: the pills rest above it. */
+  bottom: calc(14px + var(--ttyd-status-bar-height, 0px));
   transform: translateX(-50%);
   animation: ttyd-floating-bar-in 160ms ease-out;
   /* Above the floating cards (50/51), below the dock's drop hint (60) and
@@ -818,6 +819,14 @@
   width: auto;
   height: var(--ttyd-context-rail-height, 44px);
   padding: 0 8px;
+}
+
+/* With a status strip along the floor, the rail rests on top of it: the strip
+   is in flow inside the shell's 4px padding, so the rail clears both. The
+   narrow center keeps reserving the rail's height alone — the strip's own
+   flow height already shortens it. */
+.ttyd-shell:has(.ttyd-status-bar) .ttyd-context-rail--narrow {
+  bottom: calc(var(--ttyd-status-bar-height) + 4px);
 }
 
 /* The card runs the strip's length: the items row across it, the foot
@@ -1316,6 +1325,7 @@
 
 .ttyd-shell {
   display: flex;
+  flex-direction: column;
   height: 100%;
   width: 100%;
   padding: 4px;
@@ -1325,6 +1335,24 @@
      and the center's reservation read the same token (the consumer may
      override it, like `--ttyd-context-rail-width`). */
   --ttyd-context-rail-height: 44px;
+
+  /* The status strip's height, zero while the shell has no bar: the floating
+     floor and the narrow rail read the same token to stay clear of it. */
+  --ttyd-status-bar-height: 0px;
+}
+
+.ttyd-shell:has(.ttyd-status-bar) {
+  --ttyd-status-bar-height: 24px;
+}
+
+/* The shell's row band: sidebar, cluster chrome and the workspace row share
+   one flex line above the status strip. Unpositioned, so row-level chrome
+   (the drop overlay) still resolves against the shell itself. */
+.ttyd-shell-main {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
 }
 
 /* The workspace row (design D1): the left zone, the workspace column and the
@@ -1419,7 +1447,7 @@
 }
 
 .ttyd-shell:has(.ttyd-floating-bar) .ttyd-sidebar-overlay {
-  padding-bottom: 56px;
+  padding-bottom: calc(56px + var(--ttyd-status-bar-height, 0px));
 }
 
 /* The rail foot's controls without the rail: a small cluster at the shell's
@@ -1432,6 +1460,105 @@
   display: flex;
   align-items: center;
   gap: 2px;
+}
+
+/* ── Status strip (DockStatusBar) ────────────────────────────────────────── */
+
+/* The shell's floor chrome: a fixed-height strip beneath the workspace row,
+   outside the zone system. It never grows — long labels truncate and the
+   groups overflow hidden instead of wrapping. */
+.ttyd-status-bar {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  height: var(--ttyd-status-bar-height, 24px);
+  min-width: 0;
+  padding: 0 6px;
+  overflow: hidden;
+  border-top: 1px solid var(--border);
+  background: var(--background);
+  color: var(--muted-foreground);
+  font-size: 11px;
+  line-height: 1;
+}
+
+.ttyd-status-bar__group {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.ttyd-status-bar__group--trailing {
+  margin-inline-start: auto;
+}
+
+.ttyd-status-bar__item {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 4px;
+  height: 18px;
+  max-width: 240px;
+  padding: 0 6px;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  font-size: inherit;
+  line-height: 1;
+  white-space: nowrap;
+  transition:
+    color var(--transition-fast),
+    background-color var(--transition-fast);
+}
+
+.ttyd-status-bar__item:hover {
+  color: var(--foreground);
+  background: var(--interactive-hover);
+}
+
+.ttyd-status-bar__item:active {
+  background: var(--interactive-active);
+}
+
+.ttyd-status-bar__item:focus-visible {
+  outline: 1px solid var(--primary);
+  outline-offset: -1px;
+}
+
+.ttyd-status-bar__item svg {
+  width: 12px;
+  height: 12px;
+  flex-shrink: 0;
+  fill: currentColor;
+}
+
+.ttyd-status-bar__item--success {
+  color: var(--success-text);
+}
+
+.ttyd-status-bar__item--warning {
+  color: var(--warning-text);
+}
+
+.ttyd-status-bar__item--danger {
+  color: var(--error-text);
+}
+
+.ttyd-status-bar__label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* The item menu opens upward from the floor strip. */
+.ttyd-status-bar__menu {
+  max-width: min(420px, calc(100vw - 24px));
 }
 
 /* ── Narrow-viewport drawer ──────────────────────────────────────────────── */

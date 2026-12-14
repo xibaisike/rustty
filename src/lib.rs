@@ -19,6 +19,7 @@ mod snapshot;
 mod term;
 mod term_state;
 mod theme_service;
+mod vscode;
 mod ws;
 
 use std::net::SocketAddr;
@@ -66,6 +67,7 @@ pub struct AppState {
     /// still mounted, so the LSP routes answer an empty catalog and reject
     /// every spawn (design Migration Plan).
     pub(crate) lsp: Arc<lsp::LspRegistry>,
+    pub(crate) vscode: Arc<vscode::Manager>,
     /// Shared file watchers for the watch SSE endpoint, keyed by canonical
     /// watch root so concurrent connections to the same path reuse one
     /// native watcher.
@@ -98,7 +100,22 @@ impl axum::extract::FromRef<AppState> for Arc<lsp::LspRegistry> {
     }
 }
 
+impl axum::extract::FromRef<AppState> for Arc<vscode::Manager> {
+    fn from_ref(state: &AppState) -> Self {
+        state.vscode.clone()
+    }
+}
+
+#[cfg(test)]
 async fn build_app(cfg: Config) -> anyhow::Result<Router> {
+    let vscode = Arc::new(vscode::Manager::new(&cfg));
+    build_app_with_manager(cfg, vscode).await
+}
+
+async fn build_app_with_manager(
+    cfg: Config,
+    vscode: Arc<vscode::Manager>,
+) -> anyhow::Result<Router> {
     let hostname = hostname::get()
         .map(|h| h.to_string_lossy().into_owned())
         .unwrap_or_else(|_| "localhost".to_string());
@@ -174,6 +191,7 @@ async fn build_app(cfg: Config) -> anyhow::Result<Router> {
         theme_catalog,
         agents,
         lsp: Arc::new(lsp),
+        vscode,
         watch_registry: Arc::new(WatchRegistry::new()),
     };
 
@@ -209,6 +227,13 @@ fn desktop_cors() -> CorsLayer {
 fn app_router(config: Arc<Config>, state: AppState) -> Router {
     let base = config.base_path.trim_end_matches('/').to_string();
     let mut app = Router::new()
+        .nest(
+            &format!("{}/api/vscode", base),
+            vscode::routes::router().layer(middleware::from_fn_with_state(
+                config.clone(),
+                auth_middleware,
+            )),
+        )
         .route(
             &format!("{}/ws", base),
             get(ws_handler).layer(middleware::from_fn_with_state(
@@ -461,7 +486,8 @@ fn app_router(config: Arc<Config>, state: AppState) -> Router {
 /// probing the socket later.
 pub struct Server {
     port: u16,
-    task: tokio::task::JoinHandle<anyhow::Result<()>>,
+    task: Option<tokio::task::JoinHandle<anyhow::Result<()>>>,
+    vscode: vscode::LifecycleGuard,
 }
 
 impl Server {
@@ -471,8 +497,23 @@ impl Server {
     }
 
     /// Wait for the serve task to finish (the `ttyd` binary's only path).
-    pub async fn wait(self) -> anyhow::Result<()> {
-        self.task.await.map_err(|error| anyhow::anyhow!(error))?
+    pub async fn wait(mut self) -> anyhow::Result<()> {
+        let result = self
+            .task
+            .as_mut()
+            .unwrap()
+            .await
+            .map_err(|error| anyhow::anyhow!(error));
+        self.vscode.0.stop().await;
+        result?
+    }
+}
+
+impl Drop for Server {
+    fn drop(&mut self) {
+        if let Some(task) = &self.task {
+            task.abort();
+        }
     }
 }
 
@@ -638,7 +679,9 @@ pub async fn start_server(mut cfg: Config) -> anyhow::Result<Server> {
         .clone()
         .unwrap_or_else(|| "0.0.0.0".to_string());
     let port = cfg.port;
-    let app = build_app(cfg).await?;
+    let vscode = Arc::new(vscode::Manager::new(&cfg));
+    let lifecycle = vscode::LifecycleGuard(vscode.clone());
+    let app = build_app_with_manager(cfg, vscode.clone()).await?;
     let listener = tokio::net::TcpListener::bind((interface.as_str(), port)).await?;
     let port = listener.local_addr()?.port();
     info!("Listening on {}", listener.local_addr()?);
@@ -646,20 +689,51 @@ pub async fn start_server(mut cfg: Config) -> anyhow::Result<Server> {
         info!("Log path: {}", file_path);
     }
 
+    let serve_lifecycle = vscode::LifecycleGuard(vscode);
     let task = tokio::spawn(async move {
-        axum::serve(
+        let lifecycle = serve_lifecycle;
+        let result = axum::serve(
             listener,
             app.into_make_service_with_connect_info::<SocketAddr>(),
         )
-        .await?;
+        .await;
+        lifecycle.0.stop().await;
+        result?;
         Ok(())
     });
 
-    Ok(Server { port, task })
+    Ok(Server {
+        port,
+        task: Some(task),
+        vscode: lifecycle,
+    })
 }
 
 pub async fn run_server(cfg: Config) -> anyhow::Result<()> {
-    start_server(cfg).await?.wait().await
+    let server = start_server(cfg).await?;
+    let vscode = server.vscode.0.clone();
+    tokio::select! {
+        result = server.wait() => result,
+        result = shutdown_signal() => {
+            vscode.stop().await;
+            result
+        }
+    }
+}
+
+async fn shutdown_signal() -> anyhow::Result<()> {
+    #[cfg(unix)]
+    {
+        let mut terminate =
+            tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate())?;
+        tokio::select! {
+            result = tokio::signal::ctrl_c() => result?,
+            _ = terminate.recv() => {}
+        }
+    }
+    #[cfg(not(unix))]
+    tokio::signal::ctrl_c().await?;
+    Ok(())
 }
 
 #[derive(Deserialize)]
@@ -719,7 +793,8 @@ async fn agent_ws_handler(
 
 /// `/ws/lsp` upgrade: one language-server session per socket. Same origin
 /// discipline as the other WS upgrades; the route sits behind the shared auth
-/// middleware and the bridge spawns registry presets only (task 3.2).
+/// middleware and the bridge spawns registry presets only (task 3.2) — the
+/// reserved `vscode` id excepted, which is served by the extension host.
 async fn lsp_ws_handler(
     upgrade: WebSocketUpgrade,
     State(state): State<AppState>,
@@ -731,7 +806,8 @@ async fn lsp_ws_handler(
     }
     let config = state.config.clone();
     let lsp = state.lsp.clone();
-    upgrade.on_upgrade(move |socket| lsp::ws::handle(socket, config, lsp, query))
+    let vscode = state.vscode.clone();
+    upgrade.on_upgrade(move |socket| lsp::ws::handle(socket, config, lsp, vscode, query))
 }
 
 /// The `--check-origin` verdict shared by the WS upgrade handlers.
@@ -770,12 +846,18 @@ async fn auth_middleware(
         return StatusCode::UNAUTHORIZED.into_response();
     }
 
-    // CSRF protection for state-changing file / git requests: only active when
+    // CSRF protection for state-changing file / git / VS Code requests: active when
     // --check-origin (-O) is set.  When enabled, the Origin header must match
     // the Host or X-Forwarded-Host (reverse-proxy support).
+    let path = request
+        .extensions()
+        .get::<axum::extract::OriginalUri>()
+        .map(|original| original.0.path())
+        .unwrap_or_else(|| request.uri().path());
     if config.check_origin
-        && (request.uri().path().contains("/api/files/")
-            || request.uri().path().contains("/api/git/"))
+        && (path.contains("/api/files/")
+            || path.contains("/api/git/")
+            || path.contains("/api/vscode/"))
         && request.method() != axum::http::Method::GET
     {
         if let Some(origin) = headers.get("origin").and_then(|value| value.to_str().ok()) {
@@ -969,6 +1051,13 @@ mod tests {
             lsp_detect_path: None,
             agent_log_dir: None,
             themes_dir: None,
+            vscode_server: None,
+            vscode_node: None,
+            vscode_extensions_dir: None,
+            vscode_user_data_dir: None,
+            vscode_vsix_dir: None,
+            vscode_server_port: 0,
+            vscode_lsp_port: 0,
             command: vec![],
         }
     }
@@ -1393,6 +1482,7 @@ mod tests {
                 root.join("agent-runs"),
             )),
             lsp: std::sync::Arc::new(crate::lsp::LspRegistry::default()),
+            vscode: std::sync::Arc::new(crate::vscode::Manager::new(&Config::test_default())),
             watch_registry: registry.clone(),
         };
         let app = crate::app_router(config, state);
@@ -2004,6 +2094,7 @@ mod tests {
                         dir.join("agent-runs"),
                     )),
                     lsp: Arc::new(crate::lsp::LspRegistry::default()),
+                    vscode: Arc::new(crate::vscode::Manager::new(&Config::test_default())),
                     watch_registry: Arc::new(crate::WatchRegistry::new()),
                 };
                 app_router(config.clone(), state)
@@ -2128,6 +2219,7 @@ call '{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"finish","a
                     dir.join("agent-runs"),
                 )),
                 lsp: Arc::new(crate::lsp::LspRegistry::default()),
+                vscode: Arc::new(crate::vscode::Manager::new(&Config::test_default())),
                 watch_registry: Arc::new(crate::WatchRegistry::new()),
             };
             let app = app_router(config, state);
@@ -2321,6 +2413,7 @@ call '{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"finish","a
                     dir.join("agent-runs"),
                 )),
                 lsp: Arc::new(crate::lsp::LspRegistry::default()),
+                vscode: Arc::new(crate::vscode::Manager::new(&Config::test_default())),
                 watch_registry: Arc::new(crate::WatchRegistry::new()),
             };
             let app = app_router(config, state);

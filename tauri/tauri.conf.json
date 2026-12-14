@@ -38,7 +38,8 @@
     ],
     "resources": {
       "../build-in/catalog": "catalog",
-      "../config.json": "config.json"
+      "../config.json": "config.json",
+      "../vscode-artifact": "vscode"
     }
   }
 }

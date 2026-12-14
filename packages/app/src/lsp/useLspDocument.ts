@@ -8,10 +8,15 @@
 //    attach when it becomes ready (and re-attach after a re-detect);
 //  - disabling a preset must release every live editor of that preset, which
 //    closes the session socket once the last handle is gone;
-//  - re-enabling must acquire again.
+//  - re-enabling must acquire again;
+//  - stopping a session must release its editors and keep every later open of
+//    that root syntax-only until the user starts it again (add-dock-status-bar,
+//    design D3).
 //
 // Attach condition is exactly the spec's: a catalog entry claims the path AND
-// the preset is enabled AND its CLI was detected. Anything else leaves the
+// the preset is enabled AND its CLI was detected. The model's `lookup` already
+// resolves that — the first claimant that is detected and enabled, in catalog
+// order (add-vscode-language-facade, task 6.1) — so anything else leaves the
 // editor syntax-only with no socket and no user-visible error.
 
 import {
@@ -24,7 +29,7 @@ import {
 
 import { lspCatalogModel } from "../models/LspCatalogModel";
 import {
-  isLspEnabled,
+  getLspEnablement,
   subscribeLspEnablement,
 } from "../settings/lspEnablement";
 import type { LspDocumentBinding } from "./kitTypes";
@@ -36,6 +41,10 @@ const DETACHED_SNAPSHOT: LspSessionSnapshot = {
   status: "released",
   binding: null,
 };
+
+/** Bound late so the manager stays swappable and the identity stays stable. */
+const subscribeSessions = (listener: () => void): (() => void) =>
+  lspSessionManager.subscribeSessions(listener);
 
 export interface LspDocumentAttachment {
   /** The live document binding; null whenever the file stays syntax-only. */
@@ -55,6 +64,14 @@ export function useLspDocument(path: string): LspDocumentAttachment {
     lspCatalogModel.getSnapshot,
     lspCatalogModel.getSnapshot,
   );
+  // The lookup reads the enablement store itself; this subscription is what
+  // re-resolves the path when the user toggles an entry in Settings, so a
+  // disabled claimant hands the file to the next one.
+  useSyncExternalStore(
+    subscribeLspEnablement,
+    getLspEnablement,
+    getLspEnablement,
+  );
   // The snapshot subscription is what makes this hook reactive; each publish
   // re-renders and re-resolves the path against the (index-cached) model.
   // An empty catalog claims nothing, so skip the lookup entirely.
@@ -63,15 +80,22 @@ export function useLspDocument(path: string): LspDocumentAttachment {
 
   const presetId = lookup?.presetId ?? null;
   const lspLanguageId = lookup?.lspLanguageId ?? null;
-  const detected = lookup !== null && lookup.server.detected !== null;
+  const eligible = lookup !== null;
 
-  const enabled = useSyncExternalStore(
-    subscribeLspEnablement,
-    () => (presetId === null ? true : isLspEnabled(presetId)),
-    () => true,
+  // The attach path's one consultation of the stopped set. A boolean snapshot,
+  // so the manager's log and attachment publishes re-render nothing until the
+  // flag actually flips.
+  const getStopped = useCallback(
+    () =>
+      presetId !== null &&
+      lspSessionManager.isStoppedForDocument(presetId, path),
+    [presetId, path],
   );
-
-  const eligible = lookup !== null && detected && enabled;
+  const stopped = useSyncExternalStore(
+    subscribeSessions,
+    getStopped,
+    getStopped,
+  );
 
   // The effect re-runs only on the attach *identity*, not on every catalog
   // refresh: a Settings refetch replaces the server objects but must not tear
@@ -86,7 +110,7 @@ export function useLspDocument(path: string): LspDocumentAttachment {
 
   useEffect(() => {
     const current = lookupRef.current;
-    if (!eligible || current === null || presetId === null) {
+    if (!eligible || current === null || presetId === null || stopped) {
       setHandle(null);
       return;
     }
@@ -101,7 +125,7 @@ export function useLspDocument(path: string): LspDocumentAttachment {
       acquired.release();
       setHandle((existing) => (existing === acquired ? null : existing));
     };
-  }, [eligible, lspLanguageId, path, presetId]);
+  }, [eligible, lspLanguageId, path, presetId, stopped]);
 
   const subscribeBinding = useCallback(
     (listener: () => void) => handle?.subscribe(listener) ?? (() => {}),

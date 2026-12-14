@@ -22,6 +22,7 @@ export class LspRequestError extends Error {
 }
 
 type NotificationHandler = (params: unknown) => void;
+type UnhandledNotificationHandler = (method: string, params: unknown) => void;
 type RequestHandler = (params: unknown) => unknown | Promise<unknown>;
 
 interface PendingRequest {
@@ -49,6 +50,8 @@ export class JsonRpcConnection {
     Set<NotificationHandler>
   >();
   private readonly requestHandlers = new Map<string, RequestHandler>();
+  private readonly unhandledNotificationHandlers =
+    new Set<UnhandledNotificationHandler>();
   private readonly subscriptions: LspDisposable[] = [];
   private closed = false;
 
@@ -103,6 +106,19 @@ export class JsonRpcConnection {
     };
   }
 
+  /** Registers a listener for notifications no `onNotification` handler
+   * claimed, so a consumer can observe server messages the client ignores. */
+  onUnhandledNotification(
+    handler: UnhandledNotificationHandler,
+  ): LspDisposable {
+    this.unhandledNotificationHandlers.add(handler);
+    return {
+      dispose: () => {
+        this.unhandledNotificationHandlers.delete(handler);
+      },
+    };
+  }
+
   /** Registers the responder for a server-initiated request. Unregistered
    * methods are answered with JSON-RPC `-32601` (method not found). */
   onRequest(method: string, handler: RequestHandler): LspDisposable {
@@ -150,12 +166,21 @@ export class JsonRpcConnection {
 
   private dispatchNotification(method: string, params: unknown): void {
     const handlers = this.notificationHandlers.get(method);
-    if (!handlers) return;
-    for (const handler of [...handlers]) {
+    if (handlers) {
+      for (const handler of [...handlers]) {
+        try {
+          handler(params);
+        } catch {
+          // A throwing subscriber must not break delivery to the others.
+        }
+      }
+      return;
+    }
+    for (const handler of [...this.unhandledNotificationHandlers]) {
       try {
-        handler(params);
+        handler(method, params);
       } catch {
-        // A throwing subscriber must not break delivery to the others.
+        // A throwing observer must not break delivery to the others.
       }
     }
   }

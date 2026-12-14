@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 
 import type { LspSessionRequest } from "../sessionManager";
-import { LspSessionManager } from "../sessionManager";
+import { LSP_SESSION_LOG_CAPACITY, LspSessionManager } from "../sessionManager";
 import { joinAbsolutePath, toFileUri } from "../uri";
 import { type FakeBinding, FakeClient, flush, MockSocket } from "./testSupport";
 
@@ -17,7 +17,7 @@ function request(path: string, overrides: Partial<LspSessionRequest> = {}) {
   } satisfies LspSessionRequest;
 }
 
-function setup() {
+function setup(options: { failConnectFrom?: number } = {}) {
   const sockets: MockSocket[] = [];
   const clients: FakeClient[] = [];
   const connects: Array<{ presetId: string; path: string }> = [];
@@ -26,6 +26,12 @@ function setup() {
   const manager = new LspSessionManager({
     connect: (presetId, path) => {
       connects.push({ presetId, path });
+      if (
+        options.failConnectFrom !== undefined &&
+        connects.length >= options.failConnectFrom
+      ) {
+        throw new Error("socket refused");
+      }
       const socket = new MockSocket();
       sockets.push(socket);
       return socket;
@@ -469,5 +475,549 @@ describe("LspSessionManager workspacePathForUri", () => {
         "file:///srv/workspace/repo/src/main.rs",
       ),
     ).toBeNull();
+  });
+});
+
+// Session observation (add-dock-status-bar, task 4.1): the status bar reads
+// the manager instead of mirroring it, so the view must be enumerable,
+// referentially stable, and published on every change.
+describe("LspSessionManager session observation", () => {
+  it("enumerates every live session with preset, root, and editors", async () => {
+    const harness = setup();
+    await openSession(harness, "repo/src/a.rs");
+    harness.manager.acquire(request("repo/src/b.rs"));
+    await flush();
+    const other = harness.manager.acquire(request("lib/src/other.rs"));
+    harness.sockets[1].ready("/srv/workspace/lib", "/srv/workspace");
+    await flush();
+    harness.clients[1].resolveReady();
+    await flush();
+
+    expect(harness.manager.getSessions()).toEqual([
+      {
+        presetId: RUST,
+        root: "/srv/workspace/repo",
+        phase: "ready",
+        documents: ["repo/src/a.rs", "repo/src/b.rs"],
+        log: [],
+        failure: null,
+      },
+      {
+        presetId: RUST,
+        root: "/srv/workspace/lib",
+        phase: "ready",
+        documents: ["lib/src/other.rs"],
+        log: [],
+        failure: null,
+      },
+    ]);
+    other.release();
+  });
+
+  it("publishes a connecting session before its root is known", () => {
+    const harness = setup();
+    harness.manager.acquire(request("repo/src/a.rs"));
+
+    expect(harness.manager.getSessions()).toEqual([
+      {
+        presetId: RUST,
+        root: null,
+        phase: "connecting",
+        documents: ["repo/src/a.rs"],
+        log: [],
+        failure: null,
+      },
+    ]);
+  });
+
+  it("notifies observers across connect, ready, and exit", async () => {
+    const harness = setup();
+    const listener = vi.fn();
+    harness.manager.subscribeSessions(listener);
+
+    const handle = harness.manager.acquire(request("repo/src/a.rs"));
+    expect(listener).toHaveBeenCalled();
+    expect(harness.manager.getSessions()[0].phase).toBe("connecting");
+
+    harness.sockets[0].ready("/srv/workspace/repo", "/srv/workspace");
+    await flush();
+    expect(harness.manager.getSessions()[0].phase).toBe("initializing");
+
+    harness.clients[0].resolveReady();
+    await flush();
+    expect(harness.manager.getSessions()[0].phase).toBe("ready");
+
+    const before = listener.mock.calls.length;
+    harness.sockets[0].exit(1, null, "boom");
+    expect(listener.mock.calls.length).toBeGreaterThan(before);
+    expect(harness.manager.getSessions()[0].phase).toBe("dead");
+    expect(handle.getSnapshot().status).toBe("dead");
+  });
+
+  it("keeps the snapshot identity stable until something changes", async () => {
+    const harness = setup();
+    await openSession(harness, "repo/src/a.rs");
+    const snapshot = harness.manager.getSessions();
+    expect(harness.manager.getSessions()).toBe(snapshot);
+
+    harness.manager.acquire(request("repo/src/b.rs"));
+    await flush();
+    expect(harness.manager.getSessions()).not.toBe(snapshot);
+  });
+
+  it("stops notifying once the observer unsubscribes", async () => {
+    const harness = setup();
+    const listener = vi.fn();
+    const unsubscribe = harness.manager.subscribeSessions(listener);
+    unsubscribe();
+
+    await openSession(harness, "repo/src/a.rs");
+    expect(listener).not.toHaveBeenCalled();
+  });
+
+  it("never publishes a duplicate that merged into the canonical session", async () => {
+    const harness = setup();
+    harness.manager.acquire(request("repo/a.rs"));
+    harness.manager.acquire(request("repo/b.rs"));
+    harness.sockets[0].ready("/srv/workspace/repo", "/srv/workspace");
+    await flush();
+    harness.clients[0].resolveReady();
+    await flush();
+    expect(harness.manager.getSessions()).toHaveLength(2);
+
+    harness.sockets[1].ready("/srv/workspace/repo", "/srv/workspace");
+    await flush();
+
+    const views = harness.manager.getSessions();
+    expect(views).toHaveLength(1);
+    expect(views[0]).toMatchObject({
+      root: "/srv/workspace/repo",
+      phase: "ready",
+      documents: ["repo/a.rs", "repo/b.rs"],
+    });
+  });
+
+  it("keeps a dead session enumerable until a replacement takes its key", async () => {
+    const harness = setup();
+    const first = await openSession(harness, "repo/src/a.rs");
+    first.socket.exit(1, null, "boom");
+    expect(harness.manager.getSessions()[0]).toMatchObject({
+      root: "/srv/workspace/repo",
+      phase: "dead",
+      documents: ["repo/src/a.rs"],
+    });
+
+    const replacement = harness.manager.acquire(request("repo/src/a.rs"));
+    harness.sockets[1].ready("/srv/workspace/repo", "/srv/workspace");
+    await flush();
+    harness.clients[1].resolveReady();
+    await flush();
+
+    const views = harness.manager.getSessions();
+    expect(views).toHaveLength(1);
+    expect(views[0]).toMatchObject({ phase: "ready" });
+    expect(replacement.getSnapshot().status).toBe("ready");
+  });
+
+  it("forgets a released session and clears the view on disposal", async () => {
+    const harness = setup();
+    const { handle } = await openSession(harness, "repo/src/a.rs");
+    handle.release();
+    expect(harness.manager.getSessions()).toEqual([]);
+
+    await openSession(harness, "repo/src/b.rs");
+    harness.manager.dispose();
+    expect(harness.manager.getSessions()).toEqual([]);
+  });
+});
+
+// The per-session log buffer (add-dock-status-bar, task 4.1): child stderr
+// frames and the server's own messages, bounded and readable after death.
+describe("LspSessionManager session log", () => {
+  it("accumulates stderr log frames in arrival order", async () => {
+    const harness = setup();
+    const { socket } = await openSession(harness, "repo/src/a.rs");
+
+    socket.log("first line\n");
+    socket.log("second line\n");
+
+    expect(harness.manager.getSessions()[0].log).toEqual([
+      { source: "stderr", text: "first line\n", at: expect.any(Number) },
+      { source: "stderr", text: "second line\n", at: expect.any(Number) },
+    ]);
+  });
+
+  it("carries stderr logged before the ready frame to the session key", async () => {
+    const harness = setup();
+    harness.manager.acquire(request("repo/src/a.rs"));
+    harness.sockets[0].log("starting up\n");
+    harness.sockets[0].ready("/srv/workspace/repo", "/srv/workspace");
+    await flush();
+    harness.clients[0].resolveReady();
+    await flush();
+
+    const view = harness.manager.getSessions()[0];
+    expect(view.root).toBe("/srv/workspace/repo");
+    expect(view.log.map((entry) => entry.text)).toEqual(["starting up\n"]);
+  });
+
+  it("records the server's logMessage and showMessage, not other notifications", async () => {
+    const harness = setup();
+    const { client } = await openSession(harness, "repo/src/a.rs");
+
+    client.emitServerMessage("window/logMessage", {
+      type: 3,
+      message: "indexing workspace",
+    });
+    client.emitServerMessage("window/showMessage", {
+      type: 2,
+      message: "reload required",
+    });
+    client.emitServerMessage("$/progress", { token: 1, value: {} });
+    client.emitServerMessage("window/logMessage", { type: 3 });
+
+    expect(harness.manager.getSessions()[0].log).toEqual([
+      { source: "server", text: "indexing workspace", at: expect.any(Number) },
+      { source: "server", text: "reload required", at: expect.any(Number) },
+    ]);
+  });
+
+  it("drops the oldest entries past the buffer capacity", async () => {
+    const harness = setup();
+    const { socket } = await openSession(harness, "repo/src/a.rs");
+    const total = LSP_SESSION_LOG_CAPACITY + 5;
+    for (let index = 0; index < total; index += 1) {
+      socket.log(`line ${index}`);
+    }
+
+    const log = harness.manager.getSessions()[0].log;
+    expect(log).toHaveLength(LSP_SESSION_LOG_CAPACITY);
+    expect(log[0].text).toBe("line 5");
+    expect(log[log.length - 1].text).toBe(`line ${total - 1}`);
+  });
+
+  it("keeps the log readable after the session dies", async () => {
+    const harness = setup();
+    const { socket, client } = await openSession(harness, "repo/src/a.rs");
+    socket.log("before the crash\n");
+    client.emitServerMessage("window/logMessage", { type: 1, message: "oops" });
+
+    socket.exit(1, null, "before the crash\n");
+
+    const view = harness.manager.getSessions()[0];
+    expect(view.phase).toBe("dead");
+    expect(view.log.map((entry) => entry.text)).toEqual([
+      "before the crash\n",
+      "oops",
+    ]);
+  });
+
+  it("keeps the exit tail when no stderr was streamed", async () => {
+    const harness = setup();
+    const { socket } = await openSession(harness, "repo/src/a.rs");
+
+    socket.exit(1, null, "extension host session ended");
+
+    expect(harness.manager.getSessions()[0].log).toEqual([
+      {
+        source: "stderr",
+        text: "extension host session ended",
+        at: expect.any(Number),
+      },
+    ]);
+  });
+
+  it("moves a merged duplicate's log into the canonical session", async () => {
+    const harness = setup();
+    harness.manager.acquire(request("repo/a.rs"));
+    harness.manager.acquire(request("repo/b.rs"));
+    harness.sockets[0].ready("/srv/workspace/repo", "/srv/workspace");
+    await flush();
+    harness.clients[0].resolveReady();
+    await flush();
+    harness.sockets[1].log("from the duplicate\n");
+
+    harness.sockets[1].ready("/srv/workspace/repo", "/srv/workspace");
+    await flush();
+
+    const views = harness.manager.getSessions();
+    expect(views).toHaveLength(1);
+    expect(views[0].log.map((entry) => entry.text)).toEqual([
+      "from the duplicate\n",
+    ]);
+  });
+
+  it("notifies observers when the log grows", async () => {
+    const harness = setup();
+    const { socket } = await openSession(harness, "repo/src/a.rs");
+    const listener = vi.fn();
+    harness.manager.subscribeSessions(listener);
+
+    socket.log("a line\n");
+
+    expect(listener).toHaveBeenCalled();
+  });
+});
+
+// Session control (add-dock-status-bar, task 4.2): restart, stop, and start
+// drive the same socket lifecycle the editors do, so handle identity — and
+// every editor's subscription — survives a replacement.
+describe("LspSessionManager session control", () => {
+  const ROOT = "/srv/workspace/repo";
+
+  it("restart rebinds every attached handle to the replacement", async () => {
+    const harness = setup();
+    const first = await openSession(harness, "repo/src/a.rs");
+    const second = harness.manager.acquire(request("repo/src/b.rs"));
+    await flush();
+
+    expect(harness.manager.restart(RUST, ROOT)).toBe(true);
+    expect(first.socket.closeCalls).toHaveLength(1);
+    expect(harness.connects).toHaveLength(2);
+    expect(first.handle.getSnapshot().status).toBe("connecting");
+    expect(second.getSnapshot().status).toBe("connecting");
+
+    harness.sockets[1].ready(ROOT, "/srv/workspace");
+    await flush();
+    harness.clients[1].resolveReady();
+    await flush();
+
+    expect(first.handle.getSnapshot()).toEqual({
+      status: "ready",
+      binding: harness.clients[1].documents[0],
+    });
+    expect(second.getSnapshot()).toEqual({
+      status: "ready",
+      binding: harness.clients[1].documents[1],
+    });
+    expect(
+      harness.clients[1].documents.map((doc) => doc.options.documentUri),
+    ).toEqual([
+      "file:///srv/workspace/repo/src/a.rs",
+      "file:///srv/workspace/repo/src/b.rs",
+    ]);
+    // The replacement keeps the preset's initialize options.
+    expect(harness.clients[1].options.initializationOptions).toEqual({
+      linkedProjects: ["/srv/repo/Cargo.toml"],
+    });
+    expect(harness.manager.getSessions()).toHaveLength(1);
+    expect(harness.manager.getSessions()[0]).toMatchObject({
+      root: ROOT,
+      phase: "ready",
+      documents: ["repo/src/a.rs", "repo/src/b.rs"],
+    });
+    expect(harness.toastError).not.toHaveBeenCalled();
+  });
+
+  it("restart revives a dead session on the same handle", async () => {
+    const harness = setup();
+    const { handle, socket } = await openSession(harness, "repo/src/a.rs");
+    socket.exit(1, null, "boom");
+    expect(handle.getSnapshot().status).toBe("dead");
+
+    expect(harness.manager.restart(RUST, ROOT)).toBe(true);
+    harness.sockets[1].ready(ROOT, "/srv/workspace");
+    await flush();
+    harness.clients[1].resolveReady();
+    await flush();
+
+    expect(handle.getSnapshot().status).toBe("ready");
+    expect(harness.manager.getSessions()[0]).toMatchObject({
+      phase: "ready",
+      failure: null,
+    });
+  });
+
+  it("reports a replacement that cannot connect and leaves editors syntax-only", async () => {
+    const harness = setup({ failConnectFrom: 2 });
+    const { handle } = await openSession(harness, "repo/src/a.rs");
+
+    expect(harness.manager.restart(RUST, ROOT)).toBe(false);
+
+    expect(handle.getSnapshot()).toEqual({ status: "dead", binding: null });
+    const view = harness.manager.getSessions()[0];
+    expect(view.phase).toBe("dead");
+    expect(view.failure).toEqual(expect.any(String));
+    expect(view.failure).not.toBeNull();
+  });
+
+  it("reports a replacement the bridge refuses", async () => {
+    const harness = setup();
+    const { handle } = await openSession(harness, "repo/src/a.rs");
+    harness.manager.restart(RUST, ROOT);
+
+    harness.sockets[1].errorFrame("spawn_failed", "command not found");
+
+    expect(handle.getSnapshot().status).toBe("dead");
+    expect(harness.manager.getSessions()[0]).toMatchObject({
+      phase: "dead",
+      failure: "command not found",
+    });
+  });
+
+  it("stop ends the session, detaches its editors, and keeps it stopped", async () => {
+    const harness = setup();
+    const first = await openSession(harness, "repo/src/a.rs");
+    const second = harness.manager.acquire(request("repo/src/b.rs"));
+    await flush();
+
+    expect(harness.manager.stop(RUST, ROOT)).toBe(true);
+
+    expect(first.socket.closeCalls).toHaveLength(1);
+    expect(first.handle.getSnapshot()).toEqual({
+      status: "dead",
+      binding: null,
+    });
+    expect(second.getSnapshot()).toEqual({ status: "dead", binding: null });
+    expect(harness.manager.getSessions()[0]).toMatchObject({
+      phase: "stopped",
+      root: ROOT,
+    });
+    expect(harness.manager.isStoppedForDocument(RUST, "repo/src/c.rs")).toBe(
+      true,
+    );
+    expect(harness.manager.isStoppedForDocument(RUST, "lib/src/c.rs")).toBe(
+      false,
+    );
+    expect(harness.toastError).not.toHaveBeenCalled();
+  });
+
+  it("start reattaches the editors still open on a stopped session", async () => {
+    const harness = setup();
+    const first = await openSession(harness, "repo/src/a.rs");
+    const second = harness.manager.acquire(request("repo/src/b.rs"));
+    await flush();
+    harness.manager.stop(RUST, ROOT);
+
+    expect(harness.manager.start(RUST, ROOT)).toBe(true);
+    expect(harness.manager.isStoppedForDocument(RUST, "repo/src/c.rs")).toBe(
+      false,
+    );
+    harness.sockets[1].ready(ROOT, "/srv/workspace");
+    await flush();
+    harness.clients[1].resolveReady();
+    await flush();
+
+    expect(first.handle.getSnapshot().status).toBe("ready");
+    expect(second.getSnapshot().status).toBe("ready");
+    expect(harness.manager.getSessions()[0]).toMatchObject({
+      phase: "ready",
+      documents: ["repo/src/a.rs", "repo/src/b.rs"],
+    });
+  });
+
+  it("start with no editor left only lifts the stop", async () => {
+    const harness = setup();
+    const { handle } = await openSession(harness, "repo/src/a.rs");
+    harness.manager.stop(RUST, ROOT);
+    handle.release();
+
+    expect(harness.manager.start(RUST, ROOT)).toBe(true);
+    expect(harness.connects).toHaveLength(1);
+    expect(harness.manager.isStoppedForDocument(RUST, "repo/src/a.rs")).toBe(
+      false,
+    );
+
+    const reopened = harness.manager.acquire(request("repo/src/a.rs"));
+    expect(harness.connects).toHaveLength(2);
+    reopened.release();
+  });
+
+  it("declines control of a session it does not know", () => {
+    const harness = setup();
+    expect(harness.manager.restart(RUST, ROOT)).toBe(false);
+    expect(harness.manager.stop(RUST, ROOT)).toBe(false);
+    expect(harness.manager.start(RUST, ROOT)).toBe(false);
+    expect(harness.manager.isStoppedForDocument(RUST, "repo/a.rs")).toBe(false);
+  });
+
+  it("forgets the stopped state on disposal, as a reload does", async () => {
+    const harness = setup();
+    await openSession(harness, "repo/src/a.rs");
+    harness.manager.stop(RUST, ROOT);
+    expect(harness.manager.isStoppedForDocument(RUST, "repo/src/b.rs")).toBe(
+      true,
+    );
+
+    harness.manager.dispose();
+
+    expect(harness.manager.isStoppedForDocument(RUST, "repo/src/b.rs")).toBe(
+      false,
+    );
+    expect(harness.manager.getSessions()).toEqual([]);
+  });
+});
+
+// The status item reads the session serving the focused file through the same
+// map the attach path uses, including a stopped one whose editors let go.
+describe("LspSessionManager sessionForDocument", () => {
+  const ROOT = "/srv/workspace/repo";
+
+  it("finds the session by attached document before its root is known", () => {
+    const harness = setup();
+    harness.manager.acquire(request("repo/src/a.rs"));
+    expect(harness.manager.sessionForDocument(RUST, "repo/src/a.rs")).toEqual({
+      presetId: RUST,
+      root: null,
+      phase: "connecting",
+      documents: ["repo/src/a.rs"],
+      log: [],
+      failure: null,
+    });
+    expect(
+      harness.manager.sessionForDocument(RUST, "repo/src/b.rs"),
+    ).toBeNull();
+    expect(
+      harness.manager.sessionForDocument("other", "repo/src/a.rs"),
+    ).toBeNull();
+  });
+
+  it("answers for a file under its root, tightest root first", async () => {
+    const harness = setup();
+    // The deep project spawns first: the wider root would otherwise join it.
+    harness.manager.acquire(request("repo/nested/src/b.rs"));
+    harness.sockets[0].ready(`${ROOT}/nested`, "/srv/workspace");
+    await flush();
+    harness.clients[0].resolveReady();
+    await flush();
+    harness.manager.acquire(request("repo/src/a.rs"));
+    harness.sockets[1].ready(ROOT, "/srv/workspace");
+    await flush();
+    harness.clients[1].resolveReady();
+    await flush();
+    expect(harness.connects).toHaveLength(2);
+
+    expect(
+      harness.manager.sessionForDocument(RUST, "repo/nested/src/c.rs")?.root,
+    ).toBe(`${ROOT}/nested`);
+    expect(
+      harness.manager.sessionForDocument(RUST, "repo/src/c.rs")?.root,
+    ).toBe(ROOT);
+  });
+
+  it("keeps answering for a stopped session after its editors let go", async () => {
+    const harness = setup();
+    const { handle } = await openSession(harness, "repo/src/a.rs");
+    harness.manager.stop(RUST, ROOT);
+    handle.release();
+
+    expect(harness.manager.sessionForDocument(RUST, "repo/src/b.rs")).toEqual({
+      presetId: RUST,
+      root: ROOT,
+      phase: "stopped",
+      documents: [],
+      log: [],
+      failure: null,
+    });
+  });
+
+  it("hides the session a replacement is taking over", async () => {
+    const harness = setup();
+    await openSession(harness, "repo/src/a.rs");
+    harness.manager.restart(RUST, ROOT);
+
+    const view = harness.manager.sessionForDocument(RUST, "repo/src/a.rs");
+    expect(view?.phase).toBe("connecting");
+    expect(view?.root).toBeNull();
   });
 });

@@ -288,6 +288,7 @@ mod tests {
                 root.join("agent-runs"),
             )),
             lsp: Arc::new(LspRegistry::default()),
+            vscode: Arc::new(crate::vscode::Manager::new(&Config::test_default())),
             watch_registry: Arc::new(WatchRegistry::new()),
         };
         (state, root)

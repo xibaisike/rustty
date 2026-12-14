@@ -39,6 +39,23 @@ describe("WebSocketLspTransport", () => {
     expect(onControl.mock.calls[1][0]).toMatchObject({ type: "exit" });
   });
 
+  it("routes log frames to the session manager, never to the client", () => {
+    const { socket, onControl, transport } = setup();
+    const listener = vi.fn();
+    transport.onMessage(listener);
+
+    socket.log("warning: unused variable\n");
+    socket.frame({ jsonrpc: "2.0", id: 7, result: null });
+
+    expect(listener).toHaveBeenCalledTimes(1);
+    expect(onControl).toHaveBeenCalledTimes(1);
+    expect(onControl).toHaveBeenCalledWith({
+      type: "log",
+      stream: "stderr",
+      text: "warning: unused variable\n",
+    });
+  });
+
   it("drops malformed and non-string frames", () => {
     const { socket, onControl, transport } = setup();
     const listener = vi.fn();
