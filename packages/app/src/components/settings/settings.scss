@@ -801,6 +801,41 @@
       box-shadow: 0 0 8px
         var(--status-success);
     }
+
+    &[data-state="starting"] {
+      background: var(--status-warning);
+    }
+
+    &[data-state="failed"] {
+      background: var(--destructive);
+    }
+  }
+
+  // ---- VS Code server (Settings → Server) ------------------------------------
+
+  &__vscode {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    margin-top: 8px;
+    padding-top: 12px;
+    border-top: 1px solid var(--interactive-border);
+  }
+
+  &__vscode-log {
+    margin: 0;
+    max-height: 220px;
+    overflow: auto;
+    padding: 8px 10px;
+    border: 1px solid var(--interactive-border);
+    border-radius: var(--radius-lg);
+    background: var(--surface-background);
+    font-family: var(--font-mono, monospace);
+    font-size: 11px;
+    line-height: 1.5;
+    white-space: pre-wrap;
+    word-break: break-word;
+    color: var(--color-text-muted);
   }
 
   // ---- Lists, cards, fields (Hotkeys, Files, LSP, Agents, Skills) ------------

@@ -43,6 +43,17 @@ export function listCommands(): readonly Command[] {
 }
 
 /**
+ * Removes a command by id — the inverse a dynamic source needs when its
+ * command goes away. Returns whether the id was registered.
+ */
+export function unregisterCommand(id: string): boolean {
+  const index = commands.findIndex((command) => command.id === id);
+  if (index === -1) return false;
+  commands.splice(index, 1);
+  return true;
+}
+
+/**
  * Command-mode matching: case-insensitive substring over titles. An empty
  * (or whitespace-only) needle lists every command, so a bare `>` query
  * shows the full registry.

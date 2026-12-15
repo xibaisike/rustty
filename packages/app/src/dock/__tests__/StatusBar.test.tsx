@@ -7,6 +7,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { FakeClient, flush, MockSocket } from "../../lsp/__tests__/testSupport";
 import { LspSessionManager } from "../../lsp/sessionManager";
+import { __resetExtStatusBarForTests } from "../../models/ExtStatusBarModel";
 import {
   __installLspCatalogForTests,
   __resetLspCatalogForTests,
@@ -64,6 +65,7 @@ beforeEach(() => {
   __resetLspCatalogForTests();
   __resetLspEnablementForTests();
   __resetLspStatusForTests();
+  __resetExtStatusBarForTests();
   __installLspCatalogForTests([RUST_SERVER]);
   sockets = [];
   clients = [];
@@ -87,6 +89,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   __resetLspStatusForTests();
+  __resetExtStatusBarForTests();
   harness.manager.dispose();
   __resetLspCatalogForTests();
   __resetLspEnablementForTests();
@@ -347,5 +350,182 @@ describe("StatusBar menu actions", () => {
 
     await waitFor(() => expect(isLspEnabled(RUST)).toBe(true));
     expect(name()).toBe("rust-analyzer: connecting");
+  });
+});
+
+describe("StatusBar extension items", () => {
+  const extItem = (id: number | string) =>
+    document.querySelector(
+      `[data-status-bar-item='ext:${id}']`,
+    ) as HTMLElement | null;
+
+  async function publish(entry: Record<string, unknown>) {
+    await act(async () => {
+      clients[0].emitServerMessage("ttyx/statusBar/setEntry", entry);
+      await flush();
+    });
+  }
+
+  /** Opens an extension item's tooltip popover, as hovering it does. */
+  async function hover(id: number | string): Promise<HTMLElement> {
+    await user.hover(extItem(id) as HTMLElement);
+    return await waitFor(() => {
+      const node = document.querySelector(
+        `[data-status-bar-hover='ext:${id}']`,
+      );
+      if (node === null) throw new Error("the tooltip popover never opened");
+      return node as HTMLElement;
+    });
+  }
+
+  const sent = () => {
+    sockets[0].sent.length = 0;
+  };
+
+  it("renders an extension item beside the LSP item and runs its own command", async () => {
+    openSurface(EDITOR_SURFACE_ID, MAIN);
+    render(<StatusBar />);
+    await ready();
+    await publish({
+      entryId: 1,
+      name: "Hello",
+      text: "$(rocket) ttyx",
+      tooltip: { markdown: "Say hello", trusted: false },
+      alignment: "left",
+      priority: 100,
+      command: { id: "ttyxStatusBar.hello", title: "Hello" },
+    });
+
+    const node = extItem(1);
+    expect(node).not.toBeNull();
+    expect(node?.textContent).toContain("ttyx");
+    expect(node?.textContent).not.toContain("$(");
+    // The codicon the text leads with becomes the item's icon.
+    expect(node?.querySelector("use")?.getAttribute("href")).toBe("#kit-tty");
+    expect(node?.getAttribute("data-tone")).toBe("neutral");
+
+    sent();
+    await user.click(node as HTMLElement);
+    expect(sockets[0].sent).toEqual([
+      JSON.stringify({
+        jsonrpc: "2.0",
+        method: "ttyx/statusBar/activate",
+        params: { command: { id: "ttyxStatusBar.hello", title: "Hello" } },
+      }),
+    ]);
+  });
+
+  it("shows a trusted tooltip's links and runs the command one names", async () => {
+    openSurface(EDITOR_SURFACE_ID, MAIN);
+    render(<StatusBar />);
+    await ready();
+    await publish({
+      entryId: 2,
+      name: "rust-analyzer",
+      text: "$(loading~spin) rust-analyzer",
+      tooltip: {
+        markdown:
+          'rust-analyzer is starting\n---\n[Open logs](command:ra.openLogs?%5B%22srv%22%5D "Open logs")\n[Docs](https://example.invalid)',
+        trusted: true,
+      },
+      alignment: "left",
+      priority: 0,
+      command: null,
+    });
+
+    // A spinning codicon animates in place of the words it precedes.
+    const icon = extItem(2)?.querySelector("svg");
+    expect(icon?.getAttribute("class")).toContain("animate-spin");
+    expect(extItem(2)?.textContent).toBe("rust-analyzer");
+
+    const popover = await hover(2);
+    expect(popover.textContent).toContain("rust-analyzer is starting");
+    expect(popover.querySelector("hr")).not.toBeNull();
+    // A plain link is not a command: it reads as its words.
+    expect(popover.textContent).toContain("Docs");
+    expect(screen.queryByRole("button", { name: "Docs" })).toBeNull();
+
+    sent();
+    await user.click(screen.getByRole("button", { name: "Open logs" }));
+    expect(sockets[0].sent).toEqual([
+      JSON.stringify({
+        jsonrpc: "2.0",
+        method: "ttyx/statusBar/activate",
+        params: {
+          command: {
+            id: "ra.openLogs",
+            arguments: ["srv"],
+            title: "Open logs",
+          },
+        },
+      }),
+    ]);
+  });
+
+  it("leaves an untrusted tooltip's command links inert", async () => {
+    openSurface(EDITOR_SURFACE_ID, MAIN);
+    render(<StatusBar />);
+    await ready();
+    await publish({
+      entryId: 3,
+      name: "careful",
+      text: "careful",
+      tooltip: {
+        markdown: "[Open logs](command:ra.openLogs)",
+        trusted: false,
+        trustedCommands: ["ra.other"],
+      },
+      alignment: "left",
+      priority: 0,
+      command: null,
+    });
+
+    const popover = await hover(3);
+    expect(popover.textContent).toContain("Open logs");
+    expect(screen.queryByRole("button", { name: "Open logs" })).toBeNull();
+
+    sent();
+    await user.click(popover);
+    expect(sockets[0].sent).toEqual([]);
+  });
+
+  it("places right-aligned items in the trailing group with a warning tone", async () => {
+    openSurface(EDITOR_SURFACE_ID, MAIN);
+    render(<StatusBar />);
+    await ready();
+    await publish({
+      entryId: 4,
+      text: "careful",
+      alignment: "right",
+      priority: 0,
+      backgroundColor: "statusBarItem.warningBackground",
+      command: null,
+    });
+
+    const node = extItem(4);
+    expect(node?.getAttribute("data-tone")).toBe("warning");
+    expect(node?.closest("[data-status-bar-group='trailing']")).not.toBeNull();
+  });
+
+  it("removes an item when the extension disposes it", async () => {
+    openSurface(EDITOR_SURFACE_ID, MAIN);
+    render(<StatusBar />);
+    await ready();
+    await publish({
+      entryId: 5,
+      text: "temporary",
+      alignment: "left",
+      priority: 0,
+      command: null,
+    });
+    expect(extItem(5)).not.toBeNull();
+
+    await act(async () => {
+      clients[0].emitServerMessage("ttyx/statusBar/disposeEntry", {
+        entryId: 5,
+      });
+      await flush();
+    });
+    expect(extItem(5)).toBeNull();
   });
 });

@@ -682,6 +682,238 @@ describe("LspSessionManager session log", () => {
     ]);
   });
 
+  it("collects status bar entries, sorts them, and removes disposed ones", async () => {
+    const harness = setup();
+    const { client } = await openSession(harness, "repo/src/a.rs");
+    const path = "repo/src/a.rs";
+
+    client.emitServerMessage("ttyx/statusBar/setEntry", {
+      entryId: 1,
+      text: "right",
+      alignment: "right",
+      priority: 5,
+      command: null,
+    });
+    client.emitServerMessage("ttyx/statusBar/setEntry", {
+      entryId: 2,
+      text: "left low",
+      alignment: "left",
+      priority: 1,
+      command: null,
+    });
+    client.emitServerMessage("ttyx/statusBar/setEntry", {
+      entryId: 3,
+      text: "left high",
+      alignment: "left",
+      priority: 9,
+      command: { id: "ext.cmd", title: "Run" },
+    });
+
+    expect(
+      harness.manager.statusBarEntriesFor(RUST, path).map((e) => e.entryId),
+    ).toEqual([3, 2, 1]);
+
+    client.emitServerMessage("ttyx/statusBar/disposeEntry", { entryId: 2 });
+    expect(
+      harness.manager.statusBarEntriesFor(RUST, path).map((e) => e.entryId),
+    ).toEqual([3, 1]);
+  });
+
+  it("keeps an entry's tooltip markdown and the trust it declared", async () => {
+    const harness = setup();
+    const { client } = await openSession(harness, "repo/src/a.rs");
+    const path = "repo/src/a.rs";
+
+    client.emitServerMessage("ttyx/statusBar/setEntry", {
+      entryId: 1,
+      text: "trusted",
+      alignment: "left",
+      priority: 0,
+      command: null,
+      tooltip: {
+        markdown: '[Run](command:ext.cmd "Run it")',
+        trusted: true,
+        trustedCommands: null,
+      },
+    });
+    client.emitServerMessage("ttyx/statusBar/setEntry", {
+      entryId: 2,
+      text: "scoped",
+      alignment: "left",
+      priority: 0,
+      command: null,
+      tooltip: {
+        markdown: "[Run](command:ext.cmd)",
+        trusted: false,
+        trustedCommands: ["ext.cmd", 7],
+      },
+    });
+    client.emitServerMessage("ttyx/statusBar/setEntry", {
+      entryId: 3,
+      text: "none",
+      alignment: "left",
+      priority: 0,
+      command: null,
+    });
+
+    const entries = harness.manager.statusBarEntriesFor(RUST, path);
+    expect(entries[0]?.tooltip).toEqual({
+      markdown: '[Run](command:ext.cmd "Run it")',
+      trusted: true,
+      trustedCommands: null,
+    });
+    expect(entries[1]?.tooltip).toEqual({
+      markdown: "[Run](command:ext.cmd)",
+      trusted: false,
+      trustedCommands: ["ext.cmd"],
+    });
+    expect(entries[2]?.tooltip).toBeNull();
+  });
+
+  it("activating a status item sends its command over the transport", async () => {
+    const harness = setup();
+    const { socket, client } = await openSession(harness, "repo/src/a.rs");
+    const path = "repo/src/a.rs";
+    client.emitServerMessage("ttyx/statusBar/setEntry", {
+      entryId: 1,
+      text: "run",
+      alignment: "left",
+      priority: 0,
+      command: { id: "ext.cmd", arguments: ["x"] },
+    });
+    socket.sent.length = 0;
+
+    harness.manager.activateStatusBarCommand(RUST, path, {
+      id: "ext.cmd",
+      arguments: ["x"],
+    });
+    expect(socket.sent).toEqual([
+      JSON.stringify({
+        jsonrpc: "2.0",
+        method: "ttyx/statusBar/activate",
+        params: { command: { id: "ext.cmd", arguments: ["x"] } },
+      }),
+    ]);
+  });
+
+  it("clears status bar entries when the session dies", async () => {
+    const harness = setup();
+    const { socket, client } = await openSession(harness, "repo/src/a.rs");
+    client.emitServerMessage("ttyx/statusBar/setEntry", {
+      entryId: 1,
+      text: "gone soon",
+      alignment: "left",
+      priority: 0,
+      command: null,
+    });
+    expect(
+      harness.manager.statusBarEntriesFor(RUST, "repo/src/a.rs"),
+    ).toHaveLength(1);
+
+    socket.exit(1, null, "");
+    expect(
+      harness.manager.statusBarEntriesFor(RUST, "repo/src/a.rs"),
+    ).toHaveLength(0);
+  });
+
+  it("collects registered commands and drops unregistered ones", async () => {
+    const harness = setup();
+    const { client } = await openSession(harness, "repo/src/a.rs");
+
+    client.emitServerMessage("ttyx/commands/register", {
+      id: "ext.one",
+      extensionId: "fixture.language",
+    });
+    client.emitServerMessage("ttyx/commands/register", { id: "ext.two" });
+    client.emitServerMessage("ttyx/commands/register", { extensionId: "x" });
+
+    const commands = harness.manager.extensionCommands();
+    expect(commands).toEqual([
+      { id: "ext.one", extensionId: "fixture.language" },
+      { id: "ext.two", extensionId: undefined },
+    ]);
+    // An unrelated publish must not invalidate the list observers compare.
+    client.emitServerMessage("window/logMessage", { type: 3, message: "hi" });
+    expect(harness.manager.extensionCommands()).toBe(commands);
+
+    client.emitServerMessage("ttyx/commands/unregister", { id: "ext.one" });
+    expect(
+      harness.manager.extensionCommands().map((command) => command.id),
+    ).toEqual(["ext.two"]);
+  });
+
+  it("lists a command once when two sessions register the same id", async () => {
+    const harness = setup();
+    const first = await openSession(harness, "repo/src/a.rs");
+    first.client.emitServerMessage("ttyx/commands/register", { id: "ext.cmd" });
+    const second = await openSession(harness, "other/src/b.rs");
+    second.client.emitServerMessage("ttyx/commands/register", {
+      id: "ext.cmd",
+    });
+
+    expect(harness.manager.extensionCommands()).toEqual([
+      { id: "ext.cmd", extensionId: undefined },
+    ]);
+  });
+
+  it("executes a registered command and resolves with the extension's result", async () => {
+    const harness = setup();
+    const { socket, client } = await openSession(harness, "repo/src/a.rs");
+    client.emitServerMessage("ttyx/commands/register", { id: "ext.cmd" });
+    socket.sent.length = 0;
+
+    const running = harness.manager.executeExtensionCommand("ext.cmd", ["x"]);
+    const frame = JSON.parse(socket.sent[0] ?? "{}");
+    expect(frame).toMatchObject({
+      jsonrpc: "2.0",
+      method: "ttyx/commands/execute",
+      params: { id: "ext.cmd", arguments: ["x"] },
+    });
+    // A string id keeps the answer invisible to the kit's JSON-RPC engine.
+    expect(typeof frame.id).toBe("string");
+
+    socket.frame({ jsonrpc: "2.0", id: frame.id, result: { ok: true } });
+    await expect(running).resolves.toEqual({ ok: true });
+  });
+
+  it("rejects with the extension host's message when a command fails", async () => {
+    const harness = setup();
+    const { socket, client } = await openSession(harness, "repo/src/a.rs");
+    client.emitServerMessage("ttyx/commands/register", { id: "ext.cmd" });
+    socket.sent.length = 0;
+
+    const running = harness.manager.executeExtensionCommand("ext.cmd");
+    const frame = JSON.parse(socket.sent[0] ?? "{}");
+    socket.frame({
+      jsonrpc: "2.0",
+      id: frame.id,
+      error: { code: -32603, message: "the command blew up" },
+    });
+
+    await expect(running).rejects.toThrow("the command blew up");
+  });
+
+  it("refuses a command no session registered", async () => {
+    const harness = setup();
+    await openSession(harness, "repo/src/a.rs");
+
+    await expect(
+      harness.manager.executeExtensionCommand("ext.missing"),
+    ).rejects.toThrow(/ext\.missing/);
+  });
+
+  it("drops a dead session's commands and rejects its pending execution", async () => {
+    const harness = setup();
+    const { socket, client } = await openSession(harness, "repo/src/a.rs");
+    client.emitServerMessage("ttyx/commands/register", { id: "ext.cmd" });
+
+    const running = harness.manager.executeExtensionCommand("ext.cmd");
+    socket.exit(1, null, "");
+
+    await expect(running).rejects.toThrow(/session ended/i);
+    expect(harness.manager.extensionCommands()).toEqual([]);
+  });
+
   it("drops the oldest entries past the buffer capacity", async () => {
     const harness = setup();
     const { socket } = await openSession(harness, "repo/src/a.rs");

@@ -1,16 +1,29 @@
 // The shell's bottom status strip: keyed items in a leading and a trailing
 // group, each a label with an optional icon and a status tone. Every intent
-// belongs to the caller — the bar reports an activation by key and renders the
-// caller's menu content inside the kit's anchored menu; it keeps no selection
-// or open state of its own beyond the menu's own transient chrome.
+// belongs to the caller — the bar reports an activation by key, renders the
+// caller's hover content in a popover, and the caller's menu content inside
+// the kit's anchored menu; it keeps no selection or open state of its own
+// beyond the menu's own transient chrome.
 import { type ReactNode, useRef } from "react";
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuTrigger,
 } from "../../components/dropdown-menu";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "../../components/tooltip";
 import { useUiKitStrings } from "../../i18n";
 import { cn } from "../../lib/utils";
+
+/** How long an item's hover popover waits — the strip is scanned, not read. */
+const HOVER_DELAY_MS = 300;
+
+/** How long the popover stays once the pointer leaves the item: long enough
+ * to cross the gap into hover content the caller made clickable. */
+const HOVER_CLOSE_DELAY_MS = 150;
 
 /** The status an item reports, as its color and its default state word. */
 export type DockStatusBarTone = "neutral" | "success" | "warning" | "danger";
@@ -25,11 +38,20 @@ export interface DockStatusBarItem {
   icon?: ReactNode | null;
   /** The reported status; `neutral` when omitted. */
   tone?: DockStatusBarTone;
+  /** Caller-resolved foreground color, overriding the tone's. A CSS color or
+   * a theme variable; omitted for the tone's own color. */
+  color?: string;
+  /** Caller-resolved background color — the item's own surface, for statuses
+   * the tone alone does not carry. Omitted for the bar's own background. */
+  backgroundColor?: string;
   /** The caller's word for the current state, folded into the accessible
    * name in place of the tone's own word ("ready", "stopped", …). */
   state?: string;
   /** Hover title; the accessible name when omitted. */
   title?: string;
+  /** Caller-rendered hover content. Present, the item shows it in a popover
+   * on hover and focus — the item's own activation stays the click. */
+  hover?: ReactNode;
   /** Caller-rendered menu content. Present, the item opens it on activation
    * instead of being a plain button. */
   menu?: ReactNode;
@@ -102,9 +124,10 @@ export function DockStatusBar({
   );
 }
 
-/** One item: a plain button, or the trigger of its anchored menu. A menu
- * dismissal hands focus back to the item even when the pointer landed
- * elsewhere — the strip is the keyboard's home along the shell's floor. */
+/** One item: a plain button, the trigger of its anchored menu, or a button
+ * with a hover popover. A menu dismissal hands focus back to the item even
+ * when the pointer landed elsewhere — the strip is the keyboard's home along
+ * the shell's floor. */
 function StatusBarItem({
   item,
   toneWords,
@@ -125,14 +148,37 @@ function StatusBarItem({
       data-status-bar-item={item.key}
       data-tone={tone}
       aria-label={name}
-      title={item.title ?? name}
+      // A hover popover is the item's own hover content; a native title
+      // beside it would show the same words twice.
+      title={item.hover ? undefined : (item.title ?? name)}
+      style={
+        item.color || item.backgroundColor
+          ? { color: item.color, backgroundColor: item.backgroundColor }
+          : undefined
+      }
       onClick={() => onActivate?.(item.key)}
     >
       {item.icon ?? null}
       <span className="ttyd-status-bar__label">{item.label}</span>
     </button>
   );
-  if (!item.menu) return button;
+  if (!item.menu) {
+    if (!item.hover) return button;
+    return (
+      <Tooltip delayDuration={HOVER_DELAY_MS} closeDelay={HOVER_CLOSE_DELAY_MS}>
+        <TooltipTrigger asChild>{button}</TooltipTrigger>
+        <TooltipContent
+          side="top"
+          align="start"
+          sideOffset={6}
+          className="ttyd-status-bar__hover"
+          data-status-bar-hover={item.key}
+        >
+          {item.hover}
+        </TooltipContent>
+      </Tooltip>
+    );
+  }
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>{button}</DropdownMenuTrigger>

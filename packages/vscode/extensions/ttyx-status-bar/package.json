@@ -1,0 +1,24 @@
+{
+  "name": "status-bar",
+  "displayName": "ttyx Status Bar",
+  "description": "Publishes a status bar item through vscode.window.createStatusBarItem.",
+  "version": "1.151.0",
+  "publisher": "ttyx",
+  "license": "MIT",
+  "type": "commonjs",
+  "engines": {
+    "vscode": "^1.93.0"
+  },
+  "main": "./extension.js",
+  "activationEvents": [
+    "*"
+  ],
+  "contributes": {
+    "commands": [
+      {
+        "command": "ttyxStatusBar.hello",
+        "title": "ttyx Status Bar: Say Hello"
+      }
+    ]
+  }
+}

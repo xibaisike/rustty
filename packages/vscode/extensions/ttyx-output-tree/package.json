@@ -1,0 +1,36 @@
+{
+  "name": "output-tree",
+  "displayName": "ttyx Output and Views",
+  "description": "Publishes an output channel and a tree view through vscode.window.createOutputChannel and vscode.window.createTreeView.",
+  "version": "1.151.0",
+  "publisher": "ttyx",
+  "license": "MIT",
+  "type": "commonjs",
+  "engines": {
+    "vscode": "^1.93.0"
+  },
+  "main": "./extension.js",
+  "activationEvents": [
+    "*"
+  ],
+  "contributes": {
+    "commands": [
+      {
+        "command": "ttyxOutputTree.write",
+        "title": "ttyx Output: Write a line"
+      },
+      {
+        "command": "ttyxOutputTree.refresh",
+        "title": "ttyx Output: Refresh the view"
+      }
+    ],
+    "views": {
+      "explorer": [
+        {
+          "id": "ttyxOutputTree.items",
+          "name": "ttyx Items"
+        }
+      ]
+    }
+  }
+}

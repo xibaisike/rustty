@@ -1,7 +1,19 @@
 import { createRequire } from "node:module";
 import { createServer } from "node:net";
-
+import {
+  COMMANDS_EXECUTE_METHOD,
+  STATUS_BAR_ACTIVATE_METHOD,
+} from "./main-thread.js";
+import { OUTPUT_CLEAR_METHOD } from "./output-channels.js";
 import { startSession } from "./session.js";
+import {
+  TREE_VIEW_ACTIVATE_METHOD,
+  TREE_VIEW_GET_CHILDREN_METHOD,
+  TREE_VIEW_SET_CHECKBOX_METHOD,
+  TREE_VIEW_SET_EXPANDED_METHOD,
+  TREE_VIEW_SET_SELECTION_METHOD,
+  TREE_VIEW_SET_VISIBLE_METHOD,
+} from "./tree-views.js";
 import {
   authorityOf,
   decodePath,
@@ -21,7 +33,28 @@ export const EXIT_METHOD = "ttyx/exit";
 
 const MAX_REASON = 4096;
 const INVALID_PARAMS = -32602;
+const INTERNAL_ERROR = -32603;
 const LOOPBACK_HOSTS = new Set(["127.0.0.1", "::1"]);
+
+/** What the editor reports back about a tree view it shows, by method. */
+const TREE_VIEW_STATE_METHODS = Object.freeze({
+  [TREE_VIEW_SET_EXPANDED_METHOD]: (mainThread, params) =>
+    mainThread.treeViews.setExpanded(
+      params.viewId,
+      params.handle,
+      params.expanded,
+    ),
+  [TREE_VIEW_SET_SELECTION_METHOD]: (mainThread, params) =>
+    mainThread.treeViews.setSelection(
+      params.viewId,
+      params.selectedHandles,
+      params.focusedHandle,
+    ),
+  [TREE_VIEW_SET_VISIBLE_METHOD]: (mainThread, params) =>
+    mainThread.treeViews.setVisible(params.viewId, params.visible),
+  [TREE_VIEW_SET_CHECKBOX_METHOD]: (mainThread, params) =>
+    mainThread.treeViews.setCheckboxState(params.viewId, params.updates),
+});
 
 function bound(reason) {
   return String(reason ?? "").slice(0, MAX_REASON);
@@ -140,6 +173,92 @@ export async function startRelay({
     if (record.ended) return;
     await record.ready;
     if (record.ended || !record.session) return;
+    // A status item activation runs its command in the exthost; it is relay
+    // traffic, never forwarded to the language facade.
+    if (
+      frame?.method === STATUS_BAR_ACTIVATE_METHOD &&
+      frame.id === undefined
+    ) {
+      await record.session.mainThread.activateStatusBar(frame.params?.command);
+      return;
+    }
+    // So is executing a command the extensions registered; this one answers.
+    if (frame?.method === COMMANDS_EXECUTE_METHOD && frame.id !== undefined) {
+      const { id } = frame;
+      try {
+        const result = await record.session.mainThread.executeCommand(
+          frame.params?.id,
+          frame.params?.arguments,
+        );
+        if (record.ended) return;
+        record.stream.send({ jsonrpc: "2.0", id, result: result ?? null });
+      } catch (error) {
+        if (record.ended) return;
+        record.stream.send({
+          jsonrpc: "2.0",
+          id,
+          error: {
+            code: INTERNAL_ERROR,
+            message: bound(error?.message ?? error),
+          },
+        });
+      }
+      return;
+    }
+    // A tree view pulls its items from the exthost, and answers on its own id.
+    if (
+      frame?.method === TREE_VIEW_GET_CHILDREN_METHOD &&
+      frame.id !== undefined
+    ) {
+      const { id } = frame;
+      try {
+        const result = await record.session.mainThread.treeViews.getChildren(
+          frame.params?.viewId,
+          frame.params?.handles,
+        );
+        if (record.ended) return;
+        record.stream.send({ jsonrpc: "2.0", id, result });
+      } catch (error) {
+        if (record.ended) return;
+        record.stream.send({
+          jsonrpc: "2.0",
+          id,
+          error: {
+            code: INTERNAL_ERROR,
+            message: bound(error?.message ?? error),
+          },
+        });
+      }
+      return;
+    }
+    // A tree item was activated, or the editor reported what it shows. A view
+    // the exthost no longer knows is its own business, never the session's.
+    if (frame?.method === TREE_VIEW_ACTIVATE_METHOD && frame.id === undefined) {
+      try {
+        await record.session.mainThread.activateTreeItem(frame.params?.command);
+      } catch (error) {
+        log(
+          `VS Code relay: ${frame.method} failed: ${error?.message ?? error}`,
+        );
+      }
+      return;
+    }
+    const reportTreeState = TREE_VIEW_STATE_METHODS[frame?.method];
+    if (reportTreeState && frame.id === undefined) {
+      try {
+        await reportTreeState(record.session.mainThread, frame.params ?? {});
+      } catch (error) {
+        log(
+          `VS Code relay: ${frame.method} failed: ${error?.message ?? error}`,
+        );
+      }
+      return;
+    }
+    // The user cleared an output channel: the relay drops what it retained.
+    if (frame?.method === OUTPUT_CLEAR_METHOD && frame.id === undefined) {
+      record.session.mainThread.outputChannels.clearChannel(frame.params?.id);
+      return;
+    }
     // ttyx answers `ready` as soon as it reaches the relay, so the editor
     // speaks before the facade has paired; those frames are held, in order.
     await record.paired;
@@ -154,13 +273,17 @@ export async function startRelay({
       .catch((error) => end(record, error?.message ?? String(error)));
   }
 
-  function onFacadeFrame(record, frame) {
+  function pushToEditor(record, frame) {
     if (record.ended) return;
     if (!record.answered) {
       record.fromFacade.push(frame);
       return;
     }
     record.stream.send(frame);
+  }
+
+  function onFacadeFrame(record, frame) {
+    pushToEditor(record, frame);
   }
 
   function claimSession(stream, message) {
@@ -200,6 +323,8 @@ export async function startRelay({
       userDataDir,
       relayAddress,
       log,
+      notify: (method, params) =>
+        pushToEditor(record, { jsonrpc: "2.0", method, params }),
       timeouts,
     });
     record.ready = starting.then(() => undefined);

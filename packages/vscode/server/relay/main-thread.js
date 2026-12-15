@@ -2,7 +2,10 @@ import { readdir } from "node:fs/promises";
 import { join } from "node:path";
 
 import { globToRegExp, matchesSelector } from "./glob.js";
+import { markdownText } from "./markdown.js";
 import { NAME_BY_NID, NID } from "./nids.js";
+import { createOutputChannels } from "./output-channels.js";
+import { createTreeViews } from "./tree-views.js";
 import { decodePath, isDocumentPath, toRemoteUri } from "./uri.js";
 
 const SKIP_DIRECTORIES = new Set([
@@ -123,6 +126,58 @@ async function containsPattern(root, relative, depth, patterns, budget) {
   return false;
 }
 
+export const STATUS_BAR_SET_METHOD = "ttyx/statusBar/setEntry";
+export const STATUS_BAR_DISPOSE_METHOD = "ttyx/statusBar/disposeEntry";
+export const STATUS_BAR_ACTIVATE_METHOD = "ttyx/statusBar/activate";
+export const COMMANDS_REGISTER_METHOD = "ttyx/commands/register";
+export const COMMANDS_UNREGISTER_METHOD = "ttyx/commands/unregister";
+export const COMMANDS_EXECUTE_METHOD = "ttyx/commands/execute";
+
+// `color`/`backgroundColor` are a CSS color string or a ThemeColor.
+function statusColor(value) {
+  if (typeof value === "string") return value;
+  return value?.id;
+}
+
+// `$setEntry` wire order (ExtHostStatusBarEntry.update): entryId, id,
+// extensionId, name, text, tooltip, hasTooltipProvider, command, color,
+// backgroundColor, isLeftAligned, priority, accessibilityInformation.
+function statusEntry(args) {
+  const [
+    entryId,
+    id,
+    extensionId,
+    name,
+    text,
+    tooltip,
+    ,
+    command,
+    color,
+    backgroundColor,
+    isLeftAligned,
+    priority,
+  ] = args ?? [];
+  return {
+    entryId,
+    id,
+    extensionId,
+    name,
+    text: typeof text === "string" ? text : "",
+    tooltip: markdownText(tooltip),
+    command: command
+      ? {
+          id: command.id,
+          title: command.title,
+          arguments: command.arguments,
+        }
+      : null,
+    color: statusColor(color),
+    backgroundColor: statusColor(backgroundColor),
+    alignment: isLeftAligned ? "left" : "right",
+    priority: typeof priority === "number" ? priority : 0,
+  };
+}
+
 export function createMainThread({
   rpc,
   mirror,
@@ -130,13 +185,22 @@ export function createMainThread({
   root,
   timeoutMs = 25000,
   log = () => {},
+  notify = () => {},
+  contributedViews = {},
 }) {
   const providers = new Map();
   const commands = new Map();
   const diagnostics = new Map();
   const diagnosticUris = new Map();
   const unknown = new Set();
-  let outputChannelSequence = 0;
+  const outputChannels = createOutputChannels({ notify });
+  const treeViews = createTreeViews({
+    rpc,
+    notify,
+    log,
+    contributedViews,
+    timeoutMs,
+  });
 
   function register(method, handle, selector) {
     if (!providers.has(method)) providers.set(method, new Map());
@@ -219,6 +283,17 @@ export function createMainThread({
       default:
         return undefined;
     }
+  }
+
+  // A contributed command lives in the exthost; the relay only forwards it,
+  // with the arguments the caller passed spread the way the exthost expects.
+  function runContributed(id, args) {
+    return rpc.call(
+      NID.ExtHostCommands,
+      "$executeContributedCommand",
+      [id, ...(Array.isArray(args) ? args : [])],
+      { timeoutMs },
+    );
   }
 
   async function executeProviderCommand(id, args) {
@@ -347,27 +422,42 @@ export function createMainThread({
   }
 
   const handlers = {
+    ...outputChannels.handlers,
+    ...treeViews.handlers,
     "MainThreadCommands.$registerCommand": (id, extensionId) => {
-      commands.set(id, { extensionId });
+      if (typeof id !== "string" || id === "") return undefined;
+      const owner = extensionId?.value ?? extensionId;
+      commands.set(id, { extensionId: owner });
+      notify(COMMANDS_REGISTER_METHOD, {
+        id,
+        extensionId: typeof owner === "string" ? owner : null,
+      });
       return undefined;
     },
     "MainThreadCommands.$unregisterCommand": (id) => {
-      commands.delete(id);
+      if (typeof id !== "string" || !commands.delete(id)) return undefined;
+      notify(COMMANDS_UNREGISTER_METHOD, { id });
       return undefined;
     },
     "MainThreadCommands.$fireCommandActivationEvent": () => undefined,
     "MainThreadCommands.$getCommands": () => [...commands.keys()],
     "MainThreadCommands.$executeCommand": (id, args) =>
-      executeProviderCommand(id, args),
+      FEATURES[id]
+        ? executeProviderCommand(id, args)
+        : commands.has(id)
+          ? runContributed(id, args)
+          : undefined,
     "MainThreadDiagnostics.$changeMany": (owner, entries) =>
       changeMany(owner, entries),
     "MainThreadDiagnostics.$clear": (owner) => clearDiagnostics(owner),
-    "MainThreadOutputService.$register": () =>
-      `ttyx-relay-output-${++outputChannelSequence}`,
-    "MainThreadLogger.$createLogger": () => undefined,
-    "MainThreadLogger.$log": () => undefined,
-    "MainThreadLogger.$flush": () => undefined,
-    "MainThreadLogger.$setVisibility": () => undefined,
+    "MainThreadStatusBar.$setEntry": (...args) => {
+      notify(STATUS_BAR_SET_METHOD, statusEntry(args));
+      return undefined;
+    },
+    "MainThreadStatusBar.$disposeEntry": (entryId) => {
+      notify(STATUS_BAR_DISPOSE_METHOD, { entryId });
+      return undefined;
+    },
     "MainThreadStorage.$getValue": () => undefined,
     "MainThreadStorage.$setValue": () => undefined,
     "MainThreadWindow.$getInitialState": () => ({
@@ -428,6 +518,31 @@ export function createMainThread({
     commands,
     unknown,
     root,
+    outputChannels,
+    treeViews,
+
+    // A status item was activated in the bar: run its command in the exthost.
+    // The internal command id/arguments came straight from `$setEntry`, so the
+    // delegating command (for commands with arguments) resolves there too.
+    activateStatusBar(command) {
+      if (!command || typeof command.id !== "string") return undefined;
+      return runContributed(command.id, command.arguments);
+    },
+
+    // A tree item was activated: its command came from `$getChildren`, already
+    // in the exthost's internal form, exactly like a status item's.
+    activateTreeItem(command) {
+      if (!command || typeof command.id !== "string") return undefined;
+      return runContributed(command.id, command.arguments);
+    },
+
+    // The editor asked for a command the extensions registered; an id the
+    // exthost never registered is the caller's mistake, not a silent no-op.
+    executeCommand(id, args) {
+      if (typeof id !== "string" || !commands.has(id))
+        throw new Error(`the command "${id}" is not registered`);
+      return runContributed(id, args);
+    },
 
     dispatch(nid, method, args) {
       const name = NAME_BY_NID[nid] ?? `nid${nid}`;

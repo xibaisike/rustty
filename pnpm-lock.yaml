@@ -259,6 +259,13 @@ importers:
       '@rustty/vscode-server-worker':
         specifier: 1.151.0
         version: 1.151.0(@xterm/xterm@6.1.0-beta.340)(supports-color@7.1.0)(tslib@2.9.1)
+      yazl:
+        specifier: 2.4.3
+        version: 2.4.3
+    devDependencies:
+      yauzl:
+        specifier: 3.3.1
+        version: 3.3.1
 
   packages/xterm-kit:
     dependencies:

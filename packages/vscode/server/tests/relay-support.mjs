@@ -76,6 +76,7 @@ export async function startFixtureRuntime(options = {}) {
     extensions = null,
     refuseUpgrade = false,
     refuseManagement = false,
+    exthostDispatch = () => undefined,
   } = options;
   const connections = [];
   const managementCalls = [];
@@ -109,7 +110,9 @@ export async function startFixtureRuntime(options = {}) {
     )
       return environment();
     if (channelName === "remoteExtensionsScanner" && name === "scanExtensions")
-      return extensions ?? [fixtureExtension(authority)];
+      return typeof extensions === "function"
+        ? extensions(authority)
+        : (extensions ?? [fixtureExtension(authority)]);
     return undefined;
   }
 
@@ -162,7 +165,13 @@ export async function startFixtureRuntime(options = {}) {
           method,
           args,
         });
-        return undefined;
+        return exthostDispatch({
+          nid,
+          name: NAME_BY_NID[nid] ?? `nid${nid}`,
+          method,
+          args,
+          record,
+        });
       },
     });
     record.rpc = rpc;

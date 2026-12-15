@@ -59,11 +59,14 @@ function TooltipProvider({ delayDuration = 0, skipDelayDuration, delay, closeDel
 
 type TooltipRootProps = React.ComponentProps<typeof BaseTooltip.Root> & {
   delayDuration?: number;
+  /** How long the popup stays open after the pointer leaves the trigger, so
+   * a hoverable popup can be reached. */
+  closeDelay?: number;
 };
 
 type TooltipChangeEventDetails = Parameters<NonNullable<TooltipRootProps["onOpenChange"]>>[1];
 
-function Tooltip({ delayDuration, open, onOpenChange, ...props }: TooltipRootProps) {
+function Tooltip({ delayDuration, closeDelay, open, onOpenChange, ...props }: TooltipRootProps) {
   const [longPressOpen, setLongPressOpen] = React.useState(false);
   const longPressTimeoutRef = React.useRef<number | null>(null);
   const closeTimeoutRef = React.useRef<number | null>(null);
@@ -186,11 +189,15 @@ function Tooltip({ delayDuration, open, onOpenChange, ...props }: TooltipRootPro
     </LongPressTooltipContext.Provider>
   );
 
-  if (delayDuration === undefined) {
+  if (delayDuration === undefined && closeDelay === undefined) {
     return tooltip;
   }
 
-  return <TooltipProvider delayDuration={delayDuration}>{tooltip}</TooltipProvider>;
+  return (
+    <TooltipProvider delayDuration={delayDuration} closeDelay={closeDelay}>
+      {tooltip}
+    </TooltipProvider>
+  );
 }
 
 function TooltipTrigger({

@@ -26,6 +26,8 @@ const KIT_AUTHORED: Record<string, string> = {
     "minimized floating-zone pill bar, kit-authored over the zone frame grammar",
   "src/surfaces/dock/dock-status-bar.tsx":
     "shell bottom status strip, kit-authored over the dock chrome grammar",
+  "src/surfaces/dock/dock-output.tsx":
+    "output channel panel, kit-authored over the dock chrome grammar",
   "src/surfaces/dock/dock-zone-header.tsx":
     "shared dock zone header title/rename/window controls, kit-authored over the zone frame grammar",
   "src/surfaces/dock/use-minimize-flight.ts":

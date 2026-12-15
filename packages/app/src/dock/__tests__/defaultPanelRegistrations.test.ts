@@ -32,11 +32,15 @@ describe("default panel registrations (sidebar-placement delta)", () => {
     // editor/diff/terminal: stage 3's multi-instance surfaces, registered so
     // zones can title them and the rail can list them (default right).
     // notebook: the agent-notebook surface (add-agent-notebook-mvp, 10.1).
+    // output/ext-views: what the followed session's extensions write and
+    // contribute (createOutputChannel / createTreeView).
     expect(surfaces.map((p) => p.id)).toEqual([
       "info",
       "files",
       "search",
       "git",
+      "output",
+      "ext-views",
       "editor",
       "diff",
       "terminal",

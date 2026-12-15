@@ -207,6 +207,23 @@ export interface UiKitEmptyStateStrings {
   emptyDescription: string;
 }
 
+export interface UiKitOutputStrings {
+  /** Accessible name of the channel strip. */
+  channelsLabel: string;
+  /** Accessible name of the content region while no channel is active. */
+  contentLabel: string;
+  /** The action that empties the active channel. */
+  clear: string;
+  /** The toggle that wraps long lines. */
+  wrap: string;
+  /** Shown while no channel exists. */
+  noChannelsTitle: string;
+  noChannelsDescription: string;
+  /** Shown while the active channel has written nothing yet. */
+  emptyTitle: string;
+  emptyDescription: string;
+}
+
 export interface UiKitStrings {
   /** Dialog and overlay close button label. */
   close: string;
@@ -241,6 +258,8 @@ export interface UiKitStrings {
   dock: UiKitDockStrings;
   /** The empty-state surface's idle/empty placeholder copy. */
   emptyState: UiKitEmptyStateStrings;
+  /** The output panel's copy. */
+  output: UiKitOutputStrings;
 }
 
 export const DEFAULT_STRINGS: UiKitStrings = {
@@ -394,6 +413,16 @@ export const DEFAULT_STRINGS: UiKitStrings = {
     emptyTitle: "No results",
     emptyDescription: "Nothing matches your search.",
   },
+  output: {
+    channelsLabel: "Output channels",
+    contentLabel: "Output",
+    clear: "Clear output",
+    wrap: "Wrap lines",
+    noChannelsTitle: "No output channels",
+    noChannelsDescription: "Output an extension writes appears here.",
+    emptyTitle: "Nothing written yet",
+    emptyDescription: "This channel has no output.",
+  },
 };
 
 export interface UiKitContextValue {
@@ -420,6 +449,7 @@ export type UiKitStringOverrides = Partial<
     | "editor"
     | "dock"
     | "emptyState"
+    | "output"
   >
 > & {
   tabs?: Partial<UiKitTabsStrings>;
@@ -429,6 +459,7 @@ export type UiKitStringOverrides = Partial<
   editor?: Partial<UiKitEditorStrings>;
   dock?: Partial<UiKitDockStrings>;
   emptyState?: Partial<UiKitEmptyStateStrings>;
+  output?: Partial<UiKitOutputStrings>;
 };
 
 export interface UiKitProviderProps {
@@ -466,6 +497,7 @@ export function UiKitProvider({
         editor: { ...DEFAULT_STRINGS.editor, ...strings?.editor },
         dock: { ...DEFAULT_STRINGS.dock, ...strings?.dock },
         emptyState: { ...DEFAULT_STRINGS.emptyState, ...strings?.emptyState },
+        output: { ...DEFAULT_STRINGS.output, ...strings?.output },
       },
       direction: direction ?? "ltr",
       alwaysShowScrollbars: alwaysShowScrollbars ?? false,

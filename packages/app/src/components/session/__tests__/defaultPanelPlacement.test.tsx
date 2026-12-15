@@ -1,15 +1,15 @@
 import { beforeEach, describe, expect, test } from "vitest";
 import {
+  activeSurfaceOfZone,
+  getSurfaceZonesState,
+  resetSurfaceZonesStoreForTests,
+} from "../../../dock/controller/SurfaceZonesController";
+import {
   getLeftRailPanels,
   getSurfacePanels,
   panelDefaultZone,
   resetSidebarRegistry,
 } from "../../../dock/surface/SidebarRegistry";
-import {
-  activeSurfaceOfZone,
-  getSurfaceZonesState,
-  resetSurfaceZonesStoreForTests,
-} from "../../../dock/controller/SurfaceZonesController";
 import { registerDefaultSidebarPanels } from "..";
 
 type Config = Parameters<typeof registerDefaultSidebarPanels>[0];
@@ -39,12 +39,15 @@ describe("default sidebar placement (sidebar-placement spec)", () => {
     registerDefaultSidebarPanels(config);
     const surfaces = getSurfacePanels();
     // The stage-3 multi-instance surfaces trail the user panels (default
-    // right); notebook joins them (add-agent-notebook-mvp, 10.1).
+    // right); notebook joins them (add-agent-notebook-mvp, 10.1); the
+    // extension surfaces follow git (createOutputChannel / createTreeView).
     expect(surfaces.map((p) => p.id)).toEqual([
       "info",
       "files",
       "search",
       "git",
+      "output",
+      "ext-views",
       "editor",
       "diff",
       "terminal",

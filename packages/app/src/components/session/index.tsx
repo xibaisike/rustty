@@ -1,5 +1,6 @@
 import type { ITerminalOptions } from "@xterm/xterm";
 import { useEffect, useRef } from "react";
+import { VscFiles } from "react-icons/vsc";
 import { installActiveSessionSync } from "../../dock/activeSessionSync";
 import { setAppConfig } from "../../dock/appConfig";
 import { DockShell } from "../../dock/components/shell/DockShell";
@@ -32,8 +33,8 @@ import { registerInfoPanel } from "../info/registerInfoPanel";
 import { registerProcessPortSections } from "../info/registerProcessPortSections";
 import { registerSnapshotsSection } from "../info/registerSnapshotsSection";
 import type { ClientOptions, FlowControl } from "../terminal/xterm";
+import { registerExtPanels } from "../vscode/registerExtPanels";
 import { SessionListPanel } from "./SessionListPanel";
-import { VscFiles } from "react-icons/vsc";
 
 interface Props {
   wsBase: string;
@@ -82,6 +83,7 @@ export function registerDefaultSidebarPanels(config: {
     content: () => <FileSearchPanel />,
   });
   registerGitPanel();
+  registerExtPanels();
 
   // The multi-instance surfaces (stage 3): registered so zones can title
   // them and the rail can list them, but their content is content-driven —

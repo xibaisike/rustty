@@ -542,6 +542,65 @@ async fn response(
 }
 
 #[tokio::test]
+async fn stop_parks_the_supervisor_and_start_resumes_it() {
+    let fixture = Fixture::new("ready").await;
+    let manager = fixture.manager();
+    let pid = state(&manager, ServerState::Running).await.pid.unwrap();
+
+    let stopped = manager.stop_server().await.unwrap();
+    assert_eq!(stopped.state, ServerState::Stopped);
+    assert!(stopped.pid.is_none());
+    assert!(stopped.base_url.is_none());
+    gone(pid).await;
+
+    // A parked supervisor neither recovers nor restarts on its own.
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    assert_eq!(manager.status().state, ServerState::Stopped);
+
+    let started = manager.start().await.unwrap();
+    assert_eq!(started.state, ServerState::Running);
+    assert_ne!(started.pid, Some(pid));
+
+    // Starting a running server leaves the process alone.
+    assert_eq!(manager.start().await.unwrap().pid, started.pid);
+
+    manager.stop().await;
+    descendants_gone(&fixture).await;
+}
+
+#[tokio::test]
+async fn logs_carry_child_output_while_status_never_does() {
+    let fixture = Fixture::new("fail").await;
+    let manager = fixture.manager();
+    state(&manager, ServerState::Failed).await;
+
+    let lines = timeout(Duration::from_secs(5), async {
+        loop {
+            let lines = manager.logs(0);
+            if lines
+                .iter()
+                .any(|line| line.text.contains("PRIVATE CHILD LOG"))
+            {
+                return lines;
+            }
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+    })
+    .await
+    .expect("the child's output reached the log");
+    assert!(lines.iter().any(|line| line.stream == "supervisor"));
+    assert!(lines.windows(2).all(|pair| pair[0].id < pair[1].id));
+
+    // Polling with `after` returns only what is newer.
+    assert!(manager.logs(lines.last().unwrap().id).is_empty());
+
+    assert!(!serde_json::to_string(&manager.status())
+        .unwrap()
+        .contains("PRIVATE CHILD LOG"));
+    manager.stop().await;
+}
+
+#[tokio::test]
 async fn api_disabled_base_path_auth_and_cross_origin() {
     let mut config = Config::test_default();
     config.base_path = "/mounted".into();
@@ -551,9 +610,12 @@ async fn api_disabled_base_path_auth_and_cross_origin() {
     let app = crate::build_app(config).await.unwrap();
     for (method, path) in [
         ("GET", "status"),
+        ("GET", "logs"),
         ("GET", "extensions"),
         ("POST", "extensions/sync"),
         ("POST", "restart"),
+        ("POST", "start"),
+        ("POST", "stop"),
     ] {
         let uri = format!("/mounted/api/vscode/{path}");
         assert_eq!(
@@ -565,7 +627,10 @@ async fn api_disabled_base_path_auth_and_cross_origin() {
             StatusCode::UNAUTHORIZED
         );
         let (status, value) = response(&app, method, &uri, Some(&token), None).await;
-        if path == "status" {
+        if path == "logs" {
+            assert_eq!(status, StatusCode::OK);
+            assert!(value["lines"].as_array().unwrap().is_empty());
+        } else if path == "status" {
             assert_eq!(status, StatusCode::OK);
             assert_eq!(value["state"], "not_configured");
         } else {
@@ -613,7 +678,7 @@ async fn api_fixture_reports_starting_running_inventory_restart_and_sync() {
     assert_eq!(value["installResults"].as_array().unwrap().len(), 3);
     assert_eq!(value["baseUrl"], status.base_url.unwrap());
     let calls = fixture.calls().len();
-    for path in ["restart", "extensions/sync"] {
+    for path in ["restart", "extensions/sync", "start", "stop"] {
         assert_eq!(
             response(
                 &app,
@@ -959,6 +1024,7 @@ async fn the_child_path_contains_the_toolchain_directories() {
         &[],
         &groups,
         Some(base.as_os_str()),
+        &Logs::default(),
     )
     .unwrap();
     assert!(child.child.wait().await.unwrap().success());

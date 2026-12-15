@@ -1,3 +1,4 @@
+use super::logs::Logs;
 use crate::lsp::toolchain::augmented_path;
 use std::{
     collections::BTreeSet,
@@ -75,6 +76,7 @@ impl Process {
         launcher: &Path,
         args: &[OsString],
         groups: &Arc<Mutex<Groups>>,
+        logs: &Logs,
     ) -> Result<Self, String> {
         Self::spawn_with_path(
             node,
@@ -82,6 +84,7 @@ impl Process {
             args,
             groups,
             std::env::var_os("PATH").as_deref(),
+            logs,
         )
     }
 
@@ -94,6 +97,7 @@ impl Process {
         args: &[OsString],
         groups: &Arc<Mutex<Groups>>,
         base: Option<&OsStr>,
+        logs: &Logs,
     ) -> Result<Self, String> {
         let mut locked = groups.lock().unwrap();
         if locked.closed {
@@ -129,8 +133,16 @@ impl Process {
         })?;
         let pid = child.id().ok_or("VS Code child has no pid")?;
         locked.pids.insert(pid);
-        let stdout = tokio::spawn(capture(child.stdout.take().unwrap()));
-        let stderr = tokio::spawn(capture(child.stderr.take().unwrap()));
+        let stdout = tokio::spawn(capture(
+            child.stdout.take().unwrap(),
+            "stdout",
+            logs.clone(),
+        ));
+        let stderr = tokio::spawn(capture(
+            child.stderr.take().unwrap(),
+            "stderr",
+            logs.clone(),
+        ));
         Ok(Self {
             child,
             group: Some(Group {
@@ -180,8 +192,9 @@ async fn finish(task: &mut Option<JoinHandle<Vec<u8>>>) -> Vec<u8> {
     }
 }
 
-async fn capture(mut reader: impl AsyncRead + Unpin) -> Vec<u8> {
+async fn capture(mut reader: impl AsyncRead + Unpin, stream: &'static str, logs: Logs) -> Vec<u8> {
     let mut bytes = Vec::new();
+    let mut pending: Vec<u8> = Vec::new();
     let mut buffer = [0; 4096];
     loop {
         match reader.read(&mut buffer).await {
@@ -189,8 +202,21 @@ async fn capture(mut reader: impl AsyncRead + Unpin) -> Vec<u8> {
             Ok(n) => {
                 let remaining = OUTPUT_LIMIT.saturating_sub(bytes.len());
                 bytes.extend_from_slice(&buffer[..n.min(remaining)]);
+                pending.extend_from_slice(&buffer[..n]);
+                while let Some(end) = pending.iter().position(|byte| *byte == b'\n') {
+                    let line: Vec<u8> = pending.drain(..=end).collect();
+                    logs.push(stream, &String::from_utf8_lossy(&line));
+                }
+                // A child that never writes a newline still lands in the log.
+                if pending.len() > OUTPUT_LIMIT {
+                    logs.push(stream, &String::from_utf8_lossy(&pending));
+                    pending.clear();
+                }
             }
         }
+    }
+    if !pending.is_empty() {
+        logs.push(stream, &String::from_utf8_lossy(&pending));
     }
     bytes
 }

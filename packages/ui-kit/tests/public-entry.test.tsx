@@ -120,6 +120,7 @@ const EXPECTED_EXPORTS = [
   "DOCK_SIDEBAR_MIN_WIDTH",
   "DOCK_SIDEBAR_MAX_WIDTH",
   "DockTabs",
+  "DockOutput",
   "useDockSidebarPeek",
   "useDockShellKeyboard",
   "isHeldOpen",

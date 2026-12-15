@@ -177,6 +177,11 @@ export {
   type DockFloatingZoneFrameProps,
 } from "./surfaces/dock/dock-floating-zone-frame";
 export {
+  DockOutput,
+  type DockOutputChannel,
+  type DockOutputProps,
+} from "./surfaces/dock/dock-output";
+export {
   isHeldOpen,
   isPortalledPopup,
   POPUP_SELECTOR,

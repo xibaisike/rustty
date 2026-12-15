@@ -48,12 +48,31 @@ function extensionId(extension) {
   return identifier?.value ?? extension?.id;
 }
 
+/** The title each contributed view ships with, by view id. A tree view's
+ * registration carries none, and the exthost only sends a title once the
+ * extension sets one, so the manifest is where a view's first title lives. */
+function contributedViews(extensions) {
+  const titles = {};
+  for (const extension of extensions) {
+    const views = extension?.contributes?.views;
+    if (!views || typeof views !== "object") continue;
+    for (const location of Object.values(views)) {
+      for (const view of Array.isArray(location) ? location : []) {
+        if (typeof view?.id === "string" && typeof view.name === "string")
+          titles[view.id] = view.name;
+      }
+    }
+  }
+  return titles;
+}
+
 export async function startSession({
   root,
   runtime,
   userDataDir,
   relayAddress,
   log = () => {},
+  notify = () => {},
   timeouts = {},
 }) {
   const limits = { ...DEFAULT_TIMEOUTS, ...timeouts };
@@ -200,6 +219,8 @@ export async function startSession({
       root: folderPath,
       timeoutMs: limits.provider,
       log,
+      notify,
+      contributedViews: contributedViews(allExtensions),
     });
 
     const { settings } = await readUserSettings(userDataDir, log);
