@@ -29,6 +29,11 @@ export interface VscodeStatus {
   relayAddress: string | null;
   restarts: number;
   lastError: string | null;
+  /**
+   * The server's opt-in for ttyx's own browser extension host. Absent on a
+   * payload that predates the flag, which reads as off.
+   */
+  browserExtensionHost?: boolean;
 }
 
 export interface VscodeLogLine {
@@ -77,6 +82,11 @@ function boolean(value: unknown, label: string): boolean {
   return value;
 }
 
+function optionalBoolean(value: unknown, label: string): boolean | undefined {
+  if (value === undefined) return undefined;
+  return boolean(value, label);
+}
+
 function number(value: unknown, label: string): number {
   if (typeof value !== "number" || !Number.isFinite(value)) {
     throw new Error(`${label} response is malformed.`);
@@ -117,6 +127,10 @@ export function parseVscodeStatus(value: unknown): VscodeStatus {
     relayAddress: nullableString(response.relayAddress, "VS Code status"),
     restarts: number(response.restarts, "VS Code status"),
     lastError: nullableString(response.lastError, "VS Code status"),
+    browserExtensionHost: optionalBoolean(
+      response.browserExtensionHost,
+      "VS Code status",
+    ),
   };
 }
 

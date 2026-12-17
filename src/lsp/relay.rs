@@ -567,11 +567,13 @@ setInterval(() => {}, 1000);
             pid: Some(1),
             base_url: Some("http://127.0.0.1:1".into()),
             relay_address,
+            pipe_address: None,
             restarts: 0,
             last_error: None,
             extensions_dir: extensions_dir.to_path_buf(),
             vsix_dir: None,
             install_results: Vec::new(),
+            browser_extension_host: false,
         }
     }
 

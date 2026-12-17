@@ -1,5 +1,5 @@
 import { createWriteStream } from "node:fs";
-import { mkdir, readdir, readFile } from "node:fs/promises";
+import { mkdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -8,8 +8,9 @@ const SOURCE = fileURLToPath(
 );
 const DIRECTORY = "ttyx-facade";
 const NAME = "ttyx-language-facade";
-// The facade's own tests live beside its source and never ship in the archive.
-const EXCLUDED = new Set(["tests"]);
+// The archive ships the manifest and the bundled entry `scripts/build-facade.mjs`
+// emits; the TypeScript sources and the tests stay in the workspace.
+const SHIPPED = ["package.json", "out/extension.js"];
 
 const CONTENT_TYPES = `<?xml version="1.0" encoding="utf-8"?>
 <Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
@@ -56,21 +57,6 @@ function vsixManifest(manifest) {
 `;
 }
 
-async function collect(directory, prefix = "") {
-  const entries = await readdir(directory, { withFileTypes: true });
-  const files = [];
-  for (const entry of entries.sort((a, b) => (a.name < b.name ? -1 : 1))) {
-    if (!prefix && EXCLUDED.has(entry.name)) continue;
-    const path = prefix ? `${prefix}/${entry.name}` : entry.name;
-    if (entry.isDirectory()) {
-      files.push(...(await collect(join(directory, entry.name), path)));
-    } else if (entry.isFile()) {
-      files.push({ path, source: join(directory, entry.name) });
-    }
-  }
-  return files;
-}
-
 /**
  * Write the facade extension as a versioned VSIX beneath the user data
  * directory and describe it for the caller: the extension id the inventory
@@ -94,10 +80,10 @@ export async function writeFacadePackage(userDataDir) {
       contents: Buffer.from(vsixManifest(manifest)),
     },
   ];
-  for (const file of await collect(SOURCE)) {
+  for (const name of SHIPPED) {
     entries.push({
-      path: `extension/${file.path}`,
-      contents: await readFile(file.source),
+      path: `extension/${name}`,
+      contents: await readFile(join(SOURCE, name)),
     });
   }
   const { ZipFile } = await import("yazl");

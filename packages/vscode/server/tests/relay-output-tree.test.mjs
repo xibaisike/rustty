@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { NID } from "../relay/nids.js";
+import { NID } from "@ttyx/vscode-protocol";
 import {
   connectFacade,
   connectSession,

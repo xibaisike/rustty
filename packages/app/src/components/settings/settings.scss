@@ -814,6 +814,10 @@
   // ---- VS Code server (Settings → Server) ------------------------------------
 
   &__vscode {
+    // Both tab panels stand at this height, so switching tabs never moves
+    // the block under the pointer.
+    --vscode-panel-h: 200px;
+
     display: flex;
     flex-direction: column;
     gap: 12px;
@@ -822,9 +826,58 @@
     border-top: 1px solid var(--interactive-border);
   }
 
-  &__vscode-log {
+  &__vscode-panel {
+    height: var(--vscode-panel-h);
+    overflow-y: auto;
+
+    &[hidden] {
+      display: none;
+    }
+  }
+
+  &__vscode-lifecycle {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    height: 100%;
+
+    // The one control holds the panel's foot, where the log box ends, so it
+    // stays put across states and across the tab swap.
+    .ttyd-settings__actions {
+      margin-top: auto;
+    }
+  }
+
+  &__vscode-facts {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
     margin: 0;
-    max-height: 220px;
+  }
+
+  &__vscode-fact {
+    display: grid;
+    grid-template-columns: 104px minmax(0, 1fr);
+    gap: 12px;
+    align-items: baseline;
+    font-size: 12px;
+    line-height: 1.5;
+
+    dt {
+      color: var(--color-text-muted);
+    }
+
+    dd {
+      min-width: 0;
+      margin: 0;
+      font-variant-numeric: tabular-nums;
+      overflow-wrap: anywhere;
+      color: var(--color-text);
+    }
+  }
+
+  &__vscode-log {
+    height: var(--vscode-panel-h);
     overflow: auto;
     padding: 8px 10px;
     border: 1px solid var(--interactive-border);
@@ -833,9 +886,34 @@
     font-family: var(--font-mono, monospace);
     font-size: 11px;
     line-height: 1.5;
+    color: var(--color-text-muted);
+
+    &:focus-visible {
+      outline: none;
+      box-shadow: 0 0 0 3px
+        color-mix(in srgb, var(--primary) 16%, transparent);
+    }
+  }
+
+  &__vscode-line {
+    display: grid;
+    grid-template-columns: 72px minmax(0, 1fr);
+    gap: 8px;
+    margin: 0;
     white-space: pre-wrap;
     word-break: break-word;
+  }
+
+  &__vscode-stream {
     color: var(--color-text-muted);
+  }
+
+  &__vscode-line[data-stream="supervisor"] &__vscode-stream {
+    color: var(--color-text);
+  }
+
+  &__vscode-line[data-stream="stderr"] &__vscode-stream {
+    color: var(--destructive);
   }
 
   // ---- Lists, cards, fields (Hotkeys, Files, LSP, Agents, Skills) ------------

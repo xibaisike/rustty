@@ -5,19 +5,21 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 
-import { decodeMessage, deserialize, serialize } from "../relay/channel.js";
+import {
+  decodeMessage,
+  deserialize,
+  NAME_BY_NID,
+  NID,
+  Rpc,
+  serialize,
+  Wire,
+} from "@ttyx/vscode-protocol";
 import { startRelay } from "../relay/index.js";
-import { NAME_BY_NID, NID, Rpc } from "../relay/rpc.js";
 import { authorityOf } from "../relay/uri.js";
-import { Wire } from "../relay/wire.js";
 
 const require = createRequire(import.meta.url);
-const {
-  MessageStream,
-} = require("../../extensions/ttyx-language-facade/framing.js");
-const {
-  parseAddress,
-} = require("../../extensions/ttyx-language-facade/pairing.js");
+const { MessageStream } = require("../../common/framing.js");
+const { parseAddress } = require("../../common/pairing.js");
 
 const UPGRADE_RESPONSE =
   "HTTP/1.1 101 Switching Protocols\r\n" +

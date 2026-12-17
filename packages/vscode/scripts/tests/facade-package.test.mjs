@@ -93,11 +93,9 @@ test("the facade archive is a valid extension package matching the facade manife
   );
   assert.deepEqual(packaged, facadeManifest);
 
-  // Every facade file ships under extension/, and nothing else does.
-  const expected = (await readdir(facadeDirectory, { withFileTypes: true }))
-    .filter((entry) => entry.isFile())
-    .map((entry) => `extension/${entry.name}`)
-    .sort();
+  // The manifest and the bundled entry ship under extension/, and nothing else
+  // does: the TypeScript sources and the tests stay in the workspace.
+  const expected = ["extension/out/extension.js", "extension/package.json"];
   assert.deepEqual(
     [...entries.keys()].filter((name) => name.startsWith("extension/")).sort(),
     expected,

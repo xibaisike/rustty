@@ -46,6 +46,7 @@ const MONACO_MIME: Record<string, string> = {
  * mirroring the kit's document.baseURI-based default.
  */
 function monacoStaticAssets(): Plugin {
+  let buildOutDir = path.resolve(appDir, "dist");
   type Req = { url?: string; method?: string };
   type Res = {
     statusCode?: number;
@@ -88,8 +89,9 @@ function monacoStaticAssets(): Plugin {
     name: "ttyx-monaco-static-assets",
     // Fail fast with the remedy instead of a runtime 404 storm (spec
     // scenario: "Missing artifact fails with a pointer").
-    configResolved() {
+    configResolved(config) {
       assertMonacoArtifact();
+      buildOutDir = config.build.outDir;
     },
     configureServer(server) {
       server.middlewares.use((req, res, next) => serveMonaco(req, res, next));
@@ -98,7 +100,7 @@ function monacoStaticAssets(): Plugin {
       server.middlewares.use((req, res, next) => serveMonaco(req, res, next));
     },
     async closeBundle() {
-      await cp(monacoArtifactDir, path.resolve(appDir, "dist/monaco"), {
+      await cp(monacoArtifactDir, path.resolve(buildOutDir, "monaco"), {
         recursive: true,
       });
     },
@@ -268,10 +270,7 @@ export default defineConfig({
       // real path under deps/, outside appDir. ui-kit/xterm-kit resolve to
       // their real packages/* dirs through the file: links (dedupe above).
       allow: [appDir, uiKitDir, xtermKitDir, xtermDir],
-    },
-    allowedHosts: [
-      "2237278-proxy-9000.dsw-gateway-cn-hangzhou.data.aliyuncs.com",
-    ],
+    }
   },
   build: {
     sourcemap: isWatchMode,

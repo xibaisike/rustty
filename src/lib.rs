@@ -384,6 +384,34 @@ fn app_router(config: Arc<Config>, state: AppState) -> Router {
         .route(&format!("{}/", base), get(index_handler))
         .route(&format!("{}/*path", base), get(static_handler));
 
+    // Extension-host resources. Mounted only with --browser-extension-host, so
+    // with the flag off no extension code is served and no static asset is
+    // shadowed by these paths.
+    if config.browser_extension_host {
+        app = app
+            .route(
+                &format!("{}/ext/*path", base),
+                get(vscode::resources::extension_resource).layer(middleware::from_fn_with_state(
+                    config.clone(),
+                    auth_middleware,
+                )),
+            )
+            .route(
+                &format!("{}/ext-host/extensionHostWorkerMain.js", base),
+                get(vscode::resources::worker_bundle).layer(middleware::from_fn_with_state(
+                    config.clone(),
+                    auth_middleware,
+                )),
+            )
+            .route(
+                &format!("{}/ws/ext-host", base),
+                get(ext_host_ws_handler).layer(middleware::from_fn_with_state(
+                    config.clone(),
+                    auth_middleware,
+                )),
+            );
+    }
+
     if state.file_service.is_some() {
         app = app
             .nest(
@@ -810,6 +838,22 @@ async fn lsp_ws_handler(
     upgrade.on_upgrade(move |socket| lsp::ws::handle(socket, config, lsp, vscode, query))
 }
 
+/// `/ws/ext-host` upgrade: one node extension-host session per socket. The
+/// route sits behind the shared auth middleware and forwards the extension-host
+/// leg's binary frames to ttyx's pipe byte for byte; it speaks no protocol of
+/// its own.
+async fn ext_host_ws_handler(
+    upgrade: WebSocketUpgrade,
+    State(state): State<AppState>,
+    headers: HeaderMap,
+) -> Response {
+    if state.config.check_origin && origin_rejected(&headers) {
+        return (StatusCode::FORBIDDEN, "origin mismatch").into_response();
+    }
+    let vscode = state.vscode.clone();
+    upgrade.on_upgrade(move |socket| vscode::pipe::handle(socket, vscode))
+}
+
 /// The `--check-origin` verdict shared by the WS upgrade handlers.
 fn origin_rejected(headers: &HeaderMap) -> bool {
     let origin = headers
@@ -917,7 +961,17 @@ async fn static_handler(
             let mime = mime_guess::from_path(&full)
                 .first_or_octet_stream()
                 .to_string();
-            return ([(axum::http::header::CONTENT_TYPE, mime)], content).into_response();
+            return (
+                [
+                    (axum::http::header::CONTENT_TYPE, mime),
+                    (
+                        axum::http::header::CACHE_CONTROL,
+                        "public, max-age=86400".to_string(),
+                    ),
+                ],
+                content,
+            )
+                .into_response();
         }
     }
     (StatusCode::NOT_FOUND, "").into_response()
@@ -1058,6 +1112,7 @@ mod tests {
             vscode_vsix_dir: None,
             vscode_server_port: 0,
             vscode_lsp_port: 0,
+            browser_extension_host: false,
             command: vec![],
         }
     }

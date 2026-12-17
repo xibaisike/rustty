@@ -230,6 +230,23 @@ async fn disabled_manager_spawns_nothing() {
     manager.stop().await;
 }
 
+/// The browser extension host's opt-in is configuration, not supervisor state:
+/// the status route reports it whether or not a VS Code server is configured,
+/// and it is off unless the operator asked for it.
+#[tokio::test]
+async fn api_status_reports_the_browser_extension_host_opt_in() {
+    let mut config = Config::test_default();
+    let app = crate::build_app(config.clone()).await.unwrap();
+    let (code, value) = response(&app, "GET", "/api/vscode/status", None, None).await;
+    assert_eq!(code, StatusCode::OK);
+    assert_eq!(value["browserExtensionHost"], false);
+
+    config.browser_extension_host = true;
+    let app = crate::build_app(config).await.unwrap();
+    let (_, value) = response(&app, "GET", "/api/vscode/status", None, None).await;
+    assert_eq!(value["browserExtensionHost"], true);
+}
+
 #[tokio::test]
 async fn readiness_exact_arguments_and_stop_reap() {
     let fixture = Fixture::new("delay").await;
@@ -262,6 +279,28 @@ async fn readiness_exact_arguments_and_stop_reap() {
         !PathBuf::from(format!("/proc/{pid}")).exists(),
         "direct child must be reaped"
     );
+    descendants_gone(&fixture).await;
+}
+
+/// The node extension-host pipe is reserved, passed to the launcher and
+/// reported only with the browser extension host's opt-in.
+#[tokio::test]
+async fn the_pipe_listener_is_passed_and_reported_only_with_the_opt_in() {
+    let mut fixture = Fixture::new("ready").await;
+    fixture.config.browser_extension_host = true;
+    let manager = fixture.manager();
+    let status = state(&manager, ServerState::Running).await;
+    let args = fixture
+        .calls()
+        .into_iter()
+        .find(|args| args.contains(&"--bind-addr".to_string()))
+        .expect("a server launch");
+    let at = args
+        .iter()
+        .position(|arg| arg == "--pipe-bind-addr")
+        .expect("the pipe listener is passed to the launcher");
+    assert_eq!(status.pipe_address.as_deref(), Some(args[at + 1].as_str()));
+    manager.stop().await;
     descendants_gone(&fixture).await;
 }
 

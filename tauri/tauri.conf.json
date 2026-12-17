@@ -1,11 +1,11 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "ttyd Desktop",
-  "identifier": "com.github.ttyd.desktop",
+  "identifier": "com.github.rustty.desktop",
   "build": {
     "beforeBuildCommand": "cd packages/app && pnpm install --frozen-lockfile && pnpm run build",
     "beforeDevCommand": "cd packages/app && pnpm install --frozen-lockfile && pnpm run build -- --watch",
-    "frontendDist": "../packages/app/dist"
+    "frontendDist": "../out-artifacts/web"
   },
   "app": {
     "windows": [
@@ -39,7 +39,7 @@
     "resources": {
       "../build-in/catalog": "catalog",
       "../config.json": "config.json",
-      "../vscode-artifact": "vscode"
+      "../out-artifacts/vscode": "vscode"
     }
   }
 }

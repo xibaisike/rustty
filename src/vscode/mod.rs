@@ -1,5 +1,7 @@
 mod logs;
+pub(crate) mod pipe;
 mod process;
+pub(crate) mod resources;
 pub(crate) mod routes;
 #[cfg(test)]
 mod tests;
@@ -43,11 +45,16 @@ pub(crate) struct Status {
     pub pid: Option<u32>,
     pub base_url: Option<String>,
     pub relay_address: Option<String>,
+    /// The loopback address of the node extension-host pipe, present only
+    /// with the browser extension host's opt-in and a running server.
+    pub pipe_address: Option<String>,
     pub restarts: u32,
     pub last_error: Option<String>,
     pub extensions_dir: PathBuf,
     pub vsix_dir: Option<PathBuf>,
     pub install_results: Vec<InstallResult>,
+    /// The opt-in for ttyx's own browser extension host, as configured.
+    pub browser_extension_host: bool,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -152,11 +159,13 @@ impl Manager {
             pid: None,
             base_url: None,
             relay_address: None,
+            pipe_address: None,
             restarts: 0,
             last_error: None,
             extensions_dir: absolute(config.vscode_extensions_dir()),
             vsix_dir: Some(absolute(config.vscode_vsix_dir())),
             install_results: Vec::new(),
+            browser_extension_host: config.browser_extension_host,
         });
         let (shutdown, mut shutdown_rx) = watch::channel(false);
         let (done_tx, done) = watch::channel(!configured);
@@ -180,6 +189,7 @@ impl Manager {
                 limits,
                 port: 0,
                 relay_port: 0,
+                pipe_port: 0,
             };
             tokio::spawn(async move {
                 tokio::select! {
@@ -325,6 +335,7 @@ struct Supervisor {
     limits: Limits,
     port: u16,
     relay_port: u16,
+    pipe_port: u16,
 }
 
 impl Supervisor {
@@ -354,6 +365,7 @@ impl Supervisor {
         if before.last_error != after.last_error {
             match &after.last_error {
                 Some(error) => {
+                    eprintln!("vscode supervisor error: {error}");
                     tracing::warn!(error = %error, state = ?after.state, "vscode supervisor error")
                 }
                 None => tracing::info!(state = ?after.state, "vscode supervisor error cleared"),
@@ -367,6 +379,7 @@ impl Supervisor {
             s.pid = None;
             s.base_url = None;
             s.relay_address = None;
+            s.pipe_address = None;
             s.last_error = Some(bounded(error));
         });
     }
@@ -379,9 +392,9 @@ impl Supervisor {
         let configured = self.config.vscode_server.as_ref().unwrap();
         if configured.is_dir() {
             for resource in [
-                "package.json".to_string(),
-                "product.json".to_string(),
-                format!("{WORKER_PACKAGE}/out/server-main.js"),
+                "vscode/package.json".to_string(),
+                "vscode/product.json".to_string(),
+                format!("vscode/{WORKER_PACKAGE}/out/server-main.js"),
             ] {
                 if !configured.join(&resource).is_file() {
                     return Err(format!(
@@ -414,6 +427,7 @@ impl Supervisor {
             s.pid = None;
             s.base_url = None;
             s.relay_address = None;
+            s.pipe_address = None;
         });
         self.port = if self.config.vscode_server_port != 0 {
             self.config.vscode_server_port
@@ -431,6 +445,14 @@ impl Supervisor {
                 .map_err(|e| format!("cannot reserve VS Code relay port: {e}"))?;
             listener.local_addr().map_err(|e| e.to_string())?.port()
         };
+        self.pipe_port = if self.config.browser_extension_host {
+            let listener = TcpListener::bind(("127.0.0.1", 0))
+                .await
+                .map_err(|e| format!("cannot reserve VS Code pipe port: {e}"))?;
+            listener.local_addr().map_err(|e| e.to_string())?.port()
+        } else {
+            0
+        };
         let mut args = vec![
             "--bind-addr".into(),
             format!("127.0.0.1:{}", self.port).into(),
@@ -439,6 +461,14 @@ impl Supervisor {
         args.extend([
             "--lsp-bind-addr".into(),
             format!("127.0.0.1:{}", self.relay_port).into(),
+        ]);
+        if self.config.browser_extension_host {
+            args.extend([
+                "--pipe-bind-addr".into(),
+                format!("127.0.0.1:{}", self.pipe_port).into(),
+            ]);
+        }
+        args.extend([
             "--disable-telemetry".into(),
             "--disable-update-check".into(),
         ]);
@@ -491,6 +521,10 @@ impl Supervisor {
                     s.pid = pid;
                     s.base_url = Some(format!("http://127.0.0.1:{}", self.port));
                     s.relay_address = Some(format!("127.0.0.1:{}", self.relay_port));
+                    s.pipe_address = self
+                        .config
+                        .browser_extension_host
+                        .then(|| format!("127.0.0.1:{}", self.pipe_port));
                 });
                 return Ok(());
             }
@@ -509,6 +543,7 @@ impl Supervisor {
             s.pid = None;
             s.base_url = None;
             s.relay_address = None;
+            s.pipe_address = None;
         });
     }
 

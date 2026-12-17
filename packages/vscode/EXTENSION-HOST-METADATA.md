@@ -251,3 +251,66 @@ update checks, and installs only operator-supplied VSIX files. The relay speaks
 the 1.151 extension-host RPC protocol: its identifier table is derived from the
 shipped `extensionHostProcess.js`, and `server/tests/nids.test.mjs` fails when the
 two drift apart.
+
+## 11. Browser extension-host resource route
+
+Added by change `add-browser-extension-host` for ttyx's own browser extension
+host. Both routes are mounted only when the server was started with
+`--browser-extension-host`; with the flag off nothing is served and no static
+asset is shadowed by these paths.
+
+| Route | Serves |
+|---|---|
+| `GET {base}/ext/*path` | One file of one installed extension |
+| `GET {base}/ext-host/extensionHostWorkerMain.js` | The shipped worker bundle |
+
+`{base}` is ttyx's base path (`""` or `/mounted`). Both routes sit behind the
+same HTTP Basic credential as ttyx's management routes, and every served
+response carries `Cache-Control: private`.
+
+### Path shape
+
+`{base}/ext/<extension directory>/<path inside the extension>` — the first
+segment is the installed extension's directory name under the configured
+extensions directory, which is what the host's `$asBrowserUri` mints from a
+`vscode-remote://<authority>/<extension directory>/<path>` URI
+(`packages/extension-host/src/services/browser-uri.ts`):
+
+```
+vscode-remote://ttyx/ttyx.probe-1.0.0/dist/browser.js
+  → https://ttyx.example:7681/ext/ttyx.probe-1.0.0/dist/browser.js
+```
+
+No credential is appended to the URL. A browser does not attach the page's
+session to a worker's own requests, so the worker adapter installs a
+credential-carrying `fetch`
+(`packages/extension-host/src/session/credential-fetch.ts`) that adds the
+page's `Authorization` header to requests for ttyx's origin and leaves every
+other origin untouched; the worker bundle is loaded through that fetch for the
+same reason.
+
+### Confinement
+
+`{base}/ext/*path`:
+
+- the configured extensions directory is canonicalized; when it does not exist
+  the route answers `404`;
+- the first segment must canonicalize to a directory inside that root holding a
+  readable `package.json` file — a directory that is not an installed
+  extension, a traversal, and a symbolic link leaving the root all answer
+  `403`;
+- the resolved file must canonicalize inside both the extensions root and that
+  extension directory; anything else answers `403`, and a file that does not
+  exist answers `404`.
+
+`{base}/ext-host/extensionHostWorkerMain.js` serves
+`out/vs/workbench/api/worker/extensionHostWorkerMain.js` from the runtime
+package the configured VS Code launcher lives in, and answers `404` when no
+launcher is configured or the file is missing.
+
+Verification: `cargo test vscode::resources` covers traversal, an encoded
+traversal, a symbolic link escaping the directory, a non-installed directory,
+an unauthenticated request and the flag-off case;
+`packages/extension-host/scripts/verify-extension-resource.mjs` runs the
+shipped bundle against a server started with the flag and asserts that an
+installed extension's code was fetched through the route and ran.

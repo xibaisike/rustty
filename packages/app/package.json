@@ -6,8 +6,8 @@
   "description": "ttyd web terminal UI (React 18 + Vite)",
   "scripts": {
     "dev": "vite dev",
-    "build": "vite build",
-    "watch": "vite build --watch",
+    "build": "vite build --outDir ../../out-artifacts/web",
+    "watch": "vite build --watch --outDir ../../out-artifacts/web",
     "check": "biome check .",
     "fix": "biome check --write .",
     "preview": "vite preview",
@@ -27,6 +27,7 @@
     "@dnd-kit/sortable": "^10.0.0",
     "@dnd-kit/utilities": "^3.2.2",
     "@testing-library/react": "^16.3.2",
+    "@ttyx/extension-host": "workspace:*",
     "@ttyx/ui-kit": "link:../ui-kit",
     "@ttyx/xterm-kit": "link:../xterm-kit",
     "@types/node": "^25.9.1",

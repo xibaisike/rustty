@@ -29,6 +29,9 @@ importers:
       '@testing-library/react':
         specifier: ^16.3.2
         version: 16.3.3(@testing-library/dom@10.4.2)(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      '@ttyx/extension-host':
+        specifier: workspace:*
+        version: link:../extension-host
       '@ttyx/ui-kit':
         specifier: link:../ui-kit
         version: link:../ui-kit
@@ -154,6 +157,25 @@ importers:
         specifier: ^4.1.9
         version: 4.1.12(@types/node@25.9.9)(jsdom@29.1.1)(vite@6.4.5(@types/node@25.9.9)(jiti@2.7.0)(lightningcss@1.33.0)(sass@1.108.1))
 
+  packages/extension-host:
+    dependencies:
+      '@ttyx/vscode-protocol':
+        specifier: workspace:*
+        version: link:../vscode-protocol
+    devDependencies:
+      esbuild:
+        specifier: 0.28.2
+        version: 0.28.2
+      playwright-core:
+        specifier: 1.65.0
+        version: 1.65.0
+      typescript:
+        specifier: ~5.9.2
+        version: 5.9.2
+      vitest:
+        specifier: ^4.1.9
+        version: 4.1.12(@types/node@25.9.9)(jsdom@29.1.1)(vite@7.3.7(@types/node@25.9.9)(jiti@2.7.0)(lightningcss@1.33.0)(sass@1.108.1))
+
   packages/ui-kit:
     dependencies:
       '@base-ui/react':
@@ -259,13 +281,37 @@ importers:
       '@rustty/vscode-server-worker':
         specifier: 1.151.0
         version: 1.151.0(@xterm/xterm@6.1.0-beta.340)(supports-color@7.1.0)(tslib@2.9.1)
+      '@ttyx/vscode-protocol':
+        specifier: workspace:*
+        version: link:../vscode-protocol
       yazl:
         specifier: 2.4.3
         version: 2.4.3
     devDependencies:
+      '@types/node':
+        specifier: ^24.19.2
+        version: 24.19.2
+      '@types/vscode':
+        specifier: ^1.93.0
+        version: 1.150.0
+      esbuild:
+        specifier: 0.28.2
+        version: 0.28.2
+      typescript:
+        specifier: ~5.9.2
+        version: 5.9.2
       yauzl:
         specifier: 3.3.1
         version: 3.3.1
+
+  packages/vscode-protocol:
+    devDependencies:
+      esbuild:
+        specifier: 0.28.2
+        version: 0.28.2
+      typescript:
+        specifier: ~5.9.2
+        version: 5.9.2
 
   packages/xterm-kit:
     dependencies:
@@ -2098,6 +2144,9 @@ packages:
 
   '@types/resolve@1.20.6':
     resolution: {integrity: sha512-A4STmOXPhMUtHH+S6ymgE2GiBSMqf4oTvcQZMcHzokuTLVYzXTB8ttjcgxOVaAp2lGwEdzZ0J+cRbbeevQj1UQ==}
+
+  '@types/vscode@1.150.0':
+    resolution: {integrity: sha512-1o/yKUmMS2GUkF7dJbALShRsZT95RmYYhHgv5SVwQOO4k9owlrYprooxuzMd5KqWiUkm4lTZd7URkVu5SbFFOQ==}
 
   '@types/yargs-parser@21.0.3':
     resolution: {integrity: sha512-I4q9QU9MQv4oEOz4tAHJtNz1cwuLxn2F3xcc2iV5WdqLPpUnj30aUuxt1mAxYTG+oe8CZMV/+6rU4S4gRDzqtQ==}
@@ -4028,7 +4077,7 @@ snapshots:
     dependencies:
       '@types/istanbul-lib-coverage': 2.0.6
       '@types/istanbul-reports': 3.0.4
-      '@types/node': 25.9.9
+      '@types/node': 24.19.2
       '@types/yargs': 16.0.11
       chalk: 4.0.0
 
@@ -5007,6 +5056,8 @@ snapshots:
       csstype: 3.2.3
 
   '@types/resolve@1.20.6': {}
+
+  '@types/vscode@1.150.0': {}
 
   '@types/yargs-parser@21.0.3': {}
 

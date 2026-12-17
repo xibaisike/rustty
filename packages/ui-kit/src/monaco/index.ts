@@ -14,7 +14,7 @@ export type {
 // The header's path bar, also usable on its own around a caller-owned message
 // (a binary diff, a failed fetch).
 export { MonacoBreadcrumbs } from "./breadcrumbs";
-export type { CodeEditorProps } from "./code-editor";
+export type { CodeEditorHandle, CodeEditorProps } from "./code-editor";
 export { CodeEditor } from "./code-editor";
 export type { DiffEditorProps } from "./diff-editor";
 export { DiffEditor } from "./diff-editor";
@@ -28,6 +28,20 @@ export type {
 // same anatomy around its own message.
 export { EditorHeader } from "./editor-header";
 export type { AmdRequire, MonacoLoader, MonacoRuntime } from "./loader";
+export type {
+  IEditorDecorationsCollection,
+  IEditorOptions,
+  IMarkdownString,
+  IModelContentChangeEvent,
+  IModelDecorationOptions,
+  IModelDeltaDecoration,
+  IRange,
+  ISelection,
+  IStandaloneCodeEditor,
+  ITextModel,
+  ITextModelUpdateOptions,
+  Uri,
+} from "./monaco-runtime";
 export {
   __resetMonacoLoadSeam,
   defaultMonacoBase,

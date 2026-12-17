@@ -1,4 +1,4 @@
-import { Button } from "@ttyx/ui-kit";
+import { Button, Tab, Tabs } from "@ttyx/ui-kit";
 import { useEffect, useRef, useState } from "react";
 
 import { isServerAvailable } from "../../../../server/endpoint";
@@ -16,6 +16,8 @@ import {
 const POLL_MS = 2000;
 /** Lines kept in the view; the server retains far more, this is the tail. */
 const LOG_LIMIT = 500;
+/** How close to the end counts as "at the bottom" for the log's follow. */
+const FOLLOW_SLACK_PX = 24;
 
 function messageOf(error: unknown): string {
   if (error instanceof Error) return error.message;
@@ -26,9 +28,7 @@ function statusText(status: VscodeStatus | null): string {
   if (status === null) return "Checking the VS Code server…";
   switch (status.state) {
     case "running":
-      return `Running on ${status.baseUrl ?? "127.0.0.1"}${
-        status.pid === null ? "" : ` · pid ${status.pid}`
-      }`;
+      return "Running.";
     case "starting":
       return "Starting…";
     case "stopped":
@@ -48,12 +48,34 @@ function dotState(status: VscodeStatus | null): string {
   return "stopped";
 }
 
+/** What the supervisor reports, minus the state the header already states.
+ * A failure's reason stays in the header, so it is not repeated here. */
+function facts(status: VscodeStatus): Array<{ label: string; value: string }> {
+  const rows = [
+    {
+      label: "Process id",
+      value: status.pid === null ? "—" : String(status.pid),
+    },
+    { label: "Extension host", value: status.baseUrl ?? "—" },
+    { label: "Relay address", value: status.relayAddress ?? "—" },
+    { label: "Restarts", value: String(status.restarts) },
+  ];
+  if (status.lastError !== null && status.state !== "failed") {
+    rows.push({ label: "Last error", value: status.lastError });
+  }
+  return rows;
+}
+
 /**
  * Settings → Server → VS Code server: the extension host the ttyx server
  * supervises in-process. Stopping it parks the supervisor, so the server stays
  * down until Start is pressed — no crash recovery brings it back on its own.
- * The log view is the server's own stdout/stderr plus the supervisor's notes,
- * the one place that output is exposed.
+ *
+ * The header carries the state, the Lifecycle tab the supervisor's facts and
+ * the one control, the Log tab the server's own stdout/stderr plus the
+ * supervisor's notes — the one place that output is exposed. The log keeps
+ * following the tail from the poll even while its tab is closed, so opening it
+ * shows the whole tail rather than the lines since it was last open.
  */
 export function VscodeServerBlock() {
   const available = isServerAvailable();
@@ -61,7 +83,10 @@ export function VscodeServerBlock() {
   const [logs, setLogs] = useState<VscodeLogLine[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState<"starting" | "stopping" | null>(null);
+  const [tab, setTab] = useState<"lifecycle" | "log">("lifecycle");
   const after = useRef(0);
+  const logRef = useRef<HTMLDivElement>(null);
+  const follow = useRef(true);
 
   useEffect(() => {
     if (!available) return;
@@ -100,6 +125,22 @@ export function VscodeServerBlock() {
       window.clearInterval(timer);
     };
   }, [available]);
+
+  // The log sticks to its tail until the reader scrolls away from the end,
+  // and it re-follows when its tab opens onto the lines gathered meanwhile.
+  useEffect(() => {
+    const element = logRef.current;
+    if (tab !== "log" || logs.length === 0 || !follow.current) return;
+    if (element !== null) element.scrollTop = element.scrollHeight;
+  }, [logs, tab]);
+
+  function onLogScroll(): void {
+    const element = logRef.current;
+    if (element === null) return;
+    follow.current =
+      element.scrollHeight - element.scrollTop - element.clientHeight <
+      FOLLOW_SLACK_PX;
+  }
 
   async function act(
     action: "starting" | "stopping",
@@ -147,48 +188,116 @@ export function VscodeServerBlock() {
         />
       </header>
 
-      {status === null ? null : status.configured ? (
-        <div className="ttyd-settings__actions">
-          {running ? (
-            <Button
-              size="sm"
-              variant="destructive"
-              disabled={busy !== null}
-              onClick={() => void act("stopping", stopVscodeServer)}
-            >
-              {busy === "stopping" ? "Stopping…" : "Stop VS Code server"}
-            </Button>
-          ) : (
-            <Button
-              size="sm"
-              disabled={busy !== null}
-              onClick={() => void act("starting", startVscodeServer)}
-            >
-              {busy === "starting" ? "Starting…" : "Start VS Code server"}
-            </Button>
-          )}
-        </div>
-      ) : (
-        <p className="ttyd-settings__hint">
-          This server was started without a VS Code package (
-          <code>--vscode-server</code>), so there is nothing to start.
-        </p>
-      )}
-
       {error ? (
         <p className="ttyd-settings__error" role="alert">
           {error}
         </p>
       ) : null}
 
-      <div className="ttyd-settings__field">
-        <span className="ttyd-settings__field-label">Server logs</span>
-        <pre className="ttyd-settings__vscode-log" data-testid="vscode-logs">
-          {logs.length === 0
-            ? "No output yet."
-            : logs.map((line) => `${line.stream}  ${line.text}`).join("\n")}
-        </pre>
-      </div>
+      {status === null ? null : !status.configured ? (
+        <p className="ttyd-settings__hint">
+          This server was started without a VS Code package (
+          <code>--vscode-server</code>), so there is nothing to start.
+        </p>
+      ) : (
+        <>
+          <Tabs
+            value={tab}
+            onValueChange={(value) =>
+              setTab(value === "log" ? "log" : "lifecycle")
+            }
+            aria-label="VS Code server"
+          >
+            <Tab
+              id="vscode-tab-lifecycle"
+              value="lifecycle"
+              aria-controls="vscode-panel-lifecycle"
+            >
+              Lifecycle
+            </Tab>
+            <Tab
+              id="vscode-tab-log"
+              value="log"
+              aria-controls="vscode-panel-log"
+            >
+              Log
+            </Tab>
+          </Tabs>
+
+          <div
+            className="ttyd-settings__vscode-panel"
+            role="tabpanel"
+            id="vscode-panel-lifecycle"
+            aria-labelledby="vscode-tab-lifecycle"
+            hidden={tab !== "lifecycle"}
+          >
+            <div className="ttyd-settings__vscode-lifecycle">
+              <dl className="ttyd-settings__vscode-facts">
+                {facts(status).map((fact) => (
+                  <div key={fact.label} className="ttyd-settings__vscode-fact">
+                    <dt>{fact.label}</dt>
+                    <dd>{fact.value}</dd>
+                  </div>
+                ))}
+              </dl>
+              {running ? (
+                <p className="ttyd-settings__hint">
+                  Stopping parks the supervisor, so the extension host stays
+                  down until you start it again.
+                </p>
+              ) : null}
+              <div className="ttyd-settings__actions">
+                {running ? (
+                  <Button
+                    size="sm"
+                    variant="destructive"
+                    disabled={busy !== null}
+                    onClick={() => void act("stopping", stopVscodeServer)}
+                  >
+                    {busy === "stopping" ? "Stopping…" : "Stop VS Code server"}
+                  </Button>
+                ) : (
+                  <Button
+                    size="sm"
+                    disabled={busy !== null}
+                    onClick={() => void act("starting", startVscodeServer)}
+                  >
+                    {busy === "starting" ? "Starting…" : "Start VS Code server"}
+                  </Button>
+                )}
+              </div>
+            </div>
+          </div>
+
+          <div
+            className="ttyd-settings__vscode-panel ttyd-settings__vscode-log"
+            role="tabpanel"
+            id="vscode-panel-log"
+            aria-labelledby="vscode-tab-log"
+            hidden={tab !== "log"}
+            // biome-ignore lint/a11y/noNoninteractiveTabindex: a scrollable region needs a tab stop to be keyboard-scrollable
+            tabIndex={0}
+            ref={logRef}
+            onScroll={onLogScroll}
+            data-testid="vscode-logs"
+          >
+            {logs.length === 0
+              ? "No output yet."
+              : logs.map((line) => (
+                  <p
+                    key={line.id}
+                    className="ttyd-settings__vscode-line"
+                    data-stream={line.stream}
+                  >
+                    <span className="ttyd-settings__vscode-stream">
+                      {line.stream}
+                    </span>
+                    <span>{line.text}</span>
+                  </p>
+                ))}
+          </div>
+        </>
+      )}
     </div>
   );
 }

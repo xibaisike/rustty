@@ -36,6 +36,13 @@ import { ensureKitThemeRuntime } from "./themes";
  * replaces it, `saveAction: false` drops it. */
 const SAVE_ACTION_ID = "save";
 
+/** The live Monaco objects behind a mounted editor. */
+export interface CodeEditorHandle {
+  readonly runtime: MonacoRuntime;
+  readonly editor: IStandaloneCodeEditor;
+  readonly model: ITextModel;
+}
+
 export interface CodeEditorProps {
   /** Full document text. Changing it replaces the buffer in place. */
   value: string;
@@ -109,6 +116,9 @@ export interface CodeEditorProps {
    * ready; re-applied whenever the object's identity changes, so a caller
    * re-sends by passing a fresh object. Cleared with `undefined`/`null`. */
   reveal?: { line: number; column: number } | null;
+  /** Hands the caller the mounted editor, model and runtime, and `null` once
+   * the editor is disposed. The kit keeps owning their lifetime. */
+  onEditorReady?: (handle: CodeEditorHandle | null) => void;
   className?: string;
   style?: CSSProperties;
 }
@@ -177,6 +187,7 @@ export function CodeEditor({
   lsp,
   onOpenResource,
   reveal,
+  onEditorReady,
   className,
   style,
 }: CodeEditorProps) {
@@ -202,6 +213,7 @@ export function CodeEditor({
     options,
     loader,
     onOpenResource,
+    onEditorReady,
   });
   latestRef.current = {
     value,
@@ -212,7 +224,21 @@ export function CodeEditor({
     options,
     loader,
     onOpenResource,
+    onEditorReady,
   };
+
+  // Editor-handle seam: the caller follows the mounted editor's lifetime
+  // through this callback, so it can drive Monaco's own objects. Declared
+  // before the mount effect so the caller is told the editor is gone while it
+  // still exists.
+  useEffect(() => {
+    const runtime = runtimeRef.current;
+    const editor = editorRef.current;
+    const model = modelRef.current;
+    if (!created || !runtime || !editor || !model) return;
+    latestRef.current.onEditorReady?.({ runtime, editor, model });
+    return () => latestRef.current.onEditorReady?.(null);
+  }, [created]);
 
   // LSP binding seam (spec: "CodeEditor LSP binding prop"). Declared before
   // the mount effect so its cleanup runs first on unmount: the binding must be

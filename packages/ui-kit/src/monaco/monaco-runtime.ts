@@ -15,4 +15,13 @@ export type IDiffEditorConstructionOptions =
 export type IStandaloneThemeData = monaco.editor.IStandaloneThemeData;
 export type IModelContentChangeEvent =
   monaco.editor.IModelContentChangedEvent;
+export type IModelDecorationOptions = monaco.editor.IModelDecorationOptions;
+export type IModelDeltaDecoration = monaco.editor.IModelDeltaDecoration;
+export type IEditorDecorationsCollection =
+  monaco.editor.IEditorDecorationsCollection;
+export type IEditorOptions = monaco.editor.IEditorOptions;
+export type ITextModelUpdateOptions = monaco.editor.ITextModelUpdateOptions;
+export type IMarkdownString = monaco.IMarkdownString;
+export type IRange = monaco.IRange;
+export type ISelection = monaco.ISelection;
 export type Uri = monaco.Uri;
