@@ -29,6 +29,7 @@
     "@testing-library/react": "^16.3.2",
     "@ttyx/extension-host": "workspace:*",
     "@ttyx/ui-kit": "link:../ui-kit",
+    "@ttyx/vscode": "workspace:*",
     "@ttyx/xterm-kit": "link:../xterm-kit",
     "@types/node": "^25.9.1",
     "@xterm/addon-clipboard": "link:../../deps/xterm.js/addons/addon-clipboard",

@@ -959,6 +959,15 @@
     color: var(--color-text-muted);
   }
 
+  // An extension's own icon, served by the extension resource route.
+  &__item-icon {
+    flex: 0 0 auto;
+    width: 28px;
+    height: 28px;
+    border-radius: var(--radius-md);
+    object-fit: contain;
+  }
+
   &__field {
     display: flex;
     flex-direction: column;

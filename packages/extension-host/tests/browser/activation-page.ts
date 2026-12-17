@@ -168,7 +168,7 @@ async function verifyActivation(
 ): Promise<ActivationResult> {
   const failures: string[] = [];
   const worker = createExtensionHostWorker({
-    workerUrl: `${location.origin}/ext-host/extensionHostWorkerMain.js`,
+    workerUrl: `${location.origin}/api/vscode/ext-host/extensionHostWorkerMain.js`,
     nls: { messages: {}, language: "en" },
     fileRoot: `${location.origin}/`,
     authorization: await sessionAuthorization(options.basePath, options.token),

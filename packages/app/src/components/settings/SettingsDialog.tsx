@@ -37,6 +37,7 @@ import {
 import type { IconThemeRecord, ThemeRecord } from "../../utils/themeApi";
 import { ThemeIconImage } from "../common/ThemeIconImage";
 import { AgentsSection } from "./sections/agents/AgentsSection";
+import { ExtensionsSection } from "./sections/extensions/ExtensionsSection";
 import { FilesSection } from "./sections/files/FilesSection";
 import { GeneralSection } from "./sections/general/GeneralSection";
 import { HotkeysSection } from "./sections/hotkeys/HotkeysSection";
@@ -109,6 +110,7 @@ export type SettingsSectionId =
   | "hotkeys"
   | "files"
   | "lsp"
+  | "extensions"
   | "agents"
   | "skills";
 
@@ -156,6 +158,14 @@ const SECTION_ICON_PATHS: Record<SettingsSectionId, React.ReactNode> = {
     <path d="M3.5 6.5A2.5 2.5 0 0 1 6 4h3.2c.7 0 1.3.3 1.8.8l1.2 1.4c.2.2.5.3.8.3H18a2.5 2.5 0 0 1 2.5 2.5v8A2.5 2.5 0 0 1 18 19.5H6A2.5 2.5 0 0 1 3.5 17v-10.5Z" />
   ),
   lsp: <path d="M8.5 7 4 12l4.5 5M15.5 7 20 12l-4.5 5M13.2 4.5l-2.4 15" />,
+  extensions: (
+    <>
+      <rect x="3.5" y="3.5" width="7" height="7" rx="1.5" />
+      <rect x="13.5" y="3.5" width="7" height="7" rx="1.5" />
+      <rect x="3.5" y="13.5" width="7" height="7" rx="1.5" />
+      <path d="M17 13.5v7M13.5 17h7" />
+    </>
+  ),
   agents: (
     <>
       <path d="M12 3.5c.6 3.9 2.6 5.9 6.5 6.5-3.9.6-5.9 2.6-6.5 6.5-.6-3.9-2.6-5.9-6.5-6.5 3.9-.6 5.9-2.6 6.5-6.5Z" />
@@ -239,6 +249,12 @@ export const SETTINGS_SECTIONS: ReadonlyArray<{
     label: "LSP",
     group: "Workspace",
     description: "Detected language servers and per-language enablement.",
+  },
+  {
+    id: "extensions",
+    label: "Extensions",
+    group: "Workspace",
+    description: "Installed extensions, listed by the kind that hosts them.",
   },
   // {
   //   id: "agents",
@@ -883,6 +899,7 @@ export function SettingsDialog({
                 {activeSection === "hotkeys" ? <HotkeysSection /> : null}
                 {activeSection === "files" ? <FilesSection /> : null}
                 {activeSection === "lsp" ? <LspSection /> : null}
+                {activeSection === "extensions" ? <ExtensionsSection /> : null}
                 {activeSection === "agents" ? <AgentsSection /> : null}
                 {activeSection === "skills" ? <SkillsSection /> : null}
               </div>

@@ -52,8 +52,7 @@ const TOKEN = Buffer.from(CREDENTIAL).toString("base64");
 const SETTLE_TIMEOUT_MS = 180_000;
 
 /** The kinds whose session is ended mid-run, one pass each. */
-// const FAILURES = ["worker", "node"];
-const FAILURES = ["worker",];
+const FAILURES = ["worker", "node"];
 
 /**
  * What the terminal runs before a session is ended and after: the output the

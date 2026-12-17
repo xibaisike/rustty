@@ -5,6 +5,7 @@ import "./style/kit.css";
 import { createRoot } from "react-dom/client";
 
 import App from "./App";
+import { startAppExtensionHosts } from "./extensionHost/appHosts";
 import { lspCatalogModel } from "./models/LspCatalogModel";
 import { themeCatalogModel } from "./models/ThemeCatalogModel";
 import { isServerAvailable, resolveServerEndpoint } from "./server/endpoint";
@@ -22,6 +23,8 @@ async function boot(): Promise<void> {
   if (isServerAvailable()) {
     void themeCatalogModel.load();
     void lspCatalogModel.load();
+    // Reads the server's opt-in; nothing attaches while it is off.
+    void startAppExtensionHosts();
   }
 
   createRoot(document.getElementById("root")!).render(<App />);

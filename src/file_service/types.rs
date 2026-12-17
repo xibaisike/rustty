@@ -30,6 +30,14 @@ pub struct CreatedDirectory {
     pub path: String,
 }
 
+/// Success body of `GET /api/files/root`: the canonical path of the file root
+/// the file service serves, which is the folder the browser extension host is
+/// initialized with.
+#[derive(Debug, Clone, Serialize)]
+pub struct FileRoot {
+    pub path: String,
+}
+
 /// Request body of `POST /api/files/rename`: both paths are
 /// workspace-relative and go through the same containment discipline.
 #[derive(Debug, Deserialize)]

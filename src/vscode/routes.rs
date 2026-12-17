@@ -1,7 +1,7 @@
 use crate::AppState;
 use axum::{
     extract::{Query, State},
-    http::StatusCode,
+    http::{header, StatusCode},
     response::{IntoResponse, Response},
     routing::{get, post},
     Json, Router,
@@ -21,6 +21,12 @@ pub(crate) fn router() -> Router<AppState> {
         .route("/logs", get(logs))
         .route("/extensions", get(extensions))
         .route("/extensions/sync", post(sync))
+        .route("/scan-extensions", get(scan))
+        .route("/ext/*path", get(super::resources::extension_resource))
+        .route(
+            "/ext-host/extensionHostWorkerMain.js",
+            get(super::resources::worker_bundle),
+        )
         .route("/restart", post(restart))
         .route("/start", post(start))
         .route("/stop", post(stop))
@@ -59,6 +65,14 @@ async fn extensions(State(state): State<AppState>) -> Response {
 async fn sync(State(state): State<AppState>) -> Response {
     match state.vscode.sync().await {
         Ok(results) => Json(json!({ "results": results })).into_response(),
+        Err(message) => error(message),
+    }
+}
+
+/// The runtime's own extension scan, as the launcher reported it.
+async fn scan(State(state): State<AppState>) -> Response {
+    match super::scan::scan(&state).await {
+        Ok(scan) => ([(header::CACHE_CONTROL, "no-store")], Json(scan)).into_response(),
         Err(message) => error(message),
     }
 }

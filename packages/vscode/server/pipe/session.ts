@@ -1,31 +1,11 @@
-import { ChannelClient, serialize } from "@ttyx/vscode-protocol";
-
-import { handshake, openUpgrade, openWire } from "../relay/connect.js";
-import { authorityOf } from "../relay/uri.js";
+import { openUpgrade } from "../relay/connect.js";
 import { encodeControlFrame, type Leg, openLeg } from "./leg.js";
-
-export interface PipeTimeouts {
-  connect: number;
-  handshake: number;
-  startup: number;
-}
-
-const DEFAULT_TIMEOUTS: Readonly<PipeTimeouts> = Object.freeze({
-  connect: 15000,
-  handshake: 15000,
-  startup: 25000,
-});
-
-/**
- * What the browser host needs out of the runtime's environment data; the
- * storage homes are the runtime's own URI objects, passed through unchanged.
- */
-export interface PipeEnvironment {
-  readonly logsPath?: unknown;
-  readonly appRoot?: unknown;
-  readonly globalStorageHome?: unknown;
-  readonly workspaceStorageHome?: unknown;
-}
+import {
+  DEFAULT_TIMEOUTS,
+  type PipeEnvironment,
+  type PipeTimeouts,
+  scanRuntimeExtensions,
+} from "./scan.js";
 
 /** The control message the pipe sends to the browser before the leg starts. */
 export const PIPE_SCAN_MESSAGE = "ttyx/pipe-scan";
@@ -66,54 +46,9 @@ export async function startPipeSession({
   log = () => {},
 }: StartPipeSessionOptions): Promise<PipeSession> {
   const limits: PipeTimeouts = { ...DEFAULT_TIMEOUTS, ...timeouts };
-  const authority = authorityOf(runtime.host, runtime.port);
-
-  const management = await openWire({
-    host: runtime.host,
-    port: runtime.port,
-    label: "management",
-    timeoutMs: limits.connect,
-  });
+  const scanned = await scanRuntimeExtensions({ runtime, timeouts, log });
   let leg: Leg | null = null;
   try {
-    const answer = await handshake(
-      management.wire,
-      1,
-      undefined,
-      limits.handshake,
-    );
-    if (answer?.type !== "ok")
-      throw new Error(
-        `the VS Code server refused the management connection: ${JSON.stringify(answer)}`,
-      );
-    const channel = new ChannelClient(management.wire, "management");
-    management.wire.send(
-      serialize({ clientId: "renderer", remoteAuthority: authority }),
-    );
-    await channel.initialized;
-    const environment = await channel.call<PipeEnvironment>(
-      "remoteextensionsenvironment",
-      "getEnvironmentData",
-      { remoteAuthority: authority },
-      limits.startup,
-    );
-    if (!environment)
-      throw new Error("the VS Code server returned no environment data");
-    await channel.call(
-      "remoteExtensionsScanner",
-      "whenExtensionsReady",
-      undefined,
-      limits.startup,
-    );
-    const scanned = await channel.call(
-      "remoteExtensionsScanner",
-      "scanExtensions",
-      ["en", undefined, undefined, undefined, undefined],
-      limits.startup,
-    );
-    const extensions = Array.isArray(scanned) ? scanned : [];
-    log(`pipe scanned ${extensions.length} extension(s)`);
-
     const exthost = await openUpgrade({
       host: runtime.host,
       port: runtime.port,
@@ -122,14 +57,9 @@ export async function startPipeSession({
     });
     const scan: PipeScanMessage = {
       type: PIPE_SCAN_MESSAGE,
-      authority,
-      environment: {
-        logsPath: environment.logsPath,
-        appRoot: environment.appRoot,
-        globalStorageHome: environment.globalStorageHome,
-        workspaceStorageHome: environment.workspaceStorageHome,
-      },
-      extensions,
+      authority: scanned.authority,
+      environment: scanned.environment,
+      extensions: scanned.extensions,
     };
     leg = await openLeg({
       socket: exthost.socket,
@@ -143,18 +73,18 @@ export async function startPipeSession({
 
     const opened = leg;
     return {
-      authority,
+      authority: scanned.authority,
       environment: scan.environment,
-      extensions,
+      extensions: scanned.extensions,
       leg: opened,
       dispose() {
         opened.close();
-        management.wire.dispose();
+        scanned.close();
       },
     };
   } catch (error) {
     leg?.close();
-    management.wire.dispose();
+    scanned.close();
     throw error;
   }
 }

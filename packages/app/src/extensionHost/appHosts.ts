@@ -1,0 +1,289 @@
+/**
+ * The app's extension hosts (change add-app-extension-host, task 4.1): the
+ * bootstrap from `@ttyx/vscode/browser` over ttyx's own ports, the server's
+ * opt-in and the supervisor's state.
+ *
+ * Nothing attaches while the opt-in is off — no worker, no socket, no session.
+ * The hosts follow the server: a stop, a restart or a re-sync (which restarts
+ * the server) ends every session, and a running server the hosts have not been
+ * bootstrapped against starts them again from a fresh scan.
+ */
+
+import {
+  type BrowserUriOptions,
+  contributedDefaults,
+  createExtensionHostWorker,
+  type WorkspaceFolder,
+} from "@ttyx/extension-host";
+import {
+  createExtensionHostBootstrap,
+  type ExtensionHostPorts,
+  type ExtensionHostState,
+  type HostApplication,
+  type HostTransports,
+} from "@ttyx/vscode/browser";
+
+import {
+  apiUrl,
+  getServerEndpoint,
+  isServerAvailable,
+  wsUrl,
+} from "../server/endpoint";
+import { fetchVscodeStatus } from "../utils/vscodeApi";
+import { createClipboardPort } from "./clipboardPort";
+import { createCommandsPort } from "./commandsPort";
+import { createExtensionConfiguration } from "./configuration";
+import { appEditorDock } from "./editorDock";
+import { createEditorPort } from "./editorPort";
+import { editorRegistry } from "./editorRegistry";
+import { createEditorTabsPort } from "./editorTabsPort";
+import { createFileSystemPort } from "./fileSystemPort";
+import {
+  extensionHostBuiltinRoot,
+  extensionHostExtensionsRoot,
+  isExtensionHostEnabled,
+  loadExtensionHostFlag,
+} from "./hostSessions";
+import {
+  createExtensionOutputService,
+  type ExtensionOutputService,
+} from "./outputService";
+import {
+  createExtensionStatusBarService,
+  type ExtensionStatusBarService,
+} from "./statusBarService";
+import { createExtensionStoragePort } from "./storagePort";
+import {
+  createExtensionWindowService,
+  type ExtensionWindowService,
+} from "./windowService";
+
+/**
+ * The runtime version the hosts report, which an extension's `engines.vscode`
+ * is checked against. It tracks `packages/vscode/runtime-manifest.json`.
+ */
+const RUNTIME_VERSION = "1.151.0";
+
+/** How often the supervisor's state is read while the hosts are enabled. */
+const POLL_MS = 5000;
+
+const APPLICATION: HostApplication = {
+  appName: "ttyx",
+  appHost: "web",
+  appLanguage: "en",
+  appUriScheme: "vscode",
+  version: RUNTIME_VERSION,
+};
+
+/** A URL a worker or a socket can be opened with, mount path and all. */
+const absolute = (path: string): string =>
+  new URL(path, window.location.href).href;
+
+/** The running server a bootstrap was attempted against. */
+interface ServerIdentity {
+  readonly pid: number | null;
+  readonly restarts: number;
+}
+
+const sameServer = (
+  left: ServerIdentity | null,
+  right: ServerIdentity,
+): boolean =>
+  left !== null && left.pid === right.pid && left.restarts === right.restarts;
+
+export interface AppExtensionHosts {
+  /** What the hosts know, as the settings dialog renders it. */
+  state(): ExtensionHostState;
+  subscribe(listener: (state: ExtensionHostState) => void): () => void;
+  /** Ends every session and bootstraps again from a fresh scan. */
+  rebootstrap(): Promise<ExtensionHostState>;
+  /** Ends every session with the reason given. */
+  end(reason: string): void;
+  readonly window: ExtensionWindowService;
+  readonly statusBar: ExtensionStatusBarService;
+  readonly output: ExtensionOutputService;
+}
+
+export interface AppExtensionHostDeps {
+  /** Mints each kind's transport; ttyx's worker bundle and pipe by default. */
+  readonly transports?: HostTransports;
+}
+
+/**
+ * The `Authorization` value the worker's own requests carry: a browser does
+ * not attach the page's session to a worker's requests, so the server's
+ * `/token` route hands the page the credential to pass on. No credential
+ * configured, or a route that cannot be read, leaves the worker to the
+ * browser's own session.
+ */
+async function workerAuthorization(): Promise<string | undefined> {
+  try {
+    const response = await fetch(apiUrl("/token"));
+    if (!response.ok) return undefined;
+    const { token } = (await response.json()) as { token?: string };
+    return token ? `Basic ${token}` : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+export function createAppExtensionHosts(
+  deps: AppExtensionHostDeps = {},
+): AppExtensionHosts {
+  const windowService = createExtensionWindowService();
+  const statusBarService = createExtensionStatusBarService();
+  const outputService = createExtensionOutputService();
+  let authorization: string | undefined;
+
+  const endpoint = getServerEndpoint();
+  const origin =
+    endpoint.mode === "remote"
+      ? { basePath: "", origin: endpoint.origin }
+      : {
+          basePath: window.location.pathname.replace(/\/+$/, ""),
+          origin: window.location.origin,
+        };
+  // The root is server configuration the flag read reports; a getter keeps it
+  // current for a host surface created before that read landed.
+  const browserUri: BrowserUriOptions = {
+    ...origin,
+    get extensionsRoot() {
+      return extensionHostExtensionsRoot();
+    },
+    get builtinRoot() {
+      return extensionHostBuiltinRoot();
+    },
+  };
+
+  const transports: HostTransports = deps.transports ?? {
+    worker: () =>
+      createExtensionHostWorker({
+        workerUrl: absolute(
+          apiUrl("/api/vscode/ext-host/extensionHostWorkerMain.js"),
+        ),
+        nls: { messages: {}, language: "en" },
+        fileRoot: absolute(apiUrl("/")),
+        name: "ttyx extension host",
+        authorization,
+      }),
+    node: () => new WebSocket(wsUrl("/ws/ext-host")),
+  };
+
+  const bootstrap = createExtensionHostBootstrap({
+    isEnabled: isExtensionHostEnabled,
+    scanUrl: apiUrl("/api/vscode/scan-extensions"),
+    fileRootUrl: apiUrl("/api/files/root"),
+    transports,
+    createPorts: (folders: readonly WorkspaceFolder[]): ExtensionHostPorts => {
+      const root = folders[0].uri;
+      return {
+        editor: createEditorPort({
+          registry: editorRegistry,
+          root,
+          dock: appEditorDock,
+        }),
+        editorTabs: createEditorTabsPort({ registry: editorRegistry, root }),
+        fileSystem: createFileSystemPort(),
+        clipboard: createClipboardPort(),
+        storage: createExtensionStoragePort({ root }),
+        window: windowService.port,
+        statusBar: statusBarService.port,
+        output: outputService.port,
+        commands: createCommandsPort(),
+      };
+    },
+    // ttyx persists the configuration layers per workspace root, so the store
+    // is minted once the folder is known and released when the sessions end.
+    createConfiguration: ({ folders, scan }) =>
+      createExtensionConfiguration({
+        root: folders[0].uri,
+        defaults: contributedDefaults(scan.extensions),
+      }),
+    browserUri,
+    application: APPLICATION,
+    log: (message) => console.debug(`[extensionHost] ${message}`),
+  });
+
+  // A reader by reference (`useSyncExternalStore`) needs the same object until
+  // something changes; the bootstrap mints a fresh state on every publish.
+  let snapshot = bootstrap.state();
+  bootstrap.subscribe((state) => {
+    snapshot = state;
+  });
+
+  return {
+    state: () => snapshot,
+    subscribe: bootstrap.subscribe,
+    rebootstrap: async () => {
+      authorization = await workerAuthorization();
+      return bootstrap.bootstrap();
+    },
+    end: bootstrap.end,
+    window: windowService,
+    statusBar: statusBarService,
+    output: outputService,
+  };
+}
+
+let current: AppExtensionHosts | null = null;
+
+/** The app's one extension-host surface, created on first use. */
+export function appExtensionHosts(): AppExtensionHosts {
+  current ??= createAppExtensionHosts();
+  return current;
+}
+
+/**
+ * Reads the server's opt-in and, while it is on, follows the supervisor: the
+ * first running server bootstraps the hosts, a stop or a restart ends them,
+ * and a server that answered no scan is asked again on the next poll. Returns
+ * the function that stops following.
+ */
+export async function startAppExtensionHosts(
+  options: { pollMs?: number } = {},
+): Promise<() => void> {
+  await loadExtensionHostFlag();
+  if (!isExtensionHostEnabled() || !isServerAvailable()) return () => {};
+
+  const hosts = appExtensionHosts();
+  let attached: ServerIdentity | null = null;
+  let observing = false;
+
+  const observe = async (): Promise<void> => {
+    // A bootstrap can outlast the poll; two of them would race each other.
+    if (observing) return;
+    observing = true;
+    try {
+      // A read that failed is not a stopped server: the sessions stay as they are.
+      const status = await fetchVscodeStatus().catch(() => null);
+      if (status === null) return;
+      if (status.state !== "running") {
+        if (attached !== null) hosts.end("the VS Code server stopped");
+        attached = null;
+        return;
+      }
+      const identity: ServerIdentity = {
+        pid: status.pid,
+        restarts: status.restarts,
+      };
+      if (sameServer(attached, identity)) return;
+      if (attached !== null) hosts.end("the VS Code server restarted");
+      const state = await hosts.rebootstrap();
+      attached = state.scan === null ? null : identity;
+    } finally {
+      observing = false;
+    }
+  };
+
+  void observe();
+  const timer = window.setInterval(
+    () => void observe(),
+    options.pollMs ?? POLL_MS,
+  );
+  return () => window.clearInterval(timer);
+}
+
+/** Test seam: forget the singleton so the next use creates a fresh one. */
+export function __resetAppExtensionHostsForTests(): void {
+  current = null;
+}

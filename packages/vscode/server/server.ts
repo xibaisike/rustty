@@ -30,10 +30,15 @@ const runtimeEntryUrl = () =>
   );
 const relayEntryUrl = () => entryUrl("./relay.js", "./relay/index.js");
 const pipeEntryUrl = () => entryUrl("./pipe.js", "./pipe/index.js");
-const FACADE_ENTRY_URL = new URL(
-  "../scripts/facade-package.js",
-  import.meta.url,
-);
+/** The route that answers with the runtime's own extension scan. */
+const SCAN_ROUTE = "/scan-extensions";
+/**
+ * The writer that packages the bundled language facade as a `.vsix`. It sits
+ * under the package root in the workspace and beside the launcher in the
+ * artifact, so both layouts are probed.
+ */
+const facadeEntryUrl = () =>
+  entryUrl("scripts/facade-package.js", "../scripts/facade-package.js");
 
 const HELP = `Usage:
   node server/server.mjs --bind-addr 127.0.0.1:<port> [--user-data-dir <data>] \\
@@ -79,6 +84,8 @@ Requires host Node.js 24 or newer, compatible with the runtime dependencies.
 The loopback listener is unauthenticated and development-only. No web workbench
 or Hermes services are provided. Workspace trust is not disabled.
 GET /healthz returns 200 only after runtime initialization, otherwise 503.
+GET /scan-extensions returns the runtime's own extension scan as JSON, and
+opens no extension-host connection.
 `;
 
 export interface LauncherOptions {
@@ -345,7 +352,7 @@ export async function launch(
       config.options["user-data-dir"] ?? defaultDirectory("data"),
     );
     await mkdir(directory, { recursive: true, mode: 0o700 });
-    const { writeFacadePackage } = (await import(FACADE_ENTRY_URL.href)) as {
+    const { writeFacadePackage } = (await import(facadeEntryUrl().href)) as {
       writeFacadePackage: (userDataDir: string) => Promise<FacadePackage>;
     };
     const facade = await writeFacadePackage(await realpath(directory));
@@ -396,6 +403,66 @@ export async function launch(
       report(forwardingError);
     }
   };
+  /**
+   * Answers with the runtime's own extension scan — its remote authority, its
+   * environment data and one description per scanned extension — through the
+   * management connection alone, so a scan never starts an extension host.
+   */
+  const answerScan = async (
+    req: IncomingMessage,
+    res: ServerResponse,
+  ): Promise<void> => {
+    if (req.method !== "GET") {
+      res.writeHead(405, { Allow: "GET" }).end();
+      return;
+    }
+    try {
+      const { scanRuntimeExtensions } = (await import(
+        pipeEntryUrl().href
+      )) as typeof import("./pipe/index.js");
+      const scanned = await scanRuntimeExtensions({
+        runtime: {
+          host: config.host,
+          port: (server.address() as { port: number }).port,
+        },
+        log: relayLog,
+      });
+      try {
+        const body = JSON.stringify({
+          authority: scanned.authority,
+          environment: scanned.environment,
+          extensions: scanned.extensions,
+        });
+        res.writeHead(200, {
+          "Content-Type": "application/json",
+          "Cache-Control": "no-store",
+          "Content-Length": Buffer.byteLength(body),
+        });
+        res.end(body);
+      } finally {
+        scanned.close();
+      }
+    } catch (error) {
+      report(error);
+      if (res.headersSent) {
+        res.destroy();
+        return;
+      }
+      res.writeHead(502, {
+        "Content-Type": "application/json",
+        "Cache-Control": "no-store",
+      });
+      res.end(
+        JSON.stringify({
+          error: "scan_failed",
+          message: String((error as Error | null)?.message ?? error).slice(
+            0,
+            4096,
+          ),
+        }),
+      );
+    }
+  };
   const server = createServer((req, res) => {
     if (req.url?.split("?")[0] === "/healthz") {
       res.writeHead(state === "ready" ? 200 : 503, {
@@ -408,6 +475,10 @@ export async function launch(
     if (state !== "ready") {
       res.writeHead(503, { "Content-Type": "text/plain" });
       res.end("not ready\n");
+      return;
+    }
+    if (req.url?.split("?")[0] === SCAN_ROUTE) {
+      void answerScan(req, res);
       return;
     }
     Promise.resolve()

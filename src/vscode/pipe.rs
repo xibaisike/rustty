@@ -209,6 +209,7 @@ mod tests {
             restarts: 0,
             last_error: None,
             extensions_dir: std::env::temp_dir(),
+            builtin_extensions_dir: None,
             vsix_dir: None,
             install_results: Vec::new(),
             browser_extension_host: opt_in,

@@ -89,8 +89,8 @@ describe("credential-carrying fetch", () => {
       seen.push(init ?? {}),
     );
 
-    await fetch(`${origin}/ext/ttyx.probe-1.0.0/dist/browser.js`);
-    await fetch("/ext/ttyx.probe-1.0.0/dist/browser.js");
+    await fetch(`${origin}/api/vscode/ext/ttyx.probe-1.0.0/dist/browser.js`);
+    await fetch("/api/vscode/ext/ttyx.probe-1.0.0/dist/browser.js");
 
     expect(seen).toHaveLength(2);
     for (const init of seen) {
@@ -106,7 +106,7 @@ describe("credential-carrying fetch", () => {
       seen.push({ input, init }),
     );
 
-    await fetch(new Request(`${origin}/ext/ttyx.probe-1.0.0/package.json`));
+    await fetch(new Request(`${origin}/api/vscode/ext/ttyx.probe-1.0.0/package.json`));
 
     expect(new Headers(seen[0].init?.headers).get("authorization")).toBe(
       authorization,
@@ -130,7 +130,7 @@ describe("credential-carrying fetch", () => {
       seen.push(init ?? {}),
     );
 
-    await fetch(`${origin}/ext/a/dist/browser.js`, {
+    await fetch(`${origin}/api/vscode/ext/a/dist/browser.js`, {
       headers: { authorization: "Bearer other" },
     });
 
@@ -146,7 +146,7 @@ describe("credential-carrying fetch", () => {
       seen.push(init ?? {}),
     );
 
-    await fetch(`${origin}/ext/a/dist/browser.js`);
+    await fetch(`${origin}/api/vscode/ext/a/dist/browser.js`);
 
     expect(new Headers(seen[0].headers).get("authorization")).toBe(hostile);
     expect((globalThis as Record<string, unknown>).pwned).toBeUndefined();

@@ -106,6 +106,7 @@ describe("SettingsDialog sections", () => {
       "Hotkeys",
       "Files",
       "LSP",
+      "Extensions",
     ]);
     expect(
       screen
@@ -145,7 +146,7 @@ describe("SettingsDialog sections", () => {
     expect(document.activeElement).toBe(appearance);
 
     fireEvent.keyDown(appearance, { key: "End" });
-    const last = screen.getByRole("tab", { name: "LSP" });
+    const last = screen.getByRole("tab", { name: "Extensions" });
     expect(last.getAttribute("aria-selected")).toBe("true");
 
     fireEvent.keyDown(last, { key: "Home" });

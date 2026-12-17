@@ -1,13 +1,26 @@
 import assert from "node:assert/strict";
-import { mkdtemp, readdir, readFile, realpath, rm } from "node:fs/promises";
+import { execFile } from "node:child_process";
+import {
+  copyFile,
+  mkdir,
+  mkdtemp,
+  readdir,
+  readFile,
+  realpath,
+  rm,
+  writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
+import { promisify } from "node:util";
 import { open } from "yauzl";
 import { launch, parseArguments } from "../../server/server.mjs";
 import { writeFacadePackage } from "../facade-package.js";
 
+const run = promisify(execFile);
+const packageRoot = fileURLToPath(new URL("../../", import.meta.url));
 const facadeDirectory = fileURLToPath(
   new URL("../../extensions/ttyx-language-facade/", import.meta.url),
 );
@@ -173,6 +186,47 @@ test("the facade mode writes the archive and never loads the runtime", async (t)
   assert.deepEqual(await readdir(join(await realpath(data), "ttyx-facade")), [
     `ttyx-language-facade-${facadeManifest.version}.vsix`,
   ]);
+});
+
+test("the packaged layout writes the facade archive beside the launcher", async (t) => {
+  // The artifact keeps the launcher at the package root, with the writer under
+  // `scripts` and the facade sources under `extensions`. The layout sits one
+  // level below the workspace, so a launcher that looks for the writer outside
+  // its own package finds nothing.
+  const scratch = await mkdtemp(join(packageRoot, "packaged-layout-"));
+  t.after(() => rm(scratch, { recursive: true, force: true }));
+  const root = join(scratch, "package");
+  await mkdir(join(root, "scripts"), { recursive: true });
+  await mkdir(join(root, "extensions", "ttyx-language-facade", "out"), {
+    recursive: true,
+  });
+  await writeFile(join(root, "package.json"), '{"type":"module"}\n');
+  await copyFile(
+    join(packageRoot, "scripts", "facade-package.js"),
+    join(root, "scripts", "facade-package.js"),
+  );
+  for (const name of ["package.json", "out/extension.js"]) {
+    await copyFile(
+      join(facadeDirectory, name),
+      join(root, "extensions", "ttyx-language-facade", name),
+    );
+  }
+  await copyFile(
+    join(packageRoot, "server", "server.mjs"),
+    join(root, "server.mjs"),
+  );
+  const { stdout } = await run(process.execPath, [
+    join(root, "server.mjs"),
+    "--write-facade",
+    "--user-data-dir",
+    join(root, "data"),
+  ]);
+  const built = JSON.parse(stdout);
+  assert.equal(built.id, `${facadeManifest.publisher}.${facadeManifest.name}`);
+  assert.equal(built.version, facadeManifest.version);
+  const entries = await readArchive(built.path);
+  assert.ok(entries.has("extension/package.json"));
+  assert.ok(entries.has("extension/out/extension.js"));
 });
 
 test("the facade mode is exclusive with every other launcher mode", () => {

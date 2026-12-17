@@ -27,6 +27,11 @@ const UPGRADE_RESPONSE =
   "Connection: Upgrade\r\n" +
   "Sec-WebSocket-Accept: ZmFrZQ==\r\n\r\n";
 
+const REFUSED_UPGRADE =
+  "HTTP/1.1 503 Service Unavailable\r\n" +
+  "Connection: close\r\n" +
+  "Content-Length: 0\r\n\r\n";
+
 const REMOTE = (authority, path) => ({
   $mid: 1,
   scheme: "vscode-remote",
@@ -72,8 +77,10 @@ export async function waitFor(
 }
 
 // A fixture VS Code server: it speaks the upgrade, PersistentProtocol, channel
-// and RPC layers the relay uses, and records everything the relay sends.
-export async function startFixtureRuntime(options = {}) {
+// and RPC layers the relay uses, and records everything the relay sends. The
+// fixture is driven either by its own listener or by an HTTP server that hands
+// it an upgraded socket, which is how the launcher's own routes reach it.
+export function createFixtureRuntime(options = {}) {
   const {
     extensions = null,
     refuseUpgrade = false,
@@ -84,7 +91,6 @@ export async function startFixtureRuntime(options = {}) {
   const managementCalls = [];
   const managementConnections = [];
   const exthosts = [];
-  let port = 0;
   let authority = "";
 
   const environment = () => ({
@@ -212,15 +218,43 @@ export async function startFixtureRuntime(options = {}) {
     await exthost(wire, socket, request);
   }
 
+  return {
+    connections,
+    managementCalls,
+    managementConnections,
+    exthosts,
+    get authority() {
+      return authority;
+    },
+    set authority(value) {
+      authority = value;
+    },
+    /** Records a connection the way the listener does, before its head arrives. */
+    attach(socket) {
+      connections.push(socket);
+      socket.on("error", () => {});
+    },
+    /** Answers an upgrade and speaks the protocol over the socket. */
+    upgrade(socket, rest = Buffer.alloc(0)) {
+      if (refuseUpgrade) {
+        socket.end(REFUSED_UPGRADE);
+        return;
+      }
+      socket.write(UPGRADE_RESPONSE);
+      const wire = new Wire(socket, "fixture");
+      wire.feed(rest);
+      control(wire, socket).catch(() => {});
+    },
+    destroyConnections() {
+      for (const socket of connections) socket.destroy();
+    },
+  };
+}
+
+export async function startFixtureRuntime(options = {}) {
+  const fixture = createFixtureRuntime(options);
   const server = createServer((socket) => {
-    connections.push(socket);
-    socket.on("error", () => {});
-    if (refuseUpgrade) {
-      socket.end(
-        "HTTP/1.1 503 Service Unavailable\r\nConnection: close\r\nContent-Length: 0\r\n\r\n",
-      );
-      return;
-    }
+    fixture.attach(socket);
     let buffer = Buffer.alloc(0);
     const onData = (chunk) => {
       buffer = buffer.length
@@ -229,29 +263,27 @@ export async function startFixtureRuntime(options = {}) {
       const index = buffer.indexOf("\r\n\r\n", 0, "ascii");
       if (index === -1) return;
       socket.off("data", onData);
-      const rest = buffer.subarray(index + 4);
-      socket.write(UPGRADE_RESPONSE);
-      const wire = new Wire(socket, "fixture");
-      wire.feed(rest);
-      control(wire, socket).catch(() => {});
+      fixture.upgrade(socket, buffer.subarray(index + 4));
     };
     socket.on("data", onData);
   });
 
   await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
-  port = server.address().port;
-  authority = authorityOf("127.0.0.1", port);
+  const port = server.address().port;
+  fixture.authority = authorityOf("127.0.0.1", port);
 
   return {
     host: "127.0.0.1",
     port,
-    authority,
-    connections,
-    managementCalls,
-    managementConnections,
-    exthosts,
+    get authority() {
+      return fixture.authority;
+    },
+    connections: fixture.connections,
+    managementCalls: fixture.managementCalls,
+    managementConnections: fixture.managementConnections,
+    exthosts: fixture.exthosts,
     async close() {
-      for (const socket of connections) socket.destroy();
+      fixture.destroyConnections();
       await new Promise((resolve) => server.close(() => resolve()));
     },
   };

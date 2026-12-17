@@ -15,7 +15,7 @@ pub use error::{error_response, ApiErrorBody, FileError};
 #[allow(unused_imports)]
 pub use http::{
     delete_handler, download_handler, mkdir_handler, navigation_handler, rename_handler,
-    text_get_handler, text_put_handler, tree_handler, upload_handler,
+    root_handler, text_get_handler, text_put_handler, tree_handler, upload_handler,
 };
 #[allow(unused_imports)]
 pub use pattern::add_pruned_dir_name;
@@ -26,7 +26,7 @@ pub use service::FileService;
 #[allow(unused_imports)]
 pub use types::{
     ByteRange, ContentMatch, ContentSearchFile, ContentSearchPage, ContentSearchQuery,
-    CreatedDirectory, DeletedFile, FileMetadata, FileQuery, NavigationResult, RenameBody,
+    CreatedDirectory, DeletedFile, FileMetadata, FileQuery, FileRoot, NavigationResult, RenameBody,
     RenamedPath, ReplaceBody, ReplaceEdit, ReplaceFileEdit, ReplaceResponse, ReplaceResult,
     SearchFile, SearchPage, TextFile, TreeEntry, TreePage,
 };
@@ -1150,5 +1150,53 @@ mod tests {
         assert_eq!(tokio::fs::read(root.join("a.txt")).await.unwrap(), b"byy\n");
 
         let _ = tokio::fs::remove_dir_all(&root).await;
+    }
+
+    /// Route level: `GET /api/files/root` answers the canonical file root
+    /// behind the shared auth middleware — an unauthenticated request is
+    /// rejected, and a configured symlink is answered with the directory it
+    /// resolves to, which is the path the browser extension host authors its
+    /// workspace folder from.
+    #[tokio::test]
+    async fn root_route_reports_the_canonical_root_and_requires_authentication() {
+        use axum::{
+            body::Body,
+            http::{header, Request, StatusCode},
+            Router,
+        };
+        use tower::util::ServiceExt;
+
+        let root = temp_root().await;
+        let parent = temp_root().await;
+        let link = parent.join("link");
+        tokio::fs::symlink(&root, &link).await.unwrap();
+        let mut config = crate::config::Config::test_default();
+        config.file_root = Some(link.clone());
+        config.credential = Some("user:pass".to_string());
+        let token = config.encoded_credential().unwrap();
+        let app: Router = crate::build_app(config).await.unwrap();
+
+        let request = |auth: Option<&str>| {
+            let mut builder = Request::builder().uri("/api/files/root");
+            if let Some(token) = auth {
+                builder = builder.header(header::AUTHORIZATION, format!("Basic {token}"));
+            }
+            builder.body(Body::empty()).unwrap()
+        };
+
+        let response = app.clone().oneshot(request(None)).await.unwrap();
+        assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
+
+        let response = app.clone().oneshot(request(Some(&token))).await.unwrap();
+        assert_eq!(response.status(), StatusCode::OK);
+        let body = axum::body::to_bytes(response.into_body(), usize::MAX)
+            .await
+            .unwrap();
+        let json: serde_json::Value = serde_json::from_slice(&body).unwrap();
+        let canonical = tokio::fs::canonicalize(&root).await.unwrap();
+        assert_eq!(json["path"], canonical.to_str().unwrap());
+
+        let _ = tokio::fs::remove_dir_all(&root).await;
+        let _ = tokio::fs::remove_dir_all(&parent).await;
     }
 }

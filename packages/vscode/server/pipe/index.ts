@@ -2,7 +2,8 @@ import type { AddressInfo, Socket } from "node:net";
 import { createServer } from "node:net";
 
 import { authorityOf } from "../relay/uri.js";
-import type { PipeSession, PipeTimeouts } from "./session.js";
+import type { PipeTimeouts } from "./scan.js";
+import type { PipeSession } from "./session.js";
 import { startPipeSession } from "./session.js";
 
 const LOOPBACK_HOSTS = new Set(["127.0.0.1", "::1"]);
@@ -115,3 +116,11 @@ export async function startPipe({
     },
   };
 }
+
+export { scanRuntimeExtensions } from "./scan.js";
+export type {
+  PipeEnvironment,
+  PipeTimeouts,
+  RuntimeScan,
+  ScannedRuntime,
+} from "./scan.js";

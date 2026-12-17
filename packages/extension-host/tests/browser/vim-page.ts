@@ -457,7 +457,7 @@ async function attach(
 ): Promise<AttachedSession> {
   if (options.kind === "worker") {
     const worker = createExtensionHostWorker({
-      workerUrl: `${location.origin}${options.basePath}/ext-host/extensionHostWorkerMain.js`,
+      workerUrl: `${location.origin}${options.basePath}/api/vscode/ext-host/extensionHostWorkerMain.js`,
       nls: { messages: {}, language: "en" },
       fileRoot: `${location.origin}/`,
       authorization: await sessionAuthorization(

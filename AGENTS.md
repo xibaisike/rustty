@@ -2,8 +2,7 @@
 
 ## Environment
 
-- Default shell: `zsh`.
-- `zsh -ic '${command}'`
+- tool of shell command: `zsh -ic '${command}'`
 - Prefer project scripts and package-manager/workspace commands over ad hoc setup.
 
 ## Rust Organization

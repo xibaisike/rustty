@@ -14,7 +14,7 @@ use crate::{
     file_service::{
         error::{error_response, FileError},
         service::FileService,
-        types::{FileQuery, NavigationQuery, RenameBody},
+        types::{FileQuery, FileRoot, NavigationQuery, RenameBody},
     },
     AppState,
 };
@@ -60,6 +60,19 @@ pub async fn navigation_handler(
         Err(response) => return response,
     };
     Json(service.resolve_navigation(Path::new(&query.cwd)).await).into_response()
+}
+
+/// The canonical file root, as the browser extension host authors the
+/// workspace folder it serves.
+pub async fn root_handler(State(state): State<AppState>) -> Response {
+    let service = match service(&state) {
+        Ok(value) => value,
+        Err(response) => return response,
+    };
+    Json(FileRoot {
+        path: service.root.to_string_lossy().into_owned(),
+    })
+    .into_response()
 }
 
 pub async fn text_get_handler(

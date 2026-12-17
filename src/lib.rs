@@ -384,32 +384,17 @@ fn app_router(config: Arc<Config>, state: AppState) -> Router {
         .route(&format!("{}/", base), get(index_handler))
         .route(&format!("{}/*path", base), get(static_handler));
 
-    // Extension-host resources. Mounted only with --browser-extension-host, so
-    // with the flag off no extension code is served and no static asset is
-    // shadowed by these paths.
+    // The node extension-host pipe. Mounted only with --browser-extension-host;
+    // the extension resources themselves are served under the API namespace
+    // whether or not the host is enabled.
     if config.browser_extension_host {
-        app = app
-            .route(
-                &format!("{}/ext/*path", base),
-                get(vscode::resources::extension_resource).layer(middleware::from_fn_with_state(
-                    config.clone(),
-                    auth_middleware,
-                )),
-            )
-            .route(
-                &format!("{}/ext-host/extensionHostWorkerMain.js", base),
-                get(vscode::resources::worker_bundle).layer(middleware::from_fn_with_state(
-                    config.clone(),
-                    auth_middleware,
-                )),
-            )
-            .route(
-                &format!("{}/ws/ext-host", base),
-                get(ext_host_ws_handler).layer(middleware::from_fn_with_state(
-                    config.clone(),
-                    auth_middleware,
-                )),
-            );
+        app = app.route(
+            &format!("{}/ws/ext-host", base),
+            get(ext_host_ws_handler).layer(middleware::from_fn_with_state(
+                config.clone(),
+                auth_middleware,
+            )),
+        );
     }
 
     if state.file_service.is_some() {
@@ -431,6 +416,13 @@ fn app_router(config: Arc<Config>, state: AppState) -> Router {
             .route(
                 &format!("{}/api/files/navigation", base),
                 get(file_service::navigation_handler).layer(middleware::from_fn_with_state(
+                    config.clone(),
+                    auth_middleware,
+                )),
+            )
+            .route(
+                &format!("{}/api/files/root", base),
+                get(file_service::root_handler).layer(middleware::from_fn_with_state(
                     config.clone(),
                     auth_middleware,
                 )),

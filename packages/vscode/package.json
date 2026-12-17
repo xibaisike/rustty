@@ -8,20 +8,28 @@
   "engines": {
     "node": ">=24"
   },
+  "exports": {
+    "./browser": {
+      "types": "./browser/index.ts",
+      "default": "./browser/index.ts"
+    }
+  },
   "scripts": {
-    "build": "npm run build:protocol && npm run build:server && npm run build:relay && npm run build:pipe",
+    "build": "npm run build:protocol && npm run build:server && npm run build:relay && npm run build:pipe && npm run build:facade",
     "build:common": "node scripts/build-common.mjs",
     "build:protocol": "pnpm --filter @ttyx/vscode-protocol build",
     "build:server": "node scripts/build-server.mjs",
     "build:facade": "node scripts/build-facade.mjs",
     "build:relay": "node scripts/build-relay.mjs",
     "build:pipe": "node scripts/build-pipe.mjs",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "tsc --noEmit && tsc --noEmit -p browser/tsconfig.json",
+    "test:browser": "vitest run --root browser",
     "start": "npm run build:protocol && node scripts/build-common.mjs && node scripts/build-server.mjs && node scripts/build-facade.mjs && node server/server.mjs",
     "test": "npm run build && npm run build:facade && npm run build:common && node --test server/tests/*.test.mjs extensions/*/tests/*.test.mjs scripts/tests/*.test.mjs"
   },
   "dependencies": {
     "@rustty/vscode-server-worker": "1.151.0",
+    "@ttyx/extension-host": "workspace:*",
     "@ttyx/vscode-protocol": "workspace:*",
     "yazl": "2.4.3"
   },
@@ -30,6 +38,7 @@
     "@types/vscode": "^1.93.0",
     "esbuild": "0.28.2",
     "typescript": "~5.9.2",
+    "vitest": "^4.1.9",
     "yauzl": "3.3.1"
   }
 }

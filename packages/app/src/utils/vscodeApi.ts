@@ -34,6 +34,13 @@ export interface VscodeStatus {
    * payload that predates the flag, which reads as off.
    */
   browserExtensionHost?: boolean;
+  /** The extensions directory the resource route serves, as an absolute path. */
+  extensionsDir?: string;
+  /**
+   * The runtime package's built-in extensions directory, as an absolute path.
+   * The resource route serves that root beside the extensions directory.
+   */
+  builtinExtensionsDir?: string;
 }
 
 export interface VscodeLogLine {
@@ -87,6 +94,13 @@ function optionalBoolean(value: unknown, label: string): boolean | undefined {
   return boolean(value, label);
 }
 
+function optionalString(value: unknown, label: string): string | undefined {
+  if (value === undefined) return undefined;
+  const text = nullableString(value, label);
+  if (text === null) throw new Error(`${label} response is malformed.`);
+  return text;
+}
+
 function number(value: unknown, label: string): number {
   if (typeof value !== "number" || !Number.isFinite(value)) {
     throw new Error(`${label} response is malformed.`);
@@ -129,6 +143,11 @@ export function parseVscodeStatus(value: unknown): VscodeStatus {
     lastError: nullableString(response.lastError, "VS Code status"),
     browserExtensionHost: optionalBoolean(
       response.browserExtensionHost,
+      "VS Code status",
+    ),
+    extensionsDir: optionalString(response.extensionsDir, "VS Code status"),
+    builtinExtensionsDir: optionalString(
+      response.builtinExtensionsDir,
       "VS Code status",
     ),
   };

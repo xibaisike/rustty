@@ -7,6 +7,7 @@ import type { VscodeStatus } from "../../utils/vscodeApi";
 import {
   __resetExtensionHostForTests,
   createExtensionHostSessions,
+  extensionHostExtensionsRoot,
   loadExtensionHostFlag,
 } from "../hostSessions";
 
@@ -119,6 +120,18 @@ describe("extension-host sessions", () => {
     expect(await loadExtensionHostFlag()).toBe(false);
     expect(await sessions.start("worker")).toBeNull();
     expect(create).not.toHaveBeenCalled();
+  });
+
+  it("reports the extensions directory the status read carried", async () => {
+    expect(extensionHostExtensionsRoot()).toBeUndefined();
+
+    fetchStatus.mockResolvedValue({
+      ...status(true),
+      extensionsDir: "/srv/extensions",
+    });
+    await loadExtensionHostFlag();
+
+    expect(extensionHostExtensionsRoot()).toBe("/srv/extensions");
   });
 
   it("leaves the language session untouched while it is off", async () => {

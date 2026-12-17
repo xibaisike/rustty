@@ -3,6 +3,7 @@ pub(crate) mod pipe;
 mod process;
 pub(crate) mod resources;
 pub(crate) mod routes;
+mod scan;
 #[cfg(test)]
 mod tests;
 
@@ -51,6 +52,9 @@ pub(crate) struct Status {
     pub restarts: u32,
     pub last_error: Option<String>,
     pub extensions_dir: PathBuf,
+    /// The directory the runtime's own built-in extensions live in, when a
+    /// launcher is configured; the resource route serves that root too.
+    pub builtin_extensions_dir: Option<PathBuf>,
     pub vsix_dir: Option<PathBuf>,
     pub install_results: Vec<InstallResult>,
     /// The opt-in for ttyx's own browser extension host, as configured.
@@ -116,13 +120,15 @@ impl Default for Limits {
 /// extensions.
 const WORKER_PACKAGE: &str = "node_modules/@rustty/vscode-server-worker";
 
-/// Directory of the built-in extensions the runtime ships. A launcher file
-/// names no package root, so only a configured package directory has one.
+/// Directory of the built-in extensions the runtime ships. The launcher names
+/// no package root, so the root is the directory the launcher sits in.
 pub(crate) fn builtin_extensions_dir(config: &Config) -> Option<PathBuf> {
-    let package = config.vscode_server.as_ref()?;
-    package
-        .is_dir()
-        .then(|| package.join(WORKER_PACKAGE).join("extensions"))
+    let launcher = config.vscode_launcher().ok().flatten()?;
+    Some(
+        process::working_directory(&launcher)
+            .join(WORKER_PACKAGE)
+            .join("extensions"),
+    )
 }
 
 enum Request {
@@ -163,6 +169,7 @@ impl Manager {
             restarts: 0,
             last_error: None,
             extensions_dir: absolute(config.vscode_extensions_dir()),
+            builtin_extensions_dir: builtin_extensions_dir(config),
             vsix_dir: Some(absolute(config.vscode_vsix_dir())),
             install_results: Vec::new(),
             browser_extension_host: config.browser_extension_host,

@@ -5,19 +5,40 @@ import type { ServiceHandler } from "./registry.js";
 /** The scheme the host mints its own extension URIs under. */
 const HOST_SCHEME = "vscode-remote";
 
+/** The root marker the resource route resolves the installed extensions from. */
+const GLOBAL_ROOT = "$GLOBAL";
+
+/** The root marker the resource route resolves the built-in extensions from. */
+const BUILTIN_ROOT = "$BUILTIN";
+
 export interface BrowserUriOptions {
   /** ttyx's base path, as the server mounts it (`""` or `/mounted`). */
   readonly basePath: string;
   /** The origin that serves ttyx, e.g. `https://ttyx.example:7681`. */
   readonly origin: string;
+  /**
+   * The server's extensions directory. The runtime addresses an extension by
+   * its absolute path, while the resource route is keyed by the directory
+   * under that root, so a path beneath it is addressed relative to it.
+   */
+  readonly extensionsRoot?: string;
+  /**
+   * The runtime package's built-in extensions directory. The built-ins live
+   * beside the runtime rather than under the extensions directory, so the
+   * route needs a second root to tell them apart.
+   */
+  readonly builtinRoot?: string;
 }
 
 /**
  * Rewrites a host-minted `vscode-remote://<authority>/<extension>/<path>` URI
  * to the URL the resource route serves that file from, under ttyx's base path
- * and addressed relative to the extension root. It is a pure rewrite: no
- * credential is appended, because the worker's requests carry ttyx's session
- * through the credential-carrying fetch the worker adapter installs.
+ * and addressed relative to the extension root. The runtime mints that path
+ * from the extension's absolute location, so a path beneath one of the roots
+ * is first made relative to it and the root is named in the URL, which is
+ * what tells the two roots apart. It is a pure rewrite: no credential is
+ * appended, because the worker's requests carry ttyx's session through the
+ * credential-carrying fetch the worker adapter installs.
  *
  * `file:` URIs are rejected rather than mapped — the worker only needs its own
  * extension root, and mapping `file:` would give extension code a path it has
@@ -38,21 +59,50 @@ export function asBrowserUri(
     );
   }
   const path = typeof components.path === "string" ? components.path : "";
-  const [extension, ...rest] = path.replace(/^\/+/, "").split("/");
+  const rooted = rootOf(path, options);
+  const [extension, ...rest] = rooted.rest.replace(/^\/+/, "").split("/");
   if (!extension) {
     throw new Error("$asBrowserUri was called without an extension root");
   }
   const origin = new URL(options.origin);
   const base = options.basePath.replace(/\/+$/, "");
+  const segments =
+    rooted.marker === null
+      ? [extension, ...rest]
+      : [rooted.marker, extension, ...rest];
   return {
     $mid: 1,
     scheme: origin.protocol.replace(/:$/, ""),
     authority: origin.host,
-    path: `${base}/ext/${[extension, ...rest].join("/")}`,
+    path: `${base}/api/vscode/ext/${segments.join("/")}`,
     query: typeof components.query === "string" ? components.query : "",
     fragment:
       typeof components.fragment === "string" ? components.fragment : "",
   };
+}
+
+/** The root a path lies under and the path beneath it. */
+interface Rooted {
+  /** The marker naming that root, or null when no root holds the path. */
+  readonly marker: string | null;
+  /** The path under the root. */
+  readonly rest: string;
+}
+
+/** The root the path lies under: the built-ins first, then the installed ones. */
+function rootOf(path: string, options: BrowserUriOptions): Rooted {
+  const builtin = under(path, options.builtinRoot);
+  if (builtin !== null) return { marker: BUILTIN_ROOT, rest: builtin };
+  const installed = under(path, options.extensionsRoot);
+  if (installed !== null) return { marker: GLOBAL_ROOT, rest: installed };
+  return { marker: null, rest: path };
+}
+
+/** The path as it reads under a root, or null when the root does not hold it. */
+function under(path: string, root: string | undefined): string | null {
+  if (!root) return null;
+  const prefix = `${root.replace(/\/+$/, "")}/`;
+  return path.startsWith(prefix) ? path.slice(prefix.length) : null;
 }
 
 /** Answers `MainThreadExtensionService.$asBrowserUri`, whose URI is the call's argument. */
