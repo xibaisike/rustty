@@ -15,7 +15,7 @@
     }
   },
   "scripts": {
-    "build": "npm run build:protocol && npm run build:server && npm run build:relay && npm run build:pipe && npm run build:facade",
+    "build": "npm run build:server && npm run build:relay && npm run build:pipe && npm run build:facade",
     "build:common": "node scripts/build-common.mjs",
     "build:protocol": "pnpm --filter @ttyx/vscode-protocol build",
     "build:server": "node scripts/build-server.mjs",

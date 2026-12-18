@@ -2,13 +2,17 @@
   "name": "rustty",
   "private": true,
   "version": "1.0.0",
+  "packageManager": "pnpm@12.15.0",
   "description": "rustty monorepo root: shared Biome toolchain for the web packages",
   "scripts": {
+    "build": "turbo run build",
+    "build:storybook": "turbo run build-storybook",
     "catalog:generate": "node scripts/generate-theme-catalog.mjs",
     "catalog:check": "node scripts/generate-theme-catalog.mjs --check",
     "icon:generate": "node scripts/generate-app-icon.mjs",
     "artifact:vscode": "node scripts/vscode-artifact.mjs",
     "test": "vitest run",
+    "test:packages": "turbo run test",
     "check": "biome check .",
     "check:summary": "biome check . --max-diagnostics=none --reporter=summary",
     "check:changed": "biome check --changed --since=dev .",
@@ -20,6 +24,7 @@
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.3",
+    "turbo": "2.11.17",
     "vitest": "^4.1.9"
   },
   "engines": {

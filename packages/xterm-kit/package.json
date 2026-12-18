@@ -21,7 +21,6 @@
     "test:watch": "vitest",
     "storybook": "storybook dev -p 6007",
     "build-storybook": "storybook build --output-dir storybook-static",
-    "build": "pnpm run typecheck && pnpm run build-storybook",
     "build:harness": "vite build --config dev/vite.config.ts",
     "dev:harness": "vite --config dev/vite.config.ts"
   },

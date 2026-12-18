@@ -38,10 +38,10 @@ manager, git integration, and a coding-agent launcher. We checked. Good steps.
 ## Quick start
 
 Build the web UI once first — both flows below serve (or embed)
-`packages/app/dist`:
+`out-artifacts/web`:
 
 ```bash
-cd packages/app && pnpm install && pnpm run build
+pnpm install && pnpm run build
 ```
 
 ### 1. Client/server architecture
@@ -306,11 +306,11 @@ unpackaged `cargo run` falls back to the repository copies. The staged
 `vscode-artifact/` is bundled the same way as the `vscode` resource; without it
 the optional VS Code backend stays unavailable.
 
-Build the UI first — the window serves `packages/app/dist` — then run the
+Build the UI first — the window serves `out-artifacts/web` — then run the
 shell:
 
 ```bash
-cd packages/app && pnpm install && pnpm run build
+pnpm install && pnpm run build
 cargo run --manifest-path tauri/Cargo.toml
 ```
 
@@ -325,7 +325,7 @@ cargo run --manifest-path tauri/Cargo.toml
 cargo test
 
 # Web UI: dev server on :9000, proxying /token and /ws to :7681
-cd packages/app && pnpm install && pnpm run dev
+cd packages/app && pnpm run dev
 
 # JS toolchain: tests and lint/format (Biome)
 pnpm test && pnpm check
@@ -335,10 +335,32 @@ pnpm test && pnpm check
 pnpm catalog:generate
 ```
 
+### Monorepo builds (Turborepo)
+
+The `packages/*` workspace is orchestrated by [Turborepo](https://turbo.build).
+`turbo.json` owns the build graph, so package scripts never build each other:
+
+| Command | What it does |
+| --- | --- |
+| `pnpm run build` | Builds every package in dependency order (`turbo run build`) |
+| `pnpm run build:storybook` | Builds the Storybook workbenches |
+| `pnpm run test:packages` | Runs each package's own test suite |
+| `npx turbo run <task> --filter=<pkg>` | Runs one task in one package, e.g. `npx turbo run build --filter=@ttyx/ui-kit` |
+
+`turbo run build` orders the graph for you: the protocol bundle before the
+extension host, the design system's Monaco artifact before the app bundle that
+copies it, and the vendored `deps/xterm.js` engine before the app build that
+links against it. Those last two edges are declared in `turbo.json` because
+the package manifests express them as local `link:`/`file:` paths rather than
+workspace dependencies. Tasks with reproducible outputs (the design system,
+the protocol bundle) are cached by Turborepo; the vendored engine and the app
+bundle are always rebuilt.
+
 The terminal engine is the vendored `deps/xterm.js` submodule and the editor
-is `deps/monaco-editor`. If a build stops early with a "run `pnpm run
-build:xterm`" or `build:monaco` nudge, that's the script telling you exactly
-what to run — see `packages/app/README.md` for the full choreography.
+is `deps/monaco-editor`; both are built as part of `pnpm run build`. If a
+build stops early with a "run `pnpm run build:xterm`" or `build:monaco` nudge,
+that's the script telling you exactly what to run — see `packages/app/README.md`
+for the full choreography.
 
 ## Repository layout
 

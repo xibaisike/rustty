@@ -17,3 +17,4 @@
 - Read existing neighboring code and follow established patterns before adding abstractions.
 - Keep changes focused and avoid unrelated refactors.
 - Run the narrowest relevant tests first, then broader checks for cross-cutting changes.
+- Build the web packages through Turborepo (`pnpm run build` at the repo root). `turbo.json` owns the build dependency graph, so package scripts must not build each other; declare new cross-package build edges in `turbo.json` instead.

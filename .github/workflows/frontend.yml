@@ -25,35 +25,23 @@ jobs:
         with:
           node-version: 22
           cache: pnpm
-          cache-dependency-path: |
-            packages/app/pnpm-lock.yaml
-            packages/ui-kit/pnpm-lock.yaml
-            packages/xterm-kit/pnpm-lock.yaml
+          cache-dependency-path: pnpm-lock.yaml
 
       - name: Install Monaco build dependencies
         run: npm ci --prefix deps/monaco-editor --foreground-scripts
 
-      - name: Install UI kit dependencies
-        run: pnpm --dir packages/ui-kit install --frozen-lockfile
+      - name: Install workspace dependencies
+        run: pnpm install --frozen-lockfile
 
-      - name: Install xterm kit dependencies
-        run: pnpm --dir packages/xterm-kit install --frozen-lockfile
-
-      - name: Build Monaco assets
-        run: pnpm --dir packages/ui-kit run build:monaco
-
-      - name: Install frontend dependencies
-        run: pnpm --dir packages/app install --frozen-lockfile
-
-      - name: Build frontend and xterm
-        run: pnpm --dir packages/app run build:fresh
+      - name: Build workspace packages
+        run: pnpm run build
 
       - name: Check UI kit
         run: |
-          pnpm --dir packages/ui-kit run typecheck
-          pnpm --dir packages/ui-kit test
+          pnpm --filter @ttyx/ui-kit run typecheck
+          pnpm --filter @ttyx/ui-kit test
 
       - name: Check app
         run: |
-          pnpm --dir packages/app run typecheck
-          pnpm --dir packages/app test
+          pnpm --filter ttyd-app run typecheck
+          pnpm --filter ttyd-app test

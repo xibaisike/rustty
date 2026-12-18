@@ -16,8 +16,8 @@
     "check": "biome check .",
     "fix": "biome check --write .",
     "typecheck": "tsc --noEmit",
-    "test": "pnpm --filter @ttyx/vscode-protocol build && vitest run",
-    "verify:worker-bundle": "pnpm --filter @ttyx/vscode-protocol build && node scripts/verify-worker-bundle.mjs"
+    "test": "vitest run",
+    "verify:worker-bundle": "node scripts/verify-worker-bundle.mjs"
   },
   "devDependencies": {
     "esbuild": "0.28.2",

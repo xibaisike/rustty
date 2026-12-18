@@ -36,10 +36,10 @@ git 集成和编程 agent 启动器。我们认真数过了，没有一步是多
 
 ## 快速开始
 
-先构建一次 Web UI——下面两条路都会用到（或内嵌）`packages/app/dist`：
+先构建一次 Web UI——下面两条路都会用到（或内嵌）`out-artifacts/web`：
 
 ```bash
-cd packages/app && pnpm install && pnpm run build
+pnpm install && pnpm run build
 ```
 
 ### 1. 客户端/服务器架构
@@ -153,10 +153,10 @@ Server** 会在 `127.0.0.1:7681` 启动进程内 `rustty` 服务器（仅回环�
 打包，所以打包的桌面构建无需额外参数即可提供主题和 `lsp` 预设注册表。未打包
 的 `cargo run` 则回退到仓库里的副本。
 
-先构建 UI——窗口服务的是 `packages/app/dist`——再运行壳：
+先构建 UI——窗口服务的是 `out-artifacts/web`——再运行壳：
 
 ```bash
-cd packages/app && pnpm install && pnpm run build
+pnpm install && pnpm run build
 cargo run --manifest-path tauri/Cargo.toml
 ```
 
@@ -171,7 +171,7 @@ cargo run --manifest-path tauri/Cargo.toml
 cargo test
 
 # Web UI：开发服务器跑在 :9000，把 /token 和 /ws 代理到 :7681
-cd packages/app && pnpm install && pnpm run dev
+cd packages/app && pnpm run dev
 
 # JS 工具链：测试与 lint/格式化（Biome）
 pnpm test && pnpm check
@@ -181,9 +181,28 @@ pnpm test && pnpm check
 pnpm catalog:generate
 ```
 
-终端引擎是 vendored 的 `deps/xterm.js` 子模块，编辑器是 `deps/monaco-editor`。
-如果构建中途甩来一句 "run `pnpm run build:xterm`" 或 `build:monaco` 的提示，
-那是脚本在告诉你该跑什么了——完整流程见 `packages/app/README.md`。
+### Monorepo 构建（Turborepo）
+
+`packages/*` 工作区由 [Turborepo](https://turbo.build) 编排，`turbo.json` 持有
+构建依赖图，所以各包的脚本之间不再互相调用构建：
+
+| 命令 | 作用 |
+| --- | --- |
+| `pnpm run build` | 按依赖顺序构建所有包（`turbo run build`） |
+| `pnpm run build:storybook` | 构建 Storybook 工作台 |
+| `pnpm run test:packages` | 跑各包自己的测试 |
+| `npx turbo run <task> --filter=<pkg>` | 只跑某个包的某个任务，例如 `npx turbo run build --filter=@ttyx/ui-kit` |
+
+`turbo run build` 会替你排好顺序：协议包先于扩展宿主，设计系统的 Monaco
+产物先于会拷贝它的应用产物，vendored 的 `deps/xterm.js` 引擎先于链接它的
+应用构建。后两条边写在 `turbo.json` 里，因为这些依赖在包的 manifest 中是
+本地 `link:`/`file:` 路径，而不是 workspace 依赖。产物可复现的任务（设计
+系统、协议包）由 Turborepo 缓存；vendored 引擎和应用产物每次都会重建。
+
+终端引擎是 vendored 的 `deps/xterm.js` 子模块，编辑器是 `deps/monaco-editor`，
+两者都会在 `pnpm run build` 里构建。如果构建中途甩来一句 "run `pnpm run
+build:xterm`" 或 `build:monaco` 的提示，那是脚本在告诉你该跑什么了——完整流程见
+`packages/app/README.md`。
 
 ## 仓库布局
 
