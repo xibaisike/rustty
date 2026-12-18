@@ -136,6 +136,79 @@ describe("DockStatusBar items", () => {
   });
 });
 
+describe("DockStatusBar item hover", () => {
+  const withHover: DockStatusBarItem[] = [
+    {
+      key: "lsp",
+      label: "rust-analyzer",
+      state: "ready",
+      title: "rust-analyzer",
+      hover: <span>Workspace: /srv/repo</span>,
+    },
+  ];
+
+  it("shows the caller's hover content and keeps the click the item's own", async () => {
+    const onActivate = vi.fn();
+    const user = userEvent.setup();
+    render(<DockStatusBar leading={withHover} onActivate={onActivate} />);
+    const trigger = screen.getByRole("button", {
+      name: "rust-analyzer: ready",
+    });
+    // The popover carries the words, so no native title doubles them.
+    expect(trigger).not.toHaveAttribute("title");
+
+    await user.hover(trigger);
+    const hover = await waitFor(() => {
+      const node = document.querySelector("[data-status-bar-hover='lsp']");
+      if (node === null) throw new Error("the hover popover never opened");
+      return node as HTMLElement;
+    });
+    expect(hover).toHaveClass("ttyd-status-bar__hover");
+    expect(hover.textContent).toContain("Workspace: /srv/repo");
+
+    await user.click(trigger);
+    expect(onActivate).toHaveBeenLastCalledWith("lsp");
+  });
+
+  it("keeps a hover-less item a plain button with its title", () => {
+    render(
+      <DockStatusBar
+        leading={[{ key: "lsp", label: "rust-analyzer", title: "Details" }]}
+      />,
+    );
+    expect(
+      screen.getByRole("button", { name: "rust-analyzer: Normal" }),
+    ).toHaveAttribute("title", "Details");
+  });
+});
+
+describe("DockStatusBar item colors", () => {
+  it("applies the caller's foreground and background over the tone", () => {
+    render(
+      <DockStatusBar
+        leading={[
+          {
+            key: "warn",
+            label: "careful",
+            tone: "warning",
+            color: "#ff8800",
+            backgroundColor: "#101010",
+          },
+          { key: "plain", label: "UTF-8" },
+        ]}
+      />,
+    );
+    const colored = screen.getByRole("button", { name: "careful: Warning" });
+    expect(colored).toHaveAttribute("data-tone", "warning");
+    expect(colored.style.color).toBe("rgb(255, 136, 0)");
+    expect(colored.style.backgroundColor).toBe("rgb(16, 16, 16)");
+    // No caller colors: the tone's own class colors the item.
+    expect(
+      screen.getByRole("button", { name: "UTF-8: Normal" }).style.color,
+    ).toBe("");
+  });
+});
+
 describe("DockStatusBar item menu", () => {
   const withMenu: DockStatusBarItem[] = [
     {

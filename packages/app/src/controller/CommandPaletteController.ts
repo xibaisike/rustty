@@ -17,6 +17,7 @@
  */
 
 import { useMemo, useSyncExternalStore } from "react";
+import { syncExtensionCommands } from "../commands/extensionCommands";
 import {
   getSurfaceZonesState,
   hostTabs,
@@ -77,6 +78,10 @@ export function __resetCommandPaletteForTests(): void {
 onGlobalChord("palette.open", () => {
   getSharedCommandPaletteModel().open(document.activeElement);
 });
+
+// Same reason: extension commands join the registry as their sessions
+// register them, so the palette lists them whether or not it has been opened.
+syncExtensionCommands();
 
 /** React bridge: the palette view subscribes; bound actions are stable. */
 export function useCommandPaletteController() {

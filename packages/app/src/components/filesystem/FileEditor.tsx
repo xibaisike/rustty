@@ -1,8 +1,9 @@
 import { Button } from "@ttyx/ui-kit";
-import { CodeEditor } from "@ttyx/ui-kit/monaco";
+import { CodeEditor, type CodeEditorHandle } from "@ttyx/ui-kit/monaco";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { PaneState } from "../../dock/components/surface/PaneState";
 import { openFile } from "../../dock/fileActions";
+import { editorRegistry } from "../../extensionHost/editorRegistry";
 import {
   consumePendingReveal,
   type RevealPosition,
@@ -46,7 +47,7 @@ export function FileEditor({ path, onPathNavigate }: Props) {
   const contentRef = useRef("");
   const baselineRef = useRef("");
   const etagRef = useRef("");
-  const saveRef = useRef<() => Promise<void>>(() => Promise.resolve());
+  const saveRef = useRef<() => Promise<boolean>>(() => Promise.resolve(false));
   // Breadcrumb menus are the explorer's own listing: the level's siblings,
   // read fresh on open. Folders expand inside the menu; files open here.
   const loadPathSiblings = useCallback(
@@ -142,8 +143,8 @@ export function FileEditor({ path, onPathNavigate }: Props) {
     void load();
   }, [load]);
 
-  const save = useCallback(async () => {
-    if (!etagRef.current || saving || !dirty) return;
+  const save = useCallback(async (): Promise<boolean> => {
+    if (!etagRef.current || saving || !dirty) return false;
     setSaving(true);
     setSaveError(null);
     try {
@@ -156,6 +157,7 @@ export function FileEditor({ path, onPathNavigate }: Props) {
       baselineRef.current = contentRef.current;
       setDirty(false);
       setConflict(false);
+      editorRegistry.notifySavedForPath(path);
       // Only a save that reached the server notifies the session (7.2);
       // conflicts and errors fall through to the catch below. The session
       // notification is an enhancement and must never turn a good save into
@@ -165,6 +167,7 @@ export function FileEditor({ path, onPathNavigate }: Props) {
       } catch {
         // The file is saved; only the language server missed the event.
       }
+      return true;
     } catch (error) {
       if (error instanceof FileConflictError) {
         setConflict(true);
@@ -173,11 +176,33 @@ export function FileEditor({ path, onPathNavigate }: Props) {
           error instanceof Error ? error.message : "Failed to save file",
         );
       }
+      return false;
     } finally {
       setSaving(false);
     }
   }, [dirty, path, saving]);
   saveRef.current = save;
+
+  // The extension host's editor port (add-browser-extension-host, task 6.1)
+  // sees this editor through the registry: the live Monaco objects, the
+  // unsaved-changes marker, and the save above.
+  const dirtyRef = useRef(false);
+  dirtyRef.current = dirty;
+  const unregisterRef = useRef<(() => void) | null>(null);
+  const onEditorReady = useCallback(
+    (handle: CodeEditorHandle | null) => {
+      unregisterRef.current?.();
+      unregisterRef.current = null;
+      if (!handle) return;
+      unregisterRef.current = editorRegistry.register({
+        path,
+        handle,
+        isDirty: () => dirtyRef.current,
+        save: () => saveRef.current(),
+      });
+    },
+    [path],
+  );
 
   const overwrite = useCallback(async () => {
     try {
@@ -256,6 +281,7 @@ export function FileEditor({ path, onPathNavigate }: Props) {
         setDirty(next !== baselineRef.current);
       }}
       onSave={() => void saveRef.current()}
+      onEditorReady={onEditorReady}
       saveAction={{
         disabled: !dirty || saving,
         label: saving ? "Saving…" : "Save",

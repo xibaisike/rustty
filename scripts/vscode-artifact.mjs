@@ -8,6 +8,7 @@
 // Tauri copies by content.
 import { spawnSync } from "node:child_process";
 import {
+  copyFileSync,
   existsSync,
   mkdirSync,
   readdirSync,
@@ -24,9 +25,24 @@ const TARGET = join(ROOT, "vscode-artifact");
 const STAGING = join(ROOT, "vscode-artifact.staging");
 const PLACEHOLDER = ".gitkeep";
 
+function run(args, description) {
+  const result = spawnSync("pnpm", args, { cwd: ROOT, stdio: "inherit" });
+  if (result.error) {
+    throw result.error;
+  }
+  if (result.status !== 0) {
+    throw new Error(`${description} exited with ${result.status}`);
+  }
+}
+
+// `server/server.mjs` and `server/relay/*.js` are build output the package
+// gitignores, so they only exist in the artifact when the build ran first.
+function build() {
+  run(["--filter", "@ttyx/vscode", "build"], "pnpm build");
+}
+
 function deploy() {
-  const result = spawnSync(
-    "pnpm",
+  run(
     [
       "--filter",
       "@ttyx/vscode",
@@ -36,13 +52,25 @@ function deploy() {
       "--config.node-linker=hoisted",
       STAGING,
     ],
-    { cwd: ROOT, stdio: "inherit" },
+    "pnpm deploy",
   );
-  if (result.error) {
-    throw result.error;
-  }
-  if (result.status !== 0) {
-    throw new Error(`pnpm deploy exited with ${result.status}`);
+}
+
+// `pnpm deploy` honours .gitignore, so the launcher's build output never
+// reaches the staged package on its own.
+function copyBuildOutput() {
+  const source = join(ROOT, "packages", "vscode", "server");
+  mkdirSync(join(STAGING, "server", "relay"), { recursive: true });
+  copyFileSync(
+    join(source, "server.mjs"),
+    join(STAGING, "server", "server.mjs"),
+  );
+  for (const name of readdirSync(join(source, "relay"))) {
+    if (!name.endsWith(".js")) continue;
+    copyFileSync(
+      join(source, "relay", name),
+      join(STAGING, "server", "relay", name),
+    );
   }
 }
 
@@ -97,7 +125,9 @@ rmSync(STAGING, { recursive: true, force: true });
 mkdirSync(STAGING, { recursive: true });
 
 try {
+  build();
   deploy();
+  copyBuildOutput();
 
   const launcher = join(STAGING, "server", "server.mjs");
   if (!statSync(launcher, { throwIfNoEntry: false })?.isFile()) {

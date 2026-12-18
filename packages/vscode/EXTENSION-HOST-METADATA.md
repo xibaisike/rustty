@@ -251,3 +251,168 @@ update checks, and installs only operator-supplied VSIX files. The relay speaks
 the 1.151 extension-host RPC protocol: its identifier table is derived from the
 shipped `extensionHostProcess.js`, and `server/tests/nids.test.mjs` fails when the
 two drift apart.
+
+## 11. Browser extension-host resource route
+
+Added by change `add-browser-extension-host` for ttyx's own browser extension
+host, and moved under the API namespace by `add-app-extension-host`. Both
+routes are mounted whether or not the server was started with
+`--browser-extension-host`, and neither sits in front of the static catch-all
+any more.
+
+| Route | Serves |
+|---|---|
+| `GET {base}/api/vscode/ext/*path` | One file of one installed extension |
+| `GET {base}/api/vscode/ext-host/extensionHostWorkerMain.js` | The shipped worker bundle |
+
+`{base}` is ttyx's base path (`""` or `/mounted`). Both routes sit behind the
+same HTTP Basic credential as ttyx's management routes, and every served
+response carries `Cache-Control: private`.
+
+### Path shape
+
+`{base}/api/vscode/ext/<root>/<extension directory>/<path inside the extension>` —
+the first segment names the root the file is served from:
+
+| Marker | Root |
+|---|---|
+| `$GLOBAL` | The configured extensions directory (`extensionsDir` on `/api/vscode/status`) |
+| `$BUILTIN` | The runtime package's built-in extensions directory (`builtinExtensionsDir`) |
+
+A path that names no marker keeps addressing the configured extensions
+directory, which is where the route was keyed before the built-in root was
+admitted.
+
+The marker is what tells the two roots apart: the runtime's own built-in
+extensions live in the runtime package, so a directory name alone cannot say
+where their files are. The host's `$asBrowserUri` mints the marker from the
+absolute path the runtime addresses an extension by, using the roots the
+status reported (`packages/extension-host/src/services/browser-uri.ts`):
+
+```
+vscode-remote://ttyx/ttyx.probe-1.0.0/dist/browser.js
+  → https://ttyx.example:7681/api/vscode/ext/$GLOBAL/ttyx.probe-1.0.0/dist/browser.js
+```
+
+No credential is appended to the URL. A browser does not attach the page's
+session to a worker's own requests, so the worker adapter installs a
+credential-carrying `fetch`
+(`packages/extension-host/src/session/credential-fetch.ts`) that adds the
+page's `Authorization` header to requests for ttyx's origin and leaves every
+other origin untouched; the worker bundle is loaded through that fetch for the
+same reason.
+
+### Confinement
+
+`{base}/api/vscode/ext/*path`:
+
+- the root the path names is canonicalized; when it does not exist the route
+  answers `404`;
+- the next segment must canonicalize to a directory inside that root holding a
+  readable `package.json` file — a directory that is not an installed
+  extension, a traversal, and a symbolic link leaving the root all answer
+  `403`;
+- the resolved file must canonicalize inside both the root and that extension
+  directory; anything else answers `403`, and a file that does not exist
+  answers `404`.
+
+`{base}/api/vscode/ext-host/extensionHostWorkerMain.js` serves
+`out/vs/workbench/api/worker/extensionHostWorkerMain.js` from the runtime
+package the configured VS Code launcher lives in, and answers `404` when no
+launcher is configured or the file is missing.
+
+Verification: `cargo test vscode::resources` covers traversal, an encoded
+traversal, a symbolic link escaping the directory, a non-installed directory,
+a marked path served from the root it names, a marked path leaving that root,
+an unauthenticated request, serving with the opt-in off, and the inventory and
+sync routes still answering next to the wildcard;
+`packages/extension-host/scripts/verify-extension-resource.mjs` runs the
+shipped bundle against a server started with the flag and asserts that an
+installed extension's code was fetched through the route and ran.
+
+## 12. Extension scan route
+
+Added by change `add-app-extension-host`. The scan reports what the runtime's
+own extension scanner sees, without reading manifests and without starting an
+extension-host session: it opens one management connection, completes the
+control handshake, asks `remoteextensionsenvironment.getEnvironmentData`, waits
+for `remoteExtensionsScanner.whenExtensionsReady` and then calls
+`remoteExtensionsScanner.scanExtensions(["en", undefined, undefined, undefined,
+undefined])`. The same function backs the node extension-host pipe session, so
+a hosted session and a scan never disagree about what is installed.
+
+| Route | Surface |
+|---|---|
+| `GET http://127.0.0.1:<server port>/scan-extensions` | The launcher's own HTTP server (unauthenticated, loopback only) |
+| `GET {base}/api/vscode/scan-extensions` | ttyx, behind the HTTP Basic credential |
+
+The ttyx route is the one a client uses; `{base}` is ttyx's base path (`""` or
+`/mounted`). It proxies the launcher route over loopback and answers with the
+authority and the extensions alone: the runtime's environment data describes the
+server's own paths, which a client has no use for.
+
+### Payload
+
+```json
+{
+  "authority": "127.0.0.1:65535",
+  "extensions": [
+    {
+      "identifier": { "id": "rust-lang.rust-analyzer", "uuid": "…" },
+      "version": "0.3.2836",
+      "main": "./out/main",
+      "browser": "./dist/browser.js",
+      "extensionKind": ["workspace"],
+      "activationEvents": ["workspaceContains:Cargo.toml"],
+      "extensionLocation": {
+        "$mid": 1,
+        "scheme": "vscode-remote",
+        "authority": "127.0.0.1:65535",
+        "path": "$GLOBAL/rust-lang.rust-analyzer-0.3.2836"
+      }
+    }
+  ]
+}
+```
+
+`authority` is the runtime's remote authority (`<host>:<port>` of its management
+connection). Each element of `extensions` is the runtime's own extension
+description, so it holds the identifier, the version, the `main` and `browser`
+entry points, the declared `extensionKind`, the activation events and the
+`vscode-remote` location the host mints browser URIs from.
+
+`extensionLocation.path` names the root the extension lives in rather than the
+absolute path the runtime reported: `$GLOBAL` for the configured extensions
+directory, `$BUILTIN` for the runtime package's built-in extensions directory —
+the markers the resource route resolves, as described in section 11. A location
+no root holds keeps the path the runtime reported. The node extension host
+resolves an extension's entry point against the absolute path, so it turns the
+marker back into one through the roots the status reported
+(`packages/extension-host/src/services/roots.ts`).
+
+The launcher route keeps the runtime's own payload, environment data included;
+only the ttyx route reduces it.
+
+### Refusals
+
+- The launcher answers `405` with `Allow: GET` to any other method, and `503`
+  until the runtime has finished initializing.
+- A scan that fails answers `502` with `{ "error": "scan_failed", "message": … }`.
+- The ttyx route answers `503` with `{ "error": "vscode_not_configured" }` when
+  no VS Code server is configured and `503` with
+  `{ "error": "vscode_operation_failed", "message": … }` when the server is not
+  running or the scan failed — in every one of those cases no connection is made
+  to the runtime.
+- An unauthenticated or wrongly authenticated request answers `401` and never
+  reaches the runtime.
+
+Both routes answer `Cache-Control: no-store`; the ttyx route gives up after
+60 s, a little longer than the launcher's own connect, handshake and scanner
+startup bounds add up to.
+
+Verification: `cargo test vscode::scan` covers a running server returning the
+descriptions, a not-configured and a stopped server reporting a reason without
+scanning, an unauthenticated request and a failed scan; the launcher's own
+`server/tests/scan-route.test.mjs` asserts the payload shape and that no
+extension-host connection is opened.
+

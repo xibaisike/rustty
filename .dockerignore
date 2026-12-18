@@ -2,7 +2,9 @@
 **/.git
 **/node_modules
 **/target
+**/.turbo
 packages/*/dist
+out-artifacts
 deps/monaco-editor/out
 deps/xterm.js/lib
 deps/xterm.js/addons/*/lib

@@ -3,14 +3,14 @@ import { createRequire } from "node:module";
 const require = createRequire(import.meta.url);
 
 export const facade = {
-  activate: require("../activate.js"),
-  convert: require("../convert.js"),
-  diagnostics: require("../diagnostics.js"),
-  documents: require("../documents.js"),
-  framing: require("../framing.js"),
-  pairing: require("../pairing.js"),
-  server: require("../server.js"),
-  session: require("../session.js"),
+  activate: require("../src/activate.mts"),
+  convert: require("../src/convert.mts"),
+  diagnostics: require("../src/diagnostics.mts"),
+  documents: require("../src/documents.mts"),
+  framing: require("../../../common/framing.js"),
+  pairing: require("../../../common/pairing.js"),
+  server: require("../src/server.mts"),
+  session: require("../src/session.mts"),
 };
 
 export const CLIENT_URI = "file:///tmp/crate/src/lib.rs";

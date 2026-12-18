@@ -1,0 +1,41 @@
+// What an extension's item colors resolve to in the kit's tokens: a theme id
+// maps to the token that carries it, a plain CSS color is used as written,
+// and an id the kit does not know is dropped rather than painted.
+import { describe, expect, it } from "vitest";
+import { statusColors } from "../adapters/extStatusBarContent";
+
+describe("statusColors", () => {
+  it("resolves a theme background and reads the bar's own color on it", () => {
+    expect(
+      statusColors({ backgroundColor: "statusBarItem.errorBackground" }),
+    ).toEqual({
+      color: "var(--background)",
+      backgroundColor: "var(--error-text)",
+    });
+  });
+
+  it("resolves a theme foreground on its own", () => {
+    expect(statusColors({ color: "statusBarItem.warningForeground" })).toEqual({
+      color: "var(--warning-text)",
+      backgroundColor: undefined,
+    });
+  });
+
+  it("keeps a plain CSS color as written", () => {
+    expect(statusColors({ color: "#ff8800" })).toEqual({
+      color: "#ff8800",
+      backgroundColor: undefined,
+    });
+    expect(statusColors({ color: "rgb(255 136 0)" })).toEqual({
+      color: "rgb(255 136 0)",
+      backgroundColor: undefined,
+    });
+  });
+
+  it("drops a theme id the kit does not know", () => {
+    expect(statusColors({ color: "statusBarItem.madeUp" })).toEqual({
+      color: undefined,
+      backgroundColor: undefined,
+    });
+  });
+});

@@ -1,0 +1,24 @@
+{
+  "name": "@ttyx/vscode-protocol",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "VS Code extension-host wire protocol shared by ttyx's node relay and its browser extension host",
+  "main": "./src/index.js",
+  "types": "./src/index.ts",
+  "exports": {
+    ".": {
+      "types": "./src/index.ts",
+      "default": "./src/index.js"
+    }
+  },
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "typecheck": "tsc --noEmit",
+    "test": "npm run build && node --test"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2",
+    "typescript": "~5.9.2"
+  }
+}

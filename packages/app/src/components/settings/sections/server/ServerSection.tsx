@@ -5,6 +5,7 @@ import { isTauri } from "../../../../contants/tauri";
 import { startServer, stopServer } from "../../../../server/actions";
 import { getServerEndpoint, serverPort } from "../../../../server/endpoint";
 import { serverPortStore } from "../../../../settings/serverPort";
+import { VscodeServerBlock } from "./VscodeServerBlock";
 
 /**
  * Settings → Server: the desktop shell's in-process ttyd lifecycle. The
@@ -142,6 +143,8 @@ export function ServerSection() {
           {error}
         </p>
       ) : null}
+
+      <VscodeServerBlock />
     </section>
   );
 }

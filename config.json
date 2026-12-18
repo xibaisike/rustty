@@ -6,7 +6,7 @@
     "--themes-dir",
     "./build-in/catalog",
     "-D",
-    "./packages/app/dist",
+    "out-artifacts/web",
     "--writable"
   ],
   "engines": {

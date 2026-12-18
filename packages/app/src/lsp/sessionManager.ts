@@ -91,8 +91,163 @@ export interface LspSessionLogEntry {
 /** Entries a session's log keeps; the oldest are dropped past it. */
 export const LSP_SESSION_LOG_CAPACITY = 500;
 
+/** A status item's command, in the exthost's internal form: ready to execute. */
+export interface LspStatusBarCommand {
+  id: string;
+  title?: string;
+  arguments?: readonly unknown[];
+}
+
+/** An item's hover content: the extension's markdown and the trust it declared
+ * for `command:` links (`isTrusted` true, or an explicit command allowlist). */
+export interface LspStatusBarTooltip {
+  markdown: string;
+  trusted: boolean;
+  trustedCommands: readonly string[] | null;
+}
+
+/** One `vscode.window.createStatusBarItem` entry, as the relay normalized it. */
+export interface LspStatusBarEntry {
+  entryId: number | string;
+  id?: string;
+  extensionId?: string;
+  name?: string;
+  text: string;
+  tooltip: LspStatusBarTooltip | null;
+  command: LspStatusBarCommand | null;
+  color?: string;
+  backgroundColor?: string;
+  alignment: "left" | "right";
+  priority: number;
+}
+
+export const STATUS_BAR_SET_METHOD = "ttyx/statusBar/setEntry";
+export const STATUS_BAR_DISPOSE_METHOD = "ttyx/statusBar/disposeEntry";
+export const STATUS_BAR_ACTIVATE_METHOD = "ttyx/statusBar/activate";
+export const COMMANDS_REGISTER_METHOD = "ttyx/commands/register";
+export const COMMANDS_UNREGISTER_METHOD = "ttyx/commands/unregister";
+export const COMMANDS_EXECUTE_METHOD = "ttyx/commands/execute";
+export const OUTPUT_REGISTER_METHOD = "ttyx/outputChannel/register";
+export const OUTPUT_APPEND_METHOD = "ttyx/outputChannel/append";
+export const OUTPUT_SET_METHOD = "ttyx/outputChannel/set";
+export const OUTPUT_REVEAL_METHOD = "ttyx/outputChannel/reveal";
+export const OUTPUT_CLOSE_METHOD = "ttyx/outputChannel/close";
+export const OUTPUT_DISPOSE_METHOD = "ttyx/outputChannel/dispose";
+export const OUTPUT_CLEAR_METHOD = "ttyx/outputChannel/clear";
+export const TREE_VIEW_REGISTER_METHOD = "ttyx/treeView/register";
+export const TREE_VIEW_REFRESH_METHOD = "ttyx/treeView/refresh";
+export const TREE_VIEW_SET_MESSAGE_METHOD = "ttyx/treeView/setMessage";
+export const TREE_VIEW_SET_TITLE_METHOD = "ttyx/treeView/setTitle";
+export const TREE_VIEW_SET_BADGE_METHOD = "ttyx/treeView/setBadge";
+export const TREE_VIEW_DISPOSE_METHOD = "ttyx/treeView/dispose";
+export const TREE_VIEW_GET_CHILDREN_METHOD = "ttyx/treeView/getChildren";
+export const TREE_VIEW_SET_EXPANDED_METHOD = "ttyx/treeView/setExpanded";
+export const TREE_VIEW_SET_SELECTION_METHOD = "ttyx/treeView/setSelection";
+export const TREE_VIEW_SET_VISIBLE_METHOD = "ttyx/treeView/setVisible";
+export const TREE_VIEW_SET_CHECKBOX_METHOD = "ttyx/treeView/setCheckboxState";
+export const TREE_VIEW_ACTIVATE_METHOD = "ttyx/treeView/activate";
+
+/** One command an extension registered in its session's extension host. */
+export interface LspExtensionCommand {
+  id: string;
+  extensionId?: string;
+}
+
+/** One `vscode.window.createOutputChannel` channel, as the relay mirrors it. */
+export interface LspOutputChannel {
+  id: string;
+  name: string;
+  languageId: string | null;
+  extensionId: string | null;
+  /** A `{ log: true }` channel: the extension's own log file. */
+  log: boolean;
+  /** What the channel retained, exactly as its producer wrote it. */
+  content: string;
+}
+
+/** A channel an extension asked to show; `sequence` tells repeats apart. */
+export interface LspOutputReveal {
+  id: string;
+  preserveFocus: boolean;
+  sequence: number;
+}
+
+/** A channel an extension hid again; `sequence` tells repeats apart. */
+export interface LspOutputClosed {
+  id: string;
+  sequence: number;
+}
+
+/** A view's badge, as `TreeView.badge` publishes it. */
+export interface LspTreeViewBadge {
+  value: number;
+  tooltip: string | null;
+}
+
+/** One `vscode.window.createTreeView` view, as the relay registered it. */
+export interface LspTreeView {
+  viewId: string;
+  title: string;
+  description: string | null;
+  /** The view's markdown message, or null when it carries none. */
+  message: string | null;
+  badge: LspTreeViewBadge | null;
+  showCollapseAll: boolean;
+  canSelectMany: boolean;
+  /** Counts the refreshes the extension fired, so a view re-pulls on one. */
+  revision: number;
+}
+
+/** One item of a tree view, as the relay normalized the exthost's DTO. */
+export interface LspTreeItem {
+  handle: string;
+  /** The handle of the item's parent; null at the view's roots. */
+  parentHandle: string | null;
+  label: string;
+  description: string | null;
+  tooltip: LspStatusBarTooltip | null;
+  /** The item's command, in the exthost's internal form: ready to execute. */
+  command: LspStatusBarCommand | null;
+  contextValue: string | null;
+  themeIcon: { id: string; color: string | null } | null;
+  /** 0 none, 1 collapsed, 2 expanded. */
+  collapsibleState: 0 | 1 | 2;
+  checkbox: { checked: boolean; tooltip: string | null } | null;
+  accessibilityLabel: string | null;
+}
+
+/** What pulling a view's items answered. */
+export interface LspTreeChildren {
+  items: readonly LspTreeItem[];
+  /** Handles whose children the provider failed to produce. */
+  errors: readonly { handle: string | null; message: string }[];
+}
+
+/** One checkbox change the editor reports back to a view. */
+export interface LspTreeCheckboxUpdate {
+  handle: string;
+  checked: boolean;
+}
+
+interface PendingRequest {
+  resolve: (result: unknown) => void;
+  reject: (error: Error) => void;
+}
+
 /** One shared empty log, so a silent session's view keeps its identity. */
 const EMPTY_LOG: readonly LspSessionLogEntry[] = [];
+
+/** One shared empty item list, for a session that publishes no status items. */
+const EMPTY_STATUS_BAR: readonly LspStatusBarEntry[] = [];
+
+/** One shared empty command list, for sessions that registered no commands. */
+const EMPTY_COMMANDS: readonly LspExtensionCommand[] = [];
+
+/** One shared empty channel list, for a session with no output channels. */
+const EMPTY_OUTPUT_CHANNELS: readonly LspOutputChannel[] = [];
+
+/** One shared empty view list, for a session with no tree views. */
+const EMPTY_TREE_VIEWS: readonly LspTreeView[] = [];
 
 /** The observable state of one session, published on every change. */
 export interface LspSessionView {
@@ -157,6 +312,20 @@ interface Session {
   /** Log map key: provisional until the root is known, then the session key. */
   logKey: string;
   handles: Set<DocumentHandle>;
+  /** Extension status bar items, by entry id; cleared when the session dies. */
+  statusBar: Map<string, LspStatusBarEntry>;
+  /** Commands the session's extensions registered, by command id. */
+  commands: Map<string, LspExtensionCommand>;
+  /** Extension output channels, by channel id; cleared when the session dies. */
+  outputChannels: Map<string, LspOutputChannel>;
+  /** The channel an extension last asked to show, if any. */
+  outputReveal: LspOutputReveal | null;
+  /** The channel an extension last hid, if any. */
+  outputClosed: LspOutputClosed | null;
+  /** Extension tree views, by view id; cleared when the session dies. */
+  treeViews: Map<string, LspTreeView>;
+  /** In-flight relay requests, by the id we sent. */
+  pendingRequests: Map<string, PendingRequest>;
   /**
    * Per-binding handle count. The kit returns the same document binding for a
    * URI, so two editors showing one file share it; the binding is disposed
@@ -340,6 +509,9 @@ export class LspSessionManager {
   private readonly respawning = new Map<string, Session>();
   private readonly sessionListeners = new Set<() => void>();
   private sessionsSnapshot: readonly LspSessionView[] = [];
+  private commandsSnapshot: readonly LspExtensionCommand[] = EMPTY_COMMANDS;
+  private requestSequence = 0;
+  private revealSequence = 0;
   private readonly options: LspSessionManagerOptions;
   private disposed = false;
 
@@ -435,6 +607,278 @@ export class LspSessionManager {
     return session === null ? null : this.viewOf(session);
   }
 
+  /**
+   * The extension status bar items of the session serving a document, in
+   * display order (left items first, then by descending priority). Empty when
+   * no session claims the path or it publishes no items.
+   */
+  statusBarEntriesFor(
+    presetId: string,
+    path: string,
+  ): readonly LspStatusBarEntry[] {
+    const session = this.servingDocument(
+      this.sessions.values(),
+      presetId,
+      path,
+    );
+    if (!session || session.statusBar.size === 0) return EMPTY_STATUS_BAR;
+    return [...session.statusBar.values()].sort((a, b) => {
+      if (a.alignment !== b.alignment) return a.alignment === "left" ? -1 : 1;
+      return b.priority - a.priority;
+    });
+  }
+
+  /** Runs a status item's command in the session serving the document. */
+  activateStatusBarCommand(
+    presetId: string,
+    path: string,
+    command: LspStatusBarCommand,
+  ): void {
+    const session = this.servingDocument(
+      this.sessions.values(),
+      presetId,
+      path,
+    );
+    if (!session || session.closing) return;
+    session.transport.send({
+      jsonrpc: "2.0",
+      method: STATUS_BAR_ACTIVATE_METHOD,
+      params: { command },
+    });
+  }
+
+  /** The output channels of the session serving a document, in the order the
+   * extensions created them. Empty when no session claims the path. */
+  outputChannelsFor(
+    presetId: string,
+    path: string,
+  ): readonly LspOutputChannel[] {
+    const session = this.servingDocument(
+      this.sessions.values(),
+      presetId,
+      path,
+    );
+    if (!session || session.outputChannels.size === 0)
+      return EMPTY_OUTPUT_CHANNELS;
+    return [...session.outputChannels.values()];
+  }
+
+  /** The channel an extension last asked to show in that session, if any. */
+  outputRevealFor(presetId: string, path: string): LspOutputReveal | null {
+    const session = this.servingDocument(
+      this.sessions.values(),
+      presetId,
+      path,
+    );
+    return session?.outputReveal ?? null;
+  }
+
+  /** The channel an extension last hid in that session, if any. */
+  outputClosedFor(presetId: string, path: string): LspOutputClosed | null {
+    const session = this.servingDocument(
+      this.sessions.values(),
+      presetId,
+      path,
+    );
+    return session?.outputClosed ?? null;
+  }
+
+  /** The user cleared a channel: the relay drops what it retained too, and
+   * answers with the channel's new content. */
+  clearOutputChannel(presetId: string, path: string, id: string): void {
+    const session = this.servingDocument(
+      this.sessions.values(),
+      presetId,
+      path,
+    );
+    if (!session || session.closing) return;
+    session.transport.send({
+      jsonrpc: "2.0",
+      method: OUTPUT_CLEAR_METHOD,
+      params: { id },
+    });
+  }
+
+  /** The tree views of the session serving a document, in registration order. */
+  treeViewsFor(presetId: string, path: string): readonly LspTreeView[] {
+    const session = this.servingDocument(
+      this.sessions.values(),
+      presetId,
+      path,
+    );
+    if (!session || session.treeViews.size === 0) return EMPTY_TREE_VIEWS;
+    return [...session.treeViews.values()];
+  }
+
+  /**
+   * Pulls a view's items from the extension host: its roots when `handles` is
+   * omitted, otherwise the children of those handles. Rejects when no live
+   * session serves the document or the extension host failed to answer.
+   */
+  treeChildren(
+    presetId: string,
+    path: string,
+    viewId: string,
+    handles?: readonly string[],
+  ): Promise<LspTreeChildren> {
+    const session = this.servingDocument(
+      this.sessions.values(),
+      presetId,
+      path,
+    );
+    if (!session || session.closing)
+      return Promise.reject(new Error("No session serves this document"));
+    const requestId = `ttyx-tree-${++this.requestSequence}`;
+    return new Promise<LspTreeChildren>((resolve, reject) => {
+      session.pendingRequests.set(requestId, {
+        resolve: (result) => resolve(parseTreeChildren(result)),
+        reject,
+      });
+      try {
+        session.transport.send({
+          jsonrpc: "2.0",
+          id: requestId,
+          method: TREE_VIEW_GET_CHILDREN_METHOD,
+          params: { viewId, handles },
+        });
+      } catch (error) {
+        session.pendingRequests.delete(requestId);
+        reject(error instanceof Error ? error : new Error(String(error)));
+      }
+    });
+  }
+
+  /** Reports an item's expansion to the view's extension. */
+  setTreeExpanded(
+    presetId: string,
+    path: string,
+    viewId: string,
+    handle: string,
+    expanded: boolean,
+  ): void {
+    this.notifyTree(presetId, path, TREE_VIEW_SET_EXPANDED_METHOD, {
+      viewId,
+      handle,
+      expanded,
+    });
+  }
+
+  /** Reports the item the user selected and focused. */
+  setTreeSelection(
+    presetId: string,
+    path: string,
+    viewId: string,
+    selectedHandles: readonly string[],
+    focusedHandle: string | null,
+  ): void {
+    this.notifyTree(presetId, path, TREE_VIEW_SET_SELECTION_METHOD, {
+      viewId,
+      selectedHandles,
+      focusedHandle,
+    });
+  }
+
+  /** Reports whether the view is on screen. */
+  setTreeVisible(
+    presetId: string,
+    path: string,
+    viewId: string,
+    visible: boolean,
+  ): void {
+    this.notifyTree(presetId, path, TREE_VIEW_SET_VISIBLE_METHOD, {
+      viewId,
+      visible,
+    });
+  }
+
+  /** Reports checkbox changes the user made in the view. */
+  setTreeCheckbox(
+    presetId: string,
+    path: string,
+    viewId: string,
+    updates: readonly LspTreeCheckboxUpdate[],
+  ): void {
+    this.notifyTree(presetId, path, TREE_VIEW_SET_CHECKBOX_METHOD, {
+      viewId,
+      updates,
+    });
+  }
+
+  /** Runs a tree item's command in the session serving the document. */
+  activateTreeItem(
+    presetId: string,
+    path: string,
+    command: LspStatusBarCommand,
+  ): void {
+    const session = this.servingDocument(
+      this.sessions.values(),
+      presetId,
+      path,
+    );
+    if (!session || session.closing) return;
+    session.transport.send({
+      jsonrpc: "2.0",
+      method: TREE_VIEW_ACTIVATE_METHOD,
+      params: { command },
+    });
+  }
+
+  private notifyTree(
+    presetId: string,
+    path: string,
+    method: string,
+    params: Record<string, unknown>,
+  ): void {
+    const session = this.servingDocument(
+      this.sessions.values(),
+      presetId,
+      path,
+    );
+    if (!session || session.closing) return;
+    session.transport.send({ jsonrpc: "2.0", method, params });
+  }
+
+  /**
+   * Every command the live sessions' extensions registered, the first session
+   * per id. Referentially stable until a registration changes.
+   */
+  extensionCommands(): readonly LspExtensionCommand[] {
+    return this.commandsSnapshot;
+  }
+
+  /**
+   * Runs a registered command in the session that registered it. Resolves with
+   * the extension's own result; rejects when no live session has the command
+   * or the extension host failed to run it.
+   */
+  executeExtensionCommand(
+    id: string,
+    args: readonly unknown[] = [],
+  ): Promise<unknown> {
+    const session = [...this.sessions.values()].find(
+      (candidate) => !candidate.closing && candidate.commands.has(id),
+    );
+    if (!session)
+      return Promise.reject(
+        new Error(`No session registered the command "${id}"`),
+      );
+    const requestId = `ttyx-commands-${++this.requestSequence}`;
+    return new Promise<unknown>((resolve, reject) => {
+      session.pendingRequests.set(requestId, { resolve, reject });
+      try {
+        session.transport.send({
+          jsonrpc: "2.0",
+          id: requestId,
+          method: COMMANDS_EXECUTE_METHOD,
+          params: { id, arguments: args },
+        });
+      } catch (error) {
+        session.pendingRequests.delete(requestId);
+        reject(error instanceof Error ? error : new Error(String(error)));
+      }
+    });
+  }
+
   private servingDocument(
     sessions: IterableIterator<Session>,
     presetId: string,
@@ -509,6 +953,7 @@ export class LspSessionManager {
       session.closing = true;
       session.phase = "closed";
       this.forget(session);
+      this.failPendingRequests(session);
       const client = session.client;
       session.client = null;
       session.transport.detach();
@@ -639,6 +1084,13 @@ export class LspSessionManager {
       serverMessages: null,
       logKey: pendingKey(request.presetId, request.path),
       handles: new Set(),
+      statusBar: new Map(),
+      commands: new Map(),
+      outputChannels: new Map(),
+      outputReveal: null,
+      outputClosed: null,
+      treeViews: new Map(),
+      pendingRequests: new Map(),
       bindings: new Map(),
       refs: 0,
       closing: false,
@@ -646,6 +1098,9 @@ export class LspSessionManager {
       respawnOf: null,
     };
     this.sessions.set(session.provisionalKey, session);
+    transport.onMessage((message) => {
+      if (session) this.handleResponse(session, message);
+    });
     transport.onClose(() => {
       if (session) this.handleSocketClosed(session);
     });
@@ -848,6 +1303,7 @@ export class LspSessionManager {
     duplicate.phase = "closed";
     this.sessions.delete(duplicate.provisionalKey);
     duplicate.transport.detach();
+    this.failPendingRequests(duplicate);
     this.moveLog(duplicate.logKey, canonical.logKey);
     try {
       duplicate.socket.close();
@@ -921,6 +1377,7 @@ export class LspSessionManager {
     this.forget(session);
     this.logs.delete(session.logKey);
     this.disposeBindings(session);
+    this.failPendingRequests(session);
     session.serverMessages?.dispose();
     session.serverMessages = null;
     const client = session.client;
@@ -962,6 +1419,13 @@ export class LspSessionManager {
     session.transport.detach();
     for (const handle of [...session.handles]) handle.markDead();
     this.disposeBindings(session);
+    session.statusBar.clear();
+    session.commands.clear();
+    session.outputChannels.clear();
+    session.outputReveal = null;
+    session.outputClosed = null;
+    session.treeViews.clear();
+    this.failPendingRequests(session);
     session.refs = 0;
     try {
       client?.dispose();
@@ -1014,7 +1478,65 @@ export class LspSessionManager {
       views.push(this.viewOf(session));
     }
     this.sessionsSnapshot = views;
+    this.refreshCommands();
     for (const listener of [...this.sessionListeners]) listener();
+  }
+
+  /** Re-derives the extension command list, keeping its identity when the
+   * registrations are unchanged so observers can compare by reference. */
+  private refreshCommands(): void {
+    const next: LspExtensionCommand[] = [];
+    const seen = new Set<string>();
+    for (const session of this.sessions.values()) {
+      for (const command of session.commands.values()) {
+        if (seen.has(command.id)) continue;
+        seen.add(command.id);
+        next.push(command);
+      }
+    }
+    const previous = this.commandsSnapshot;
+    if (
+      previous.length === next.length &&
+      previous.every((command, index) => command === next[index])
+    )
+      return;
+    this.commandsSnapshot = next;
+  }
+
+  /** Answers to the relay requests we sent ourselves. Their string ids keep
+   * them invisible to the kit's JSON-RPC engine, which only resolves numeric
+   * ones. */
+  private handleResponse(session: Session, message: unknown): void {
+    if (typeof message !== "object" || message === null) return;
+    const frame = message as {
+      id?: unknown;
+      result?: unknown;
+      error?: unknown;
+    };
+    if (typeof frame.id !== "string") return;
+    const pending = session.pendingRequests.get(frame.id);
+    if (!pending) return;
+    session.pendingRequests.delete(frame.id);
+    if (frame.error !== undefined && frame.error !== null) {
+      const failure = frame.error as { message?: unknown };
+      pending.reject(
+        new Error(
+          typeof failure.message === "string"
+            ? failure.message
+            : "The extension host failed to answer",
+        ),
+      );
+      return;
+    }
+    pending.resolve(frame.result ?? null);
+  }
+
+  /** A session going away must not leave a request hanging. */
+  private failPendingRequests(session: Session): void {
+    const error = new Error("The session ended before the request answered");
+    for (const pending of session.pendingRequests.values())
+      pending.reject(error);
+    session.pendingRequests.clear();
   }
 
   private viewOf(session: Session): LspSessionView {
@@ -1054,6 +1576,39 @@ export class LspSessionManager {
     message: LspServerMessage,
   ): void {
     if (session.closing) return;
+    if (message.method === STATUS_BAR_SET_METHOD) {
+      const entry = parseStatusBarEntry(message.params);
+      if (entry) {
+        session.statusBar.set(String(entry.entryId), entry);
+        this.publish();
+      }
+      return;
+    }
+    if (message.method === STATUS_BAR_DISPOSE_METHOD) {
+      const entryId = (message.params as { entryId?: unknown } | null)?.entryId;
+      if (
+        (typeof entryId === "number" || typeof entryId === "string") &&
+        session.statusBar.delete(String(entryId))
+      ) {
+        this.publish();
+      }
+      return;
+    }
+    if (message.method === COMMANDS_REGISTER_METHOD) {
+      const command = parseExtensionCommand(message.params);
+      if (command) {
+        session.commands.set(command.id, command);
+        this.publish();
+      }
+      return;
+    }
+    if (message.method === COMMANDS_UNREGISTER_METHOD) {
+      const id = stringField((message.params as { id?: unknown } | null)?.id);
+      if (id && session.commands.delete(id)) this.publish();
+      return;
+    }
+    if (this.handleOutputMessage(session, message)) return;
+    if (this.handleTreeViewMessage(session, message)) return;
     if (
       message.method !== "window/logMessage" &&
       message.method !== "window/showMessage"
@@ -1071,6 +1626,147 @@ export class LspSessionManager {
     this.appendEntries(session.logKey, [
       { source: "server", text, at: Date.now() },
     ]);
+    this.publish();
+  }
+
+  /**
+   * Output-channel traffic from the relay; false when the message is not ours.
+   * Entries are replaced rather than mutated, so observers comparing by
+   * identity see every append and truncation.
+   */
+  private handleOutputMessage(
+    session: Session,
+    message: LspServerMessage,
+  ): boolean {
+    const params = (message.params ?? null) as Record<string, unknown> | null;
+    switch (message.method) {
+      case OUTPUT_REGISTER_METHOD: {
+        const channel = parseOutputChannel(message.params);
+        if (channel) {
+          session.outputChannels.set(channel.id, channel);
+          this.publish();
+        }
+        return true;
+      }
+      case OUTPUT_APPEND_METHOD: {
+        const id = stringField(params?.id);
+        const text = stringField(params?.text);
+        const channel = id ? session.outputChannels.get(id) : undefined;
+        if (channel && text) {
+          session.outputChannels.set(channel.id, {
+            ...channel,
+            content: channel.content + text,
+          });
+          this.publish();
+        }
+        return true;
+      }
+      case OUTPUT_SET_METHOD: {
+        const id = stringField(params?.id);
+        const content = stringField(params?.content);
+        const channel = id ? session.outputChannels.get(id) : undefined;
+        if (channel && content !== undefined) {
+          session.outputChannels.set(channel.id, { ...channel, content });
+          this.publish();
+        }
+        return true;
+      }
+      case OUTPUT_REVEAL_METHOD: {
+        const id = stringField(params?.id);
+        if (id && session.outputChannels.has(id)) {
+          session.outputReveal = {
+            id,
+            preserveFocus: params?.preserveFocus === true,
+            sequence: ++this.revealSequence,
+          };
+          this.publish();
+        }
+        return true;
+      }
+      case OUTPUT_CLOSE_METHOD: {
+        const id = stringField(params?.id);
+        if (id && session.outputChannels.has(id)) {
+          session.outputClosed = { id, sequence: ++this.revealSequence };
+          this.publish();
+        }
+        return true;
+      }
+      case OUTPUT_DISPOSE_METHOD: {
+        const id = stringField(params?.id);
+        if (id && session.outputChannels.delete(id)) {
+          if (session.outputReveal?.id === id) session.outputReveal = null;
+          if (session.outputClosed?.id === id) session.outputClosed = null;
+          this.publish();
+        }
+        return true;
+      }
+      default:
+        return false;
+    }
+  }
+
+  /** Tree-view traffic from the relay; false when the message is not ours. */
+  private handleTreeViewMessage(
+    session: Session,
+    message: LspServerMessage,
+  ): boolean {
+    const params = (message.params ?? null) as Record<string, unknown> | null;
+    switch (message.method) {
+      case TREE_VIEW_REGISTER_METHOD: {
+        const view = parseTreeView(message.params);
+        if (view) {
+          session.treeViews.set(view.viewId, view);
+          this.publish();
+        }
+        return true;
+      }
+      case TREE_VIEW_REFRESH_METHOD: {
+        this.updateTreeView(session, params, (view) => ({
+          ...view,
+          revision: view.revision + 1,
+        }));
+        return true;
+      }
+      case TREE_VIEW_SET_MESSAGE_METHOD: {
+        const text = stringField(params?.message);
+        this.updateTreeView(session, params, (view) => ({
+          ...view,
+          message: text ? text : null,
+        }));
+        return true;
+      }
+      case TREE_VIEW_SET_TITLE_METHOD: {
+        this.updateTreeView(session, params, (view) => ({
+          ...view,
+          title: stringField(params?.title) ?? view.title,
+          description: stringField(params?.description) ?? null,
+        }));
+        return true;
+      }
+      case TREE_VIEW_SET_BADGE_METHOD: {
+        const badge = parseTreeBadge(params?.badge);
+        this.updateTreeView(session, params, (view) => ({ ...view, badge }));
+        return true;
+      }
+      case TREE_VIEW_DISPOSE_METHOD: {
+        const viewId = stringField(params?.viewId);
+        if (viewId && session.treeViews.delete(viewId)) this.publish();
+        return true;
+      }
+      default:
+        return false;
+    }
+  }
+
+  private updateTreeView(
+    session: Session,
+    params: Record<string, unknown> | null,
+    change: (view: LspTreeView) => LspTreeView,
+  ): void {
+    const viewId = stringField(params?.viewId);
+    const view = viewId ? session.treeViews.get(viewId) : undefined;
+    if (!view) return;
+    session.treeViews.set(view.viewId, change(view));
     this.publish();
   }
 
@@ -1134,4 +1830,175 @@ export class LspSessionManager {
 function documentPath(session: Session, path: string): string {
   const fileRoot = session.fileRoot ?? session.root ?? "/";
   return joinAbsolutePath(fileRoot, path);
+}
+
+function stringField(value: unknown): string | undefined {
+  return typeof value === "string" ? value : undefined;
+}
+
+/** Validates the relay's `ttyx/commands/register` payload at the boundary. */
+function parseExtensionCommand(params: unknown): LspExtensionCommand | null {
+  if (typeof params !== "object" || params === null) return null;
+  const record = params as Record<string, unknown>;
+  const id = stringField(record.id);
+  if (!id) return null;
+  return { id, extensionId: stringField(record.extensionId) };
+}
+
+/** A command in the exthost's internal form; null when it carries no id. */
+function parseCommand(value: unknown): LspStatusBarCommand | null {
+  if (typeof value !== "object" || value === null) return null;
+  const record = value as Record<string, unknown>;
+  const id = stringField(record.id);
+  if (!id) return null;
+  return {
+    id,
+    title: stringField(record.title),
+    arguments: Array.isArray(record.arguments) ? record.arguments : undefined,
+  };
+}
+
+/** Hover content in the relay's normalized form; null when it carries none. */
+function parseTooltip(value: unknown): LspStatusBarTooltip | null {
+  if (typeof value !== "object" || value === null) return null;
+  const record = value as Record<string, unknown>;
+  const markdown = stringField(record.markdown);
+  if (!markdown) return null;
+  const allowed = record.trustedCommands;
+  return {
+    markdown,
+    trusted: record.trusted === true,
+    trustedCommands: Array.isArray(allowed)
+      ? allowed.filter((id): id is string => typeof id === "string")
+      : null,
+  };
+}
+
+/** Validates the relay's normalized `$setEntry` payload at the boundary. */
+function parseStatusBarEntry(params: unknown): LspStatusBarEntry | null {
+  if (typeof params !== "object" || params === null) return null;
+  const record = params as Record<string, unknown>;
+  const entryId = record.entryId;
+  if (typeof entryId !== "number" && typeof entryId !== "string") return null;
+  return {
+    entryId,
+    id: stringField(record.id),
+    extensionId: stringField(record.extensionId),
+    name: stringField(record.name),
+    text: stringField(record.text) ?? "",
+    tooltip: parseTooltip(record.tooltip),
+    command: parseCommand(record.command),
+    color: stringField(record.color),
+    backgroundColor: stringField(record.backgroundColor),
+    alignment: record.alignment === "right" ? "right" : "left",
+    priority: typeof record.priority === "number" ? record.priority : 0,
+  };
+}
+
+/** Validates the relay's `ttyx/outputChannel/register` payload. */
+function parseOutputChannel(params: unknown): LspOutputChannel | null {
+  if (typeof params !== "object" || params === null) return null;
+  const record = params as Record<string, unknown>;
+  const id = stringField(record.id);
+  if (!id) return null;
+  return {
+    id,
+    name: stringField(record.name) ?? id,
+    languageId: stringField(record.languageId) ?? null,
+    extensionId: stringField(record.extensionId) ?? null,
+    log: record.log === true,
+    content: "",
+  };
+}
+
+/** Validates the relay's `ttyx/treeView/register` payload. */
+function parseTreeView(params: unknown): LspTreeView | null {
+  if (typeof params !== "object" || params === null) return null;
+  const record = params as Record<string, unknown>;
+  const viewId = stringField(record.viewId);
+  if (!viewId) return null;
+  return {
+    viewId,
+    title: stringField(record.title) ?? viewId,
+    description: stringField(record.description) ?? null,
+    message: null,
+    badge: null,
+    showCollapseAll: record.showCollapseAll === true,
+    canSelectMany: record.canSelectMany === true,
+    revision: 0,
+  };
+}
+
+function parseTreeBadge(value: unknown): LspTreeViewBadge | null {
+  if (typeof value !== "object" || value === null) return null;
+  const record = value as Record<string, unknown>;
+  if (typeof record.value !== "number") return null;
+  return { value: record.value, tooltip: stringField(record.tooltip) ?? null };
+}
+
+/** One item of a `ttyx/treeView/getChildren` answer; null without a handle. */
+function parseTreeItem(value: unknown): LspTreeItem | null {
+  if (typeof value !== "object" || value === null) return null;
+  const record = value as Record<string, unknown>;
+  const handle = stringField(record.handle);
+  if (!handle) return null;
+  const icon = record.themeIcon;
+  let themeIcon: LspTreeItem["themeIcon"] = null;
+  if (typeof icon === "object" && icon !== null) {
+    const id = stringField((icon as Record<string, unknown>).id);
+    if (id)
+      themeIcon = {
+        id,
+        color: stringField((icon as Record<string, unknown>).color) ?? null,
+      };
+  }
+  const rawCheckbox = record.checkbox;
+  const checkbox =
+    typeof rawCheckbox === "object" && rawCheckbox !== null
+      ? {
+          checked: (rawCheckbox as Record<string, unknown>).checked === true,
+          tooltip:
+            stringField((rawCheckbox as Record<string, unknown>).tooltip) ??
+            null,
+        }
+      : null;
+  const state = record.collapsibleState;
+  return {
+    handle,
+    parentHandle: stringField(record.parentHandle) ?? null,
+    label: stringField(record.label) ?? "",
+    description: stringField(record.description) ?? null,
+    tooltip: parseTooltip(record.tooltip),
+    command: parseCommand(record.command),
+    contextValue: stringField(record.contextValue) ?? null,
+    themeIcon,
+    collapsibleState: state === 1 || state === 2 ? state : 0,
+    checkbox,
+    accessibilityLabel: stringField(record.accessibilityLabel) ?? null,
+  };
+}
+
+/** The answer to `ttyx/treeView/getChildren`, as far as it is well formed. */
+function parseTreeChildren(result: unknown): LspTreeChildren {
+  const record =
+    typeof result === "object" && result !== null
+      ? (result as Record<string, unknown>)
+      : {};
+  const items = (Array.isArray(record.items) ? record.items : [])
+    .map(parseTreeItem)
+    .filter((item): item is LspTreeItem => item !== null);
+  const errors = (Array.isArray(record.errors) ? record.errors : [])
+    .map((entry) => {
+      if (typeof entry !== "object" || entry === null) return null;
+      const error = entry as Record<string, unknown>;
+      const message = stringField(error.message);
+      return message
+        ? { handle: stringField(error.handle) ?? null, message }
+        : null;
+    })
+    .filter(
+      (error): error is { handle: string | null; message: string } =>
+        error !== null,
+    );
+  return { items, errors };
 }

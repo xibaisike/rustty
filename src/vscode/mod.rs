@@ -1,9 +1,14 @@
+mod logs;
+pub(crate) mod pipe;
 mod process;
+pub(crate) mod resources;
 pub(crate) mod routes;
+mod scan;
 #[cfg(test)]
 mod tests;
 
 use crate::Config;
+use logs::{LogLine, Logs};
 use process::{Groups, Process};
 use serde::{Deserialize, Serialize};
 use std::{
@@ -28,6 +33,8 @@ pub(crate) enum ServerState {
     NotConfigured,
     Starting,
     Running,
+    /// Stopped on request; the supervisor stays alive and waits for a start.
+    Stopped,
     Failed,
 }
 
@@ -39,11 +46,19 @@ pub(crate) struct Status {
     pub pid: Option<u32>,
     pub base_url: Option<String>,
     pub relay_address: Option<String>,
+    /// The loopback address of the node extension-host pipe, present only
+    /// with the browser extension host's opt-in and a running server.
+    pub pipe_address: Option<String>,
     pub restarts: u32,
     pub last_error: Option<String>,
     pub extensions_dir: PathBuf,
+    /// The directory the runtime's own built-in extensions live in, when a
+    /// launcher is configured; the resource route serves that root too.
+    pub builtin_extensions_dir: Option<PathBuf>,
     pub vsix_dir: Option<PathBuf>,
     pub install_results: Vec<InstallResult>,
+    /// The opt-in for ttyx's own browser extension host, as configured.
+    pub browser_extension_host: bool,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -101,10 +116,35 @@ impl Default for Limits {
     }
 }
 
+/// The runtime dependency that carries the server bundles and the built-in
+/// extensions.
+const WORKER_PACKAGE: &str = "node_modules/@rustty/vscode-server-worker";
+
+/// The root marker the operator-installed extensions are addressed by, in a
+/// resource path and in the scan's extension locations.
+pub(crate) const GLOBAL_ROOT: &str = "$GLOBAL";
+
+/// The root marker the runtime's own built-in extensions are addressed by, in
+/// a resource path and in the scan's extension locations.
+pub(crate) const BUILTIN_ROOT: &str = "$BUILTIN";
+
+/// Directory of the built-in extensions the runtime ships. The launcher names
+/// no package root, so the root is the directory the launcher sits in.
+pub(crate) fn builtin_extensions_dir(config: &Config) -> Option<PathBuf> {
+    let launcher = config.vscode_launcher().ok().flatten()?;
+    Some(
+        process::working_directory(&launcher)
+            .join(WORKER_PACKAGE)
+            .join("extensions"),
+    )
+}
+
 enum Request {
     Restart(oneshot::Sender<Result<Status, String>>),
     Sync(oneshot::Sender<Result<Vec<InstallResult>, String>>),
     Inventory(oneshot::Sender<Result<Vec<Extension>, String>>),
+    Start(oneshot::Sender<Result<Status, String>>),
+    Stop(oneshot::Sender<Result<Status, String>>),
 }
 
 pub(crate) struct Manager {
@@ -113,6 +153,7 @@ pub(crate) struct Manager {
     shutdown: watch::Sender<bool>,
     done: watch::Receiver<bool>,
     groups: Arc<Mutex<Groups>>,
+    logs: Logs,
 }
 
 impl Manager {
@@ -132,15 +173,19 @@ impl Manager {
             pid: None,
             base_url: None,
             relay_address: None,
+            pipe_address: None,
             restarts: 0,
             last_error: None,
             extensions_dir: absolute(config.vscode_extensions_dir()),
+            builtin_extensions_dir: builtin_extensions_dir(config),
             vsix_dir: Some(absolute(config.vscode_vsix_dir())),
             install_results: Vec::new(),
+            browser_extension_host: config.browser_extension_host,
         });
         let (shutdown, mut shutdown_rx) = watch::channel(false);
         let (done_tx, done) = watch::channel(!configured);
         let groups = Arc::new(Mutex::new(Groups::default()));
+        let logs = Logs::default();
         let requests = if configured {
             tracing::info!("vscode supervisor starting");
             let (tx, rx) = mpsc::channel(16);
@@ -152,11 +197,14 @@ impl Manager {
                 status: status_tx,
                 requests: rx,
                 groups: groups.clone(),
+                logs: logs.clone(),
+                stopped: false,
                 server: None,
                 cli: None,
                 limits,
                 port: 0,
                 relay_port: 0,
+                pipe_port: 0,
             };
             tokio::spawn(async move {
                 tokio::select! {
@@ -186,6 +234,7 @@ impl Manager {
             shutdown,
             done,
             groups,
+            logs,
         }
     }
 
@@ -206,6 +255,7 @@ impl Manager {
             shutdown,
             done,
             groups: Arc::new(Mutex::new(Groups::default())),
+            logs: Logs::default(),
         }
     }
 
@@ -245,6 +295,19 @@ impl Manager {
     pub async fn inventory(&self) -> Result<Vec<Extension>, String> {
         self.request(Request::Inventory).await
     }
+    /// Start the server when it is stopped; a running server is left alone.
+    pub async fn start(&self) -> Result<Status, String> {
+        self.request(Request::Start).await
+    }
+    /// Stop the server and park the supervisor: no crash recovery runs until a
+    /// start or restart request arrives.
+    pub async fn stop_server(&self) -> Result<Status, String> {
+        self.request(Request::Stop).await
+    }
+    /// Retained output and lifecycle lines newer than `after`.
+    pub fn logs(&self, after: u64) -> Vec<LogLine> {
+        self.logs.since(after)
+    }
 }
 
 impl Drop for Manager {
@@ -278,14 +341,23 @@ struct Supervisor {
     status: watch::Sender<Status>,
     requests: mpsc::Receiver<Request>,
     groups: Arc<Mutex<Groups>>,
+    logs: Logs,
+    /// Set by a stop request; the supervisor then neither recovers nor starts
+    /// the server until a start or restart request clears it.
+    stopped: bool,
     server: Option<Process>,
     cli: Option<Process>,
     limits: Limits,
     port: u16,
     relay_port: u16,
+    pipe_port: u16,
 }
 
 impl Supervisor {
+    fn log(&self, text: impl AsRef<str>) {
+        self.logs.push("supervisor", text.as_ref());
+    }
+
     fn update(&self, f: impl FnOnce(&mut Status)) {
         let before = self.status.borrow().clone();
         self.status.send_modify(f);
@@ -308,6 +380,7 @@ impl Supervisor {
         if before.last_error != after.last_error {
             match &after.last_error {
                 Some(error) => {
+                    eprintln!("vscode supervisor error: {error}");
                     tracing::warn!(error = %error, state = ?after.state, "vscode supervisor error")
                 }
                 None => tracing::info!(state = ?after.state, "vscode supervisor error cleared"),
@@ -315,11 +388,13 @@ impl Supervisor {
         }
     }
     fn failed(&self, error: &str) {
+        self.log(format!("failed: {error}"));
         self.update(|s| {
             s.state = ServerState::Failed;
             s.pid = None;
             s.base_url = None;
             s.relay_address = None;
+            s.pipe_address = None;
             s.last_error = Some(bounded(error));
         });
     }
@@ -332,11 +407,11 @@ impl Supervisor {
         let configured = self.config.vscode_server.as_ref().unwrap();
         if configured.is_dir() {
             for resource in [
-                "package.json",
-                "product.json",
-                "node_modules/@rustty/vscode-server-worker/out/server-main.js",
+                "vscode/package.json".to_string(),
+                "vscode/product.json".to_string(),
+                format!("vscode/{WORKER_PACKAGE}/out/server-main.js"),
             ] {
-                if !configured.join(resource).is_file() {
+                if !configured.join(&resource).is_file() {
                     return Err(format!(
                         "VS Code package is missing required resource: {resource}"
                     ));
@@ -367,6 +442,7 @@ impl Supervisor {
             s.pid = None;
             s.base_url = None;
             s.relay_address = None;
+            s.pipe_address = None;
         });
         self.port = if self.config.vscode_server_port != 0 {
             self.config.vscode_server_port
@@ -384,6 +460,14 @@ impl Supervisor {
                 .map_err(|e| format!("cannot reserve VS Code relay port: {e}"))?;
             listener.local_addr().map_err(|e| e.to_string())?.port()
         };
+        self.pipe_port = if self.config.browser_extension_host {
+            let listener = TcpListener::bind(("127.0.0.1", 0))
+                .await
+                .map_err(|e| format!("cannot reserve VS Code pipe port: {e}"))?;
+            listener.local_addr().map_err(|e| e.to_string())?.port()
+        } else {
+            0
+        };
         let mut args = vec![
             "--bind-addr".into(),
             format!("127.0.0.1:{}", self.port).into(),
@@ -392,6 +476,14 @@ impl Supervisor {
         args.extend([
             "--lsp-bind-addr".into(),
             format!("127.0.0.1:{}", self.relay_port).into(),
+        ]);
+        if self.config.browser_extension_host {
+            args.extend([
+                "--pipe-bind-addr".into(),
+                format!("127.0.0.1:{}", self.pipe_port).into(),
+            ]);
+        }
+        args.extend([
             "--disable-telemetry".into(),
             "--disable-update-check".into(),
         ]);
@@ -406,7 +498,17 @@ impl Supervisor {
             relay_addr = %format!("127.0.0.1:{}", self.relay_port),
             "spawning vscode server"
         );
-        self.server = Some(Process::spawn(&self.node, launcher, &args, &self.groups)?);
+        self.log(format!(
+            "spawning vscode server on 127.0.0.1:{} (relay 127.0.0.1:{})",
+            self.port, self.relay_port
+        ));
+        self.server = Some(Process::spawn(
+            &self.node,
+            launcher,
+            &args,
+            &self.groups,
+            &self.logs,
+        )?);
         let deadline = Instant::now() + self.limits.readiness;
         loop {
             let process = self.server.as_mut().unwrap();
@@ -428,11 +530,16 @@ impl Supervisor {
             .unwrap_or(false)
             {
                 let pid = self.server.as_ref().unwrap().child.id();
+                self.log(format!("server ready (pid {pid:?})"));
                 self.update(|s| {
                     s.state = ServerState::Running;
                     s.pid = pid;
                     s.base_url = Some(format!("http://127.0.0.1:{}", self.port));
                     s.relay_address = Some(format!("127.0.0.1:{}", self.relay_port));
+                    s.pipe_address = self
+                        .config
+                        .browser_extension_host
+                        .then(|| format!("127.0.0.1:{}", self.pipe_port));
                 });
                 return Ok(());
             }
@@ -444,11 +551,14 @@ impl Supervisor {
         if let Some(process) = self.server.as_mut() {
             process.cleanup().await;
         }
-        self.server.take();
+        if self.server.take().is_some() {
+            self.log("server process stopped");
+        }
         self.update(|s| {
             s.pid = None;
             s.base_url = None;
             s.relay_address = None;
+            s.pipe_address = None;
         });
     }
 
@@ -467,7 +577,13 @@ impl Supervisor {
             .launcher
             .as_ref()
             .ok_or("VS Code launcher is unavailable")?;
-        self.cli = Some(Process::spawn(&self.node, launcher, &args, &self.groups)?);
+        self.cli = Some(Process::spawn(
+            &self.node,
+            launcher,
+            &args,
+            &self.groups,
+            &self.logs,
+        )?);
         let exit = timeout(self.limits.cli, self.cli.as_mut().unwrap().child.wait()).await;
         let output = self.cli.as_mut().unwrap().cleanup().await;
         self.cli.take();
@@ -575,6 +691,10 @@ impl Supervisor {
                 max = MAX_RESTARTS,
                 "recovering vscode server"
             );
+            self.log(format!(
+                "recovering server (attempt {} of {MAX_RESTARTS})",
+                attempt + 1
+            ));
             self.update(|s| {
                 s.state = ServerState::Starting;
                 s.restarts += 1;
@@ -606,6 +726,15 @@ impl Supervisor {
                     }
                 } => {
                     let error = match exit { Ok(status) => format!("VS Code server exited unexpectedly: {status}"), Err(e) => format!("VS Code child wait failed: {e}") };
+                    self.log(&error);
+                    if self.stopped {
+                        self.stop_server().await;
+                        self.update(|s| {
+                            s.state = ServerState::Stopped;
+                            s.last_error = None;
+                        });
+                        continue;
+                    }
                     self.update(|s| {
                         s.state = ServerState::Starting;
                         s.pid = None;
@@ -622,6 +751,8 @@ impl Supervisor {
             match request {
                 Request::Restart(reply) => {
                     tracing::info!("vscode restart requested");
+                    self.log("restart requested");
+                    self.stopped = false;
                     self.stop_server().await;
                     self.update(|s| {
                         s.restarts = 0;
@@ -645,22 +776,29 @@ impl Supervisor {
                 }
                 Request::Sync(reply) => {
                     tracing::info!("vscode extension sync requested");
+                    self.log("extension sync requested");
                     self.stop_server().await;
-                    self.update(|s| {
-                        s.restarts = 0;
-                        s.last_error = None;
-                        s.state = ServerState::Starting;
-                    });
+                    if !self.stopped {
+                        self.update(|s| {
+                            s.restarts = 0;
+                            s.last_error = None;
+                            s.state = ServerState::Starting;
+                        });
+                    }
                     let result = async {
                         self.prepare().await?;
                         self.install().await
                     }
                     .await;
-                    match self.start().await {
-                        Ok(()) => {}
-                        Err(error) => {
-                            self.stop_server().await;
-                            self.failed(&error);
+                    // A server stopped on request stays stopped: the archives
+                    // are installed for the next start.
+                    if !self.stopped {
+                        match self.start().await {
+                            Ok(()) => {}
+                            Err(error) => {
+                                self.stop_server().await;
+                                self.failed(&error);
+                            }
                         }
                     }
                     if let Err(error) = &result {
@@ -675,6 +813,46 @@ impl Supervisor {
                         .await
                         .map(|out| inventory(&out));
                     let _ = reply.send(result.map_err(bounded));
+                }
+                Request::Start(reply) => {
+                    tracing::info!("vscode start requested");
+                    self.log("start requested");
+                    if self.server.is_some() {
+                        let _ = reply.send(Ok(self.status.borrow().clone()));
+                        continue;
+                    }
+                    self.stopped = false;
+                    self.update(|s| {
+                        s.restarts = 0;
+                        s.last_error = None;
+                        s.state = ServerState::Starting;
+                    });
+                    let result = async {
+                        self.prepare().await?;
+                        self.start().await
+                    }
+                    .await;
+                    if let Err(error) = &result {
+                        self.stop_server().await;
+                        self.failed(error);
+                    }
+                    let _ = reply.send(
+                        result
+                            .map(|_| self.status.borrow().clone())
+                            .map_err(bounded),
+                    );
+                }
+                Request::Stop(reply) => {
+                    tracing::info!("vscode stop requested");
+                    self.log("stop requested");
+                    self.stopped = true;
+                    self.stop_server().await;
+                    self.update(|s| {
+                        s.state = ServerState::Stopped;
+                        s.restarts = 0;
+                        s.last_error = None;
+                    });
+                    let _ = reply.send(Ok(self.status.borrow().clone()));
                 }
             }
         }

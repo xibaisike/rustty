@@ -3,12 +3,13 @@
 ## Develop
 
 1. Start ttyd (e.g. `ttyd bash` on port 7681).
-2. From this directory: `pnpm install`, then `pnpm run dev` (default port 9000; proxies `/token` and `/ws` to localhost:7681).
+2. Install the workspace once from the repo root (`pnpm install`), then, from this directory: `pnpm run dev` (default port 9000; proxies `/token` and `/ws` to localhost:7681).
 
 ## Build
 
-`pnpm run build` outputs `dist/` with hashed JS/CSS (not a single inlined document).
-The ui-kit monaco editor artifact also lands in `dist/monaco/` (copied by the
+`pnpm run build` outputs `out-artifacts/web/` with hashed JS/CSS (not a single
+inlined document).
+The ui-kit monaco editor artifact also lands in `out-artifacts/web/monaco/` (copied by the
 `monacoStaticAssets` plugin in `vite.config.ts`; dev serves it through a
 middleware instead). If the build stops early with "run `pnpm run build:monaco`
 in packages/ui-kit", do that first — it refreshes `packages/ui-kit/dist/monaco`
@@ -23,9 +24,10 @@ the engine is a deliberate submodule update followed by re-running `build:xterm`
 never a registry version bump.
 
 On a fresh checkout (after `git submodule update --init`), the one-command path
-that produces a working app is `pnpm run build:fresh` in this directory (engine
-first, then the app); CI-style pipelines can run the same script instead of
-`pnpm run build`.
+that produces a working app is `pnpm run build` at the repo root: Turborepo
+builds the vendored engine, the ui-kit artifacts and this app in dependency
+order. `pnpm run build:fresh` in this directory still builds the engine first,
+then the app, when you want only the app's half.
 
 The emitted `dist` targets **Safari 14.1+** (macOS Big Sur's WebKit, iOS 14):
 `vite.config.ts` sets `build.target` and the `safari14CompatCss` plugin flattens

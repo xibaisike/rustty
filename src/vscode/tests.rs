@@ -230,6 +230,23 @@ async fn disabled_manager_spawns_nothing() {
     manager.stop().await;
 }
 
+/// The browser extension host's opt-in is configuration, not supervisor state:
+/// the status route reports it whether or not a VS Code server is configured,
+/// and it is off unless the operator asked for it.
+#[tokio::test]
+async fn api_status_reports_the_browser_extension_host_opt_in() {
+    let mut config = Config::test_default();
+    let app = crate::build_app(config.clone()).await.unwrap();
+    let (code, value) = response(&app, "GET", "/api/vscode/status", None, None).await;
+    assert_eq!(code, StatusCode::OK);
+    assert_eq!(value["browserExtensionHost"], false);
+
+    config.browser_extension_host = true;
+    let app = crate::build_app(config).await.unwrap();
+    let (_, value) = response(&app, "GET", "/api/vscode/status", None, None).await;
+    assert_eq!(value["browserExtensionHost"], true);
+}
+
 #[tokio::test]
 async fn readiness_exact_arguments_and_stop_reap() {
     let fixture = Fixture::new("delay").await;
@@ -262,6 +279,28 @@ async fn readiness_exact_arguments_and_stop_reap() {
         !PathBuf::from(format!("/proc/{pid}")).exists(),
         "direct child must be reaped"
     );
+    descendants_gone(&fixture).await;
+}
+
+/// The node extension-host pipe is reserved, passed to the launcher and
+/// reported only with the browser extension host's opt-in.
+#[tokio::test]
+async fn the_pipe_listener_is_passed_and_reported_only_with_the_opt_in() {
+    let mut fixture = Fixture::new("ready").await;
+    fixture.config.browser_extension_host = true;
+    let manager = fixture.manager();
+    let status = state(&manager, ServerState::Running).await;
+    let args = fixture
+        .calls()
+        .into_iter()
+        .find(|args| args.contains(&"--bind-addr".to_string()))
+        .expect("a server launch");
+    let at = args
+        .iter()
+        .position(|arg| arg == "--pipe-bind-addr")
+        .expect("the pipe listener is passed to the launcher");
+    assert_eq!(status.pipe_address.as_deref(), Some(args[at + 1].as_str()));
+    manager.stop().await;
     descendants_gone(&fixture).await;
 }
 
@@ -299,10 +338,10 @@ async fn missing_launcher_node_and_package_metadata_report_failed() {
         .unwrap()
         .contains("launcher"));
     manager.stop().await;
-    tokio::fs::create_dir_all(fixture.root.join("server"))
+    tokio::fs::create_dir_all(fixture.root.join("vscode"))
         .await
         .unwrap();
-    tokio::fs::write(fixture.root.join("server/server.mjs"), LAUNCHER)
+    tokio::fs::write(fixture.root.join("vscode/server.mjs"), LAUNCHER)
         .await
         .unwrap();
     fixture.config.vscode_server = Some(fixture.root.clone());
@@ -542,6 +581,65 @@ async fn response(
 }
 
 #[tokio::test]
+async fn stop_parks_the_supervisor_and_start_resumes_it() {
+    let fixture = Fixture::new("ready").await;
+    let manager = fixture.manager();
+    let pid = state(&manager, ServerState::Running).await.pid.unwrap();
+
+    let stopped = manager.stop_server().await.unwrap();
+    assert_eq!(stopped.state, ServerState::Stopped);
+    assert!(stopped.pid.is_none());
+    assert!(stopped.base_url.is_none());
+    gone(pid).await;
+
+    // A parked supervisor neither recovers nor restarts on its own.
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    assert_eq!(manager.status().state, ServerState::Stopped);
+
+    let started = manager.start().await.unwrap();
+    assert_eq!(started.state, ServerState::Running);
+    assert_ne!(started.pid, Some(pid));
+
+    // Starting a running server leaves the process alone.
+    assert_eq!(manager.start().await.unwrap().pid, started.pid);
+
+    manager.stop().await;
+    descendants_gone(&fixture).await;
+}
+
+#[tokio::test]
+async fn logs_carry_child_output_while_status_never_does() {
+    let fixture = Fixture::new("fail").await;
+    let manager = fixture.manager();
+    state(&manager, ServerState::Failed).await;
+
+    let lines = timeout(Duration::from_secs(5), async {
+        loop {
+            let lines = manager.logs(0);
+            if lines
+                .iter()
+                .any(|line| line.text.contains("PRIVATE CHILD LOG"))
+            {
+                return lines;
+            }
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+    })
+    .await
+    .expect("the child's output reached the log");
+    assert!(lines.iter().any(|line| line.stream == "supervisor"));
+    assert!(lines.windows(2).all(|pair| pair[0].id < pair[1].id));
+
+    // Polling with `after` returns only what is newer.
+    assert!(manager.logs(lines.last().unwrap().id).is_empty());
+
+    assert!(!serde_json::to_string(&manager.status())
+        .unwrap()
+        .contains("PRIVATE CHILD LOG"));
+    manager.stop().await;
+}
+
+#[tokio::test]
 async fn api_disabled_base_path_auth_and_cross_origin() {
     let mut config = Config::test_default();
     config.base_path = "/mounted".into();
@@ -551,9 +649,12 @@ async fn api_disabled_base_path_auth_and_cross_origin() {
     let app = crate::build_app(config).await.unwrap();
     for (method, path) in [
         ("GET", "status"),
+        ("GET", "logs"),
         ("GET", "extensions"),
         ("POST", "extensions/sync"),
         ("POST", "restart"),
+        ("POST", "start"),
+        ("POST", "stop"),
     ] {
         let uri = format!("/mounted/api/vscode/{path}");
         assert_eq!(
@@ -565,7 +666,10 @@ async fn api_disabled_base_path_auth_and_cross_origin() {
             StatusCode::UNAUTHORIZED
         );
         let (status, value) = response(&app, method, &uri, Some(&token), None).await;
-        if path == "status" {
+        if path == "logs" {
+            assert_eq!(status, StatusCode::OK);
+            assert!(value["lines"].as_array().unwrap().is_empty());
+        } else if path == "status" {
             assert_eq!(status, StatusCode::OK);
             assert_eq!(value["state"], "not_configured");
         } else {
@@ -613,7 +717,7 @@ async fn api_fixture_reports_starting_running_inventory_restart_and_sync() {
     assert_eq!(value["installResults"].as_array().unwrap().len(), 3);
     assert_eq!(value["baseUrl"], status.base_url.unwrap());
     let calls = fixture.calls().len();
-    for path in ["restart", "extensions/sync"] {
+    for path in ["restart", "extensions/sync", "start", "stop"] {
         assert_eq!(
             response(
                 &app,
@@ -797,10 +901,10 @@ async fn slow_readiness_does_not_block_ttyx_requests() {
 #[tokio::test]
 async fn api_missing_metadata_returns_inspectable_failed_status() {
     let mut fixture = Fixture::new("ready").await;
-    tokio::fs::create_dir_all(fixture.root.join("server"))
+    tokio::fs::create_dir_all(fixture.root.join("vscode"))
         .await
         .unwrap();
-    tokio::fs::write(fixture.root.join("server/server.mjs"), LAUNCHER)
+    tokio::fs::write(fixture.root.join("vscode/server.mjs"), LAUNCHER)
         .await
         .unwrap();
     fixture.config.vscode_server = Some(fixture.root.clone());
@@ -959,6 +1063,7 @@ async fn the_child_path_contains_the_toolchain_directories() {
         &[],
         &groups,
         Some(base.as_os_str()),
+        &Logs::default(),
     )
     .unwrap();
     assert!(child.child.wait().await.unwrap().success());

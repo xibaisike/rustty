@@ -14,13 +14,22 @@ import {
   Icon,
 } from "@ttyx/ui-kit";
 import type { ReactElement } from "react";
+import { useExtStatusBar } from "../../controller/ExtStatusBarController";
 import { useLspStatus } from "../../controller/LspStatusController";
+import type { LspStatusBarEntry } from "../../lsp/sessionManager";
 import type {
   LspStatusSnapshot,
   LspStatusState,
 } from "../../models/LspStatusModel";
+import {
+  ExtStatusBarTooltip,
+  labelText,
+  leadingIcons,
+  statusColors,
+} from "./extStatusBarContent";
 
 const LSP_ITEM_KEY = "lsp";
+const EXT_ITEM_PREFIX = "ext:";
 
 const TONE: Record<LspStatusState, DockStatusBarTone> = {
   none: "neutral",
@@ -144,19 +153,75 @@ function LspStatusMenu({ status }: { status: LspStatusApi }): ReactElement {
   );
 }
 
+function extTone(entry: LspStatusBarEntry): DockStatusBarTone {
+  if (entry.backgroundColor === "statusBarItem.errorBackground")
+    return "danger";
+  if (entry.backgroundColor === "statusBarItem.warningBackground")
+    return "warning";
+  return "neutral";
+}
+
+function extItem(
+  entry: LspStatusBarEntry,
+  runCommand: (command: { id: string; arguments?: readonly unknown[] }) => void,
+): DockStatusBarItem {
+  const tooltip = entry.tooltip ? (
+    <ExtStatusBarTooltip tooltip={entry.tooltip} onCommand={runCommand} />
+  ) : null;
+  return {
+    key: `${EXT_ITEM_PREFIX}${entry.entryId}`,
+    label: labelText(entry.text) || entry.name || "Extension",
+    icon: leadingIcons(entry.text),
+    tone: extTone(entry),
+    ...statusColors(entry),
+    title: entry.name,
+    // The tooltip is hover content, never the click: the item's own command
+    // stays what an activation runs, as VS Code does.
+    hover: tooltip,
+  };
+}
+
 /** The shell's status bar, or nothing while no item has anything to report. */
 export function StatusBar(): ReactElement | null {
   const status = useLspStatus();
-  if (status.state === "none") return null;
+  const ext = useExtStatusBar();
 
-  const item: DockStatusBarItem = {
-    key: LSP_ITEM_KEY,
-    label: status.serverName ?? "Language server",
-    icon: <Icon name="braces" className="size-3.5" />,
-    tone: TONE[status.state],
-    state: stateWord(status),
-    menu: <LspStatusMenu status={status} />,
+  const lspItem: DockStatusBarItem | null =
+    status.state === "none"
+      ? null
+      : {
+          key: LSP_ITEM_KEY,
+          label: status.serverName ?? "Language server",
+          icon: <Icon name="braces" className="size-3.5" />,
+          tone: TONE[status.state],
+          state: stateWord(status),
+          menu: <LspStatusMenu status={status} />,
+        };
+
+  const extLeft = ext.entries
+    .filter((entry) => entry.alignment === "left")
+    .map((entry) => extItem(entry, ext.runCommand));
+  const extRight = ext.entries
+    .filter((entry) => entry.alignment === "right")
+    .map((entry) => extItem(entry, ext.runCommand));
+
+  const leading = lspItem ? [lspItem, ...extLeft] : extLeft;
+  if (leading.length === 0 && extRight.length === 0) return null;
+
+  const onActivate = (key: string): void => {
+    if (!key.startsWith(EXT_ITEM_PREFIX)) return;
+    const entryId = key.slice(EXT_ITEM_PREFIX.length);
+    const entry = ext.entries.find(
+      (candidate) => String(candidate.entryId) === entryId,
+    );
+    if (entry) ext.activate(entry);
   };
 
-  return <DockStatusBar leading={[item]} />;
+  return (
+    <DockStatusBar
+      leading={leading}
+      trailing={extRight}
+      onActivate={onActivate}
+    />
+  );
 }

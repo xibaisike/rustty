@@ -31,11 +31,31 @@ vi.mock("../../../../../server/endpoint", () => ({
           port: h.port,
         },
   serverPort: () => h.port,
+  isServerAvailable: () => h.port !== null,
 }));
 
 vi.mock("../../../../../server/actions", () => ({
   startServer: (port: number) => h.start(port),
   stopServer: () => h.stop(),
+}));
+
+vi.mock("../../../../../utils/vscodeApi", () => ({
+  fetchVscodeStatus: async () => ({
+    configured: true,
+    state: "running",
+    pid: 4242,
+    baseUrl: "http://127.0.0.1:9000",
+    relayAddress: "127.0.0.1:9001",
+    restarts: 0,
+    lastError: null,
+  }),
+  fetchVscodeLogs: async () => [],
+  startVscodeServer: async () => {
+    throw new Error("not used");
+  },
+  stopVscodeServer: async () => {
+    throw new Error("not used");
+  },
 }));
 
 import { serverPortStore } from "../../../../../settings/serverPort";

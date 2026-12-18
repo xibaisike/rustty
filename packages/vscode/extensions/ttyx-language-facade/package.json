@@ -9,7 +9,7 @@
   "engines": {
     "vscode": "^1.93.0"
   },
-  "main": "./extension.js",
+  "main": "./out/extension.js",
   "activationEvents": [
     "*"
   ]
