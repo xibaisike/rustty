@@ -4,6 +4,7 @@ import test from "node:test";
 import {
   connectFacade,
   connectSession,
+  fixtureExtension,
   folderUri,
   startRelayFixture,
   waitFor,
@@ -94,6 +95,58 @@ test("a session opens a management connection, an extension host and a trusted w
   session.client.close();
   facade.client.close();
   await session.client.whenClosed();
+});
+
+test("an extension the browser kind hosts is left to ttyx's app", async (t) => {
+  const { exthost } = await started(t, {
+    runtimeOptions: {
+      extensions: (authority) => [
+        fixtureExtension(authority),
+        {
+          identifier: { value: "fixture.browser" },
+          name: "browser",
+          publisher: "fixture",
+          version: "1.0.0",
+          activationEvents: ["onStartupFinished"],
+          extensionKind: ["ui"],
+          browser: "./out/browser.js",
+          main: "./out/node.js",
+          contributes: {
+            configuration: {
+              title: "Browser",
+              properties: {
+                "browser.setting": { type: "string", default: "from-browser" },
+              },
+            },
+          },
+        },
+      ],
+    },
+  });
+
+  assert.deepEqual(exthost.initData.extensions.myExtensions, [
+    "fixture.language",
+  ]);
+  assert.deepEqual(
+    exthost.initData.extensions.allExtensions.map(
+      (extension) => extension.identifier.value,
+    ),
+    ["fixture.language"],
+  );
+  assert.equal(
+    exthost.initData.extensions.activationEvents["fixture.browser"],
+    undefined,
+  );
+
+  const configuration = await waitFor(
+    () =>
+      exthost.calls.find((call) => call.method === "$initializeConfiguration"),
+    { message: "the configuration call" },
+  );
+  assert.equal(
+    configuration.args[0].defaults.contents.browser.setting,
+    "from-browser",
+  );
 });
 
 test("an absent settings file starts the session with defaults and reports it", async (t) => {

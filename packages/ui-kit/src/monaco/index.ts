@@ -29,6 +29,7 @@ export type {
 export { EditorHeader } from "./editor-header";
 export type { AmdRequire, MonacoLoader, MonacoRuntime } from "./loader";
 export type {
+  IEditorAction,
   IEditorDecorationsCollection,
   IEditorOptions,
   IMarkdownString,

@@ -1,4 +1,5 @@
 import {
+  absoluteRootedPath,
   asBrowserUriHandler,
   authorConfigurationInit,
   authorInitData,
@@ -14,6 +15,7 @@ import {
   createEditorTabsServices,
   createFileSystemServices,
   createHostRpc,
+  createKeyboard,
   createLoggerServices,
   createOutputServices,
   createServiceDispatch,
@@ -21,11 +23,14 @@ import {
   createStorageServices,
   createUnsupportedPolicy,
   createWindowServices,
+  createWorkspaceServices,
   documentUri,
   type EditorPort,
   type EditorTabsPort,
+  type ExtensionRoots,
   FileSystemError,
   type FileSystemPort,
+  type HostKeyboard,
   type HostKind,
   type HostSession,
   initializeExtensionHost,
@@ -33,8 +38,8 @@ import {
   type NodeSocketLike,
   type OutputPort,
   PerformanceMarks,
-  performanceMarksHandler,
   type PipeScan,
+  performanceMarksHandler,
   ServiceRegistry,
   type StatusBarPort,
   type StoragePort,
@@ -42,11 +47,11 @@ import {
   startWorkerSession,
   UiKind,
   UnimplementedCalls,
-  type UriComponents,
   type WindowPort,
   type WorkerLike,
   type WorkerSession,
   type WorkspaceFolder,
+  type WorkspacePort,
 } from "@ttyx/extension-host";
 import { asObject, NAME_BY_NID, type RpcDispatch } from "@ttyx/vscode-protocol";
 
@@ -57,11 +62,13 @@ const WORKSPACE_ID = "ttyx";
 const WORKSPACE_NAME = "ttyx";
 
 /**
- * Where the extension host writes its own logs and output channels, inside the
- * folder the host was initialized with: the host's file access serves that
- * folder and nothing else.
+ * Where the extension host writes its own logs, output channels and storage,
+ * inside the folder the host was initialized with: the host's file access
+ * serves that folder and nothing else.
  */
 const LOGS_DIRECTORY = ".ttyx/extension-host";
+const WORKSPACE_STORAGE_DIRECTORY = `${LOGS_DIRECTORY}/workspace-storage`;
+const GLOBAL_STORAGE_DIRECTORY = `${LOGS_DIRECTORY}/global-storage`;
 
 /** The ports every host shares; none of them holds extension-host state. */
 export interface ExtensionHostPorts {
@@ -74,6 +81,7 @@ export interface ExtensionHostPorts {
   readonly statusBar: StatusBarPort;
   readonly output: OutputPort;
   readonly commands: CommandsPort;
+  readonly workspace: WorkspacePort;
 }
 
 /** How each kind's transport is minted; one transport serves one session. */
@@ -94,7 +102,7 @@ export interface HostApplication {
 
 /** A field a node session's pipe announced differently from the scan. */
 export interface ScanMismatch {
-  readonly field: "authority" | "environment";
+  readonly field: "authority";
   readonly fetched: unknown;
   readonly announced: unknown;
 }
@@ -104,6 +112,8 @@ export interface HostSessionOptions {
   /** The scan's descriptions resolved to this kind, and nothing else. */
   readonly extensions: readonly unknown[];
   readonly scan: ExtensionScan;
+  /** The roots the scan addresses its extensions under. */
+  readonly roots: ExtensionRoots;
   readonly folders: readonly WorkspaceFolder[];
   readonly ports: ExtensionHostPorts;
   readonly configuration: ConfigurationStore;
@@ -117,19 +127,10 @@ export interface HostSessionOptions {
 export interface HostSessionHandle {
   readonly kind: HostKind;
   readonly session: HostSession;
+  /** The keys the extensions this host serves take. */
+  readonly keyboard: HostKeyboard;
   /** Stops following the shared ports; the session may already have ended. */
   dispose(): void;
-}
-
-/** The JSON of a value, with every object's keys in a stable order. */
-function canonical(value: unknown): string {
-  if (Array.isArray(value)) return `[${value.map(canonical).join(",")}]`;
-  const record = asObject(value);
-  if (!record) return JSON.stringify(value ?? null);
-  return `{${Object.keys(record)
-    .sort()
-    .map((key) => `${JSON.stringify(key)}:${canonical(record[key])}`)
-    .join(",")}}`;
 }
 
 /**
@@ -148,22 +149,38 @@ export function compareScans(
       announced: announced.authority,
     });
   }
-  if (canonical(fetched.environment) !== canonical(announced.environment)) {
-    mismatches.push({
-      field: "environment",
-      fetched: fetched.environment,
-      announced: announced.environment,
-    });
-  }
   return mismatches;
 }
 
-/** The runtime's own URI objects, as the scan's environment data carries them. */
-function uriOf(value: unknown): UriComponents | undefined {
-  const record = asObject(value);
-  return record && typeof record.scheme === "string"
-    ? (record as unknown as UriComponents)
-    : undefined;
+/**
+ * The description with its location resolved to the path the disk holds. A
+ * scan addresses an extension under the root it lives in, and a host that
+ * loads an extension's code from the disk needs the path itself.
+ */
+function absoluteLocation(
+  description: unknown,
+  roots: ExtensionRoots,
+): unknown {
+  const record = asObject(description);
+  const location = record ? asObject(record.extensionLocation) : undefined;
+  const path = location?.path;
+  if (typeof path !== "string") return description;
+  const absolute = absoluteRootedPath(path, roots);
+  if (absolute === null) return description;
+  return { ...record, extensionLocation: { ...location, path: absolute } };
+}
+
+/**
+ * The description with a location the runtime can join a path onto: a URI that
+ * carries an authority must have a path that begins with a slash, and the
+ * runtime joins the entry point onto the location as it activates an extension.
+ */
+function joinableLocation(description: unknown): unknown {
+  const record = asObject(description);
+  const location = record ? asObject(record.extensionLocation) : undefined;
+  const path = location?.path;
+  if (typeof path !== "string" || path.startsWith("/")) return description;
+  return { ...record, extensionLocation: { ...location, path: `/${path}` } };
 }
 
 /** The dispatch every call reaches, with what the extension host reported. */
@@ -196,6 +213,7 @@ export async function startHostSession({
   kind,
   extensions,
   scan,
+  roots,
   folders,
   ports,
   configuration,
@@ -213,10 +231,19 @@ export async function startHostSession({
     folders,
   });
   // One scan initializes every host, so the initialization data is authored
-  // from the fetched authority and environment and this kind's partition only.
+  // from the fetched authority and this kind's partition only. The node kind's
+  // host loads an extension's code from the disk, so its locations are the
+  // absolute paths the scan's roots name; the worker kind fetches its code
+  // through the resource route, which addresses it by the root itself.
   const initData = authorInitData({
     workspace,
-    extensions,
+    extensions: extensions.map((description) =>
+      joinableLocation(
+        kind === "node"
+          ? absoluteLocation(description, roots)
+          : description,
+      ),
+    ),
     uiKind: UiKind.Web,
     version: application.version,
     remote: { authority: scan.authority },
@@ -225,9 +252,10 @@ export async function startHostSession({
       appHost: application.appHost,
       appLanguage: application.appLanguage,
       appUriScheme: application.appUriScheme,
-      appRoot: uriOf(scan.environment.appRoot),
-      globalStorageHome: uriOf(scan.environment.globalStorageHome),
-      workspaceStorageHome: uriOf(scan.environment.workspaceStorageHome),
+      // The runtime resolves its storage paths from these while it starts, and
+      // a host that leaves them out fails every extension's activation.
+      workspaceStorageHome: documentUri(root, WORKSPACE_STORAGE_DIRECTORY),
+      globalStorageHome: documentUri(root, GLOBAL_STORAGE_DIRECTORY),
     },
     logsLocation: documentUri(root, LOGS_DIRECTORY),
   });
@@ -266,6 +294,7 @@ export async function startHostSession({
 
   const editor = createEditorServices({ port: ports.editor, rpc });
   const commands = createCommandsServices({ port: ports.commands, rpc });
+  const keyboard = createKeyboard({ extensions, commands });
   const settings = createConfigurationServices({
     store: configuration,
     rpc,
@@ -273,8 +302,14 @@ export async function startHostSession({
   const tabs = createEditorTabsServices({ port: ports.editorTabs, rpc });
   const windows = createWindowServices({ port: ports.window });
 
-  registry.implement("MainThreadCommands", commands.handlers.MainThreadCommands);
-  registry.implement("MainThreadDocuments", editor.handlers.MainThreadDocuments);
+  registry.implement(
+    "MainThreadCommands",
+    commands.handlers.MainThreadCommands,
+  );
+  registry.implement(
+    "MainThreadDocuments",
+    editor.handlers.MainThreadDocuments,
+  );
   registry.implement(
     "MainThreadTextEditors",
     editor.handlers.MainThreadTextEditors,
@@ -297,7 +332,10 @@ export async function startHostSession({
     "MainThreadMessageService",
     windows.handlers.MainThreadMessageService,
   );
-  registry.implement("MainThreadQuickOpen", windows.handlers.MainThreadQuickOpen);
+  registry.implement(
+    "MainThreadQuickOpen",
+    windows.handlers.MainThreadQuickOpen,
+  );
   registry.implement("MainThreadWindow", windows.handlers.MainThreadWindow);
   registry.implement(
     "MainThreadLogger",
@@ -320,6 +358,11 @@ export async function startHostSession({
   registry.implement(
     "MainThreadStorage",
     createStorageServices({ port: ports.storage }).handlers.MainThreadStorage,
+  );
+  registry.implement(
+    "MainThreadWorkspace",
+    createWorkspaceServices({ port: ports.workspace, root }).handlers
+      .MainThreadWorkspace,
   );
 
   const dispose = (): void => {
@@ -344,7 +387,7 @@ export async function startHostSession({
     throw error;
   }
 
-  return { kind, session, dispose };
+  return { kind, session, keyboard, dispose };
 }
 
 /** The logs directory, which an earlier bootstrap may already have made. */

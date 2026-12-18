@@ -44,9 +44,9 @@ export function partitionExtensions(
   return { worker, node, unhosted };
 }
 
-/** The kinds the partition resolved at least one extension to. */
+/** The kinds the selection hosts at least one extension in. */
 export function hostedKinds(
-  partition: ExtensionHostPartition,
+  hosted: Partial<Record<HostKind, readonly unknown[]>>,
 ): readonly HostKind[] {
-  return HOST_KINDS.filter((kind) => partition[kind].length > 0);
+  return HOST_KINDS.filter((kind) => (hosted[kind]?.length ?? 0) > 0);
 }

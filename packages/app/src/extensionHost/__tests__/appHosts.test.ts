@@ -7,7 +7,6 @@ import {
   answeringPeer,
   extensionIds,
   nodeExtension,
-  nodeInitData,
   pipeScanOf,
   scanOf,
   transportFactory,
@@ -16,9 +15,9 @@ import {
 } from "../../../../vscode/browser/tests/support.js";
 import type { VscodeStatus } from "../../utils/vscodeApi";
 import {
-  type AppExtensionHosts,
-  type AppExtensionHostDeps,
   __resetAppExtensionHostsForTests,
+  type AppExtensionHostDeps,
+  type AppExtensionHosts,
   appExtensionHosts,
   createAppExtensionHosts,
   startAppExtensionHosts,
@@ -97,10 +96,15 @@ function stubServer(
       if (url.endsWith("/api/vscode/scan-extensions")) {
         return stub.scanStatus === 200
           ? json(scanOf(extensions))
-          : json({ message: "the VS Code server is not running" }, stub.scanStatus);
+          : json(
+              { message: "the VS Code server is not running" },
+              stub.scanStatus,
+            );
       }
       if (url.includes("/api/files/mkdir")) {
-        const path = new URL(url, "http://localhost:3000").searchParams.get("path");
+        const path = new URL(url, "http://localhost:3000").searchParams.get(
+          "path",
+        );
         return json({ path: path ?? "" });
       }
       return json({}, 404);
@@ -108,6 +112,10 @@ function stubServer(
   );
   return stub;
 }
+
+/** How many times the app read the supervisor's status. */
+const statusReads = (server: ServerStub): number =>
+  server.urls.filter((url) => url.endsWith("/api/vscode/status")).length;
 
 interface MintedWorker {
   readonly url: string;
@@ -188,7 +196,9 @@ describe("the app's extension hosts", () => {
       status: status({ browserExtensionHost: false }),
     });
     await loadExtensionHostFlag();
-    const factory = transportFactory(pipeScanOf([workerExtension, nodeExtension]));
+    const factory = transportFactory(
+      pipeScanOf([workerExtension, nodeExtension]),
+    );
     const host = makeHosts({ transports: factory.transports });
 
     const state = await host.rebootstrap();
@@ -197,24 +207,29 @@ describe("the app's extension hosts", () => {
     expect(state.running).toEqual([]);
     expect(factory.workers).toHaveLength(0);
     expect(factory.nodes).toHaveLength(0);
-    expect(server.urls.some((url) => url.endsWith("/api/files/root"))).toBe(false);
+    expect(server.urls.some((url) => url.endsWith("/api/files/root"))).toBe(
+      false,
+    );
   });
 
-  it("hosts both kinds over ttyx's ports and its configured file root", async () => {
+  it("hosts the browser kind over ttyx's ports and its configured file root", async () => {
     const server = stubServer([workerExtension, nodeExtension]);
     await loadExtensionHostFlag();
-    const factory = transportFactory(pipeScanOf([workerExtension, nodeExtension]));
+    const factory = transportFactory(
+      pipeScanOf([workerExtension, nodeExtension]),
+    );
     const host = makeHosts({ transports: factory.transports });
 
     const state = await host.rebootstrap();
 
-    expect(state.running).toEqual(["worker", "node"]);
+    expect(state.running).toEqual(["worker"]);
     expect(state.failures).toEqual([]);
-    expect(extensionIds(workerInitData(factory.workers[0]))).toEqual(["acme.ui"]);
-    const node = nodeInitData(factory.nodes[0]);
-    expect(extensionIds(node)).toEqual(["acme.workspace"]);
-    expect(node.remote.authority).toBe("ttyx");
-    expect(node.workspace.folders).toEqual([
+    // The node kind is not hosted: no session, and no socket.
+    expect(factory.nodes).toHaveLength(0);
+    const worker = workerInitData(factory.workers[0]);
+    expect(extensionIds(worker)).toEqual(["acme.ui"]);
+    expect(worker.remote.authority).toBe("ttyx");
+    expect(worker.workspace.folders).toEqual([
       {
         uri: {
           $mid: 1,
@@ -228,13 +243,44 @@ describe("the app's extension hosts", () => {
         index: 0,
       },
     ]);
-    expect(node.logsLocation.path).toBe(`${FILE_ROOT}/.ttyx/extension-host`);
+    expect(worker.logsLocation.path).toBe(`${FILE_ROOT}/.ttyx/extension-host`);
     // The logs directory was created through ttyx's own file API.
     expect(
       server.urls.some((url) =>
         url.includes("/api/files/mkdir?path=.ttyx%2Fextension-host"),
       ),
     ).toBe(true);
+  });
+
+  it("starts nothing when no installed extension ships a browser entry point", async () => {
+    stubServer([nodeExtension]);
+    await loadExtensionHostFlag();
+    const factory = transportFactory(pipeScanOf([nodeExtension]));
+    const host = makeHosts({ transports: factory.transports });
+
+    const state = await host.rebootstrap();
+
+    expect(state.running).toEqual([]);
+    expect(factory.workers).toHaveLength(0);
+    expect(factory.nodes).toHaveLength(0);
+    // The dialog still describes what is installed.
+    expect(state.partition?.node).toEqual([nodeExtension]);
+  });
+
+  it("hosts an extension that prefers the workspace side in the browser worker", async () => {
+    const both = { ...nodeExtension, browser: "./dist/browser.js" };
+    stubServer([both]);
+    await loadExtensionHostFlag();
+    const factory = transportFactory(pipeScanOf([both]));
+    const host = makeHosts({ transports: factory.transports });
+
+    const state = await host.rebootstrap();
+
+    expect(state.running).toEqual(["worker"]);
+    expect(factory.nodes).toHaveLength(0);
+    expect(extensionIds(workerInitData(factory.workers[0]))).toEqual([
+      "acme.workspace",
+    ]);
   });
 
   it("mints the worker from the served bundle with the server's credential", async () => {
@@ -253,7 +299,7 @@ describe("the app's extension hosts", () => {
     expect(source).toContain(`Basic ${TOKEN}`);
   });
 
-  it("ends the sessions when the server stops and bootstraps a new one", async () => {
+  it("keeps the browser worker when the server stops", async () => {
     const server = stubServer([workerExtension]);
 
     const stop = await startAppExtensionHosts({ pollMs: 5 });
@@ -263,9 +309,32 @@ describe("the app's extension hosts", () => {
     );
     expect(minted).toHaveLength(1);
 
+    const reads = statusReads(server);
+    server.status = status({ state: "stopped", pid: null });
+    // The polls keep reading the stopped server, and the session the page runs
+    // keeps answering: no worker is ended and none is minted again.
+    await vi.waitFor(() =>
+      expect(statusReads(server)).toBeGreaterThan(reads + 1),
+    );
+
+    expect(appExtensionHosts().state().running).toEqual(["worker"]);
+    expect(minted).toHaveLength(1);
+  });
+
+  it("ends the sessions and bootstraps again when the server restarts", async () => {
+    const server = stubServer([workerExtension]);
+
+    const stop = await startAppExtensionHosts({ pollMs: 5 });
+    watchers.push(stop);
+    await vi.waitFor(() =>
+      expect(appExtensionHosts().state().running).toEqual(["worker"]),
+    );
+    expect(minted).toHaveLength(1);
+
+    const reads = statusReads(server);
     server.status = status({ state: "stopped", pid: null });
     await vi.waitFor(() =>
-      expect(appExtensionHosts().state().running).toEqual([]),
+      expect(statusReads(server)).toBeGreaterThan(reads + 1),
     );
 
     // A re-sync restarts the server: a new process, the restart count reset.

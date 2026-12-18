@@ -11,6 +11,7 @@ import {
   Rpc,
   RpcTimeoutError,
   readU8,
+  resolveHostKind,
   serialize,
 } from "@ttyx/vscode-protocol";
 import product from "../../product.json" with { type: "json" };
@@ -177,6 +178,12 @@ export async function startSession({
     if (!environment)
       throw new Error("the VS Code server returned no environment data");
     const allExtensions = Array.isArray(scanned) ? scanned : [];
+    // The relay's host is a node extension host, so an extension the browser
+    // kind hosts is left to ttyx's app and activates in one host only.
+    const hostedExtensions = allExtensions.filter((extension) => {
+      const resolved = resolveHostKind(extension);
+      return !resolved.hosted || resolved.kind === "node";
+    });
 
     exthost = await openWire({
       host: runtime.host,
@@ -201,7 +208,7 @@ export async function startSession({
 
     const activationEvents: Record<string, unknown> = {};
     const myExtensions: unknown[] = [];
-    for (const extension of allExtensions) {
+    for (const extension of hostedExtensions) {
       const id = extensionId(extension);
       if (!id) continue;
       activationEvents[String(id).toLowerCase()] =
@@ -236,7 +243,11 @@ export async function startSession({
         isExtensionTelemetryLoggingOnly: false,
         useHostProxy: false,
       },
-      extensions: { activationEvents, allExtensions, myExtensions },
+      extensions: {
+        activationEvents,
+        allExtensions: hostedExtensions,
+        myExtensions,
+      },
       workspace: {
         id: workspaceId,
         name: workspaceName,

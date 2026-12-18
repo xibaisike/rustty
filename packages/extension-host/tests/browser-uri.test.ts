@@ -127,4 +127,20 @@ describe("$asBrowserUri", () => {
       }).path,
     ).toBe("/api/vscode/ext/a.b-1.0.0/main.js");
   });
+
+  it("addresses a path that names its root by that root", () => {
+    expect(
+      asBrowserUri(remote("$GLOBAL/a.b-1.0.0/dist/browser.js"), {
+        ...options,
+        extensionsRoot: "/srv/extensions",
+      }).path,
+    ).toBe("/api/vscode/ext/$GLOBAL/a.b-1.0.0/dist/browser.js");
+    expect(
+      asBrowserUri(remote("$BUILTIN/git/dist/browser.js"), {
+        ...options,
+        extensionsRoot: "/srv/extensions",
+        builtinRoot: "/srv/package/extensions",
+      }).path,
+    ).toBe("/api/vscode/ext/$BUILTIN/git/dist/browser.js");
+  });
 });

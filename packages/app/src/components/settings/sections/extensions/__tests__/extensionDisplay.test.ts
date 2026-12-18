@@ -16,6 +16,14 @@ const description = (path: string, icon = "media/icon.png"): unknown => ({
 });
 
 describe("the extension display", () => {
+  it("addresses an extension the scan named under its root", () => {
+    expect(
+      extensionDisplay(description("$GLOBAL/acme.ui-1.0.0"), {
+        extensionsRoot: "/srv/extensions",
+      }).iconUrl,
+    ).toBe("/api/vscode/ext/$GLOBAL/acme.ui-1.0.0/media/icon.png");
+  });
+
   it("addresses an installed extension under the extensions root", () => {
     expect(
       extensionDisplay(description("/srv/extensions/acme.ui-1.0.0"), {

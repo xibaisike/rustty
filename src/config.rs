@@ -355,7 +355,7 @@ impl Config {
             .is_some_and(|name| name == "server-main.js")
         {
             return Err(
-                "server-main.js is a loader, not a launcher; use server/out/server.mjs".into(),
+                "server-main.js is a loader, not a launcher; use the package's server.mjs".into(),
             );
         }
         if !path.is_file() {
@@ -1142,17 +1142,17 @@ mod tests {
         assert!(config
             .vscode_launcher()
             .unwrap_err()
-            .contains("server/server.mjs"));
-        std::fs::create_dir_all(root.join("server")).unwrap();
-        std::fs::write(root.join("server").join("server.mjs"), "launcher").unwrap();
+            .contains("vscode/server.mjs"));
+        std::fs::create_dir_all(root.join("vscode")).unwrap();
+        std::fs::write(root.join("vscode").join("server.mjs"), "launcher").unwrap();
         assert_eq!(
             config.vscode_launcher().unwrap(),
-            Some(root.join("server").join("server.mjs"))
+            Some(root.join("vscode").join("server.mjs"))
         );
-        config.vscode_server = Some(root.join("server").join("server.mjs"));
+        config.vscode_server = Some(root.join("vscode").join("server.mjs"));
         assert_eq!(
             config.vscode_launcher().unwrap(),
-            Some(root.join("server").join("server.mjs"))
+            Some(root.join("vscode").join("server.mjs"))
         );
         config.vscode_server = Some(root.join("server-main.js"));
         assert!(config.vscode_launcher().unwrap_err().contains("loader"));

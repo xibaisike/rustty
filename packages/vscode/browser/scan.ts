@@ -1,13 +1,12 @@
 import { asObject } from "@ttyx/vscode-protocol";
 
 /**
- * What ttyx's scan route reports: the runtime's own remote authority, the
- * environment data it answered with, and the extension descriptions it
- * scanned. One scan is the source of truth for every host and for the dialog.
+ * What ttyx's scan route reports: the runtime's own remote authority and the
+ * extension descriptions it scanned. One scan is the source of truth for every
+ * host and for the dialog.
  */
 export interface ExtensionScan {
   readonly authority: string;
-  readonly environment: Record<string, unknown>;
   readonly extensions: readonly unknown[];
 }
 
@@ -42,13 +41,11 @@ export async function fetchExtensionScan(url: string): Promise<ExtensionScan> {
   const payload = asObject(await readJson(await fetch(url)));
   if (!payload) throw new Error("the scan response is malformed");
   const { authority, extensions } = payload;
-  const environment = asObject(payload.environment);
   if (typeof authority !== "string" || authority === "")
     throw new Error("the scan carries no remote authority");
-  if (!environment) throw new Error("the scan carries no environment data");
   if (!Array.isArray(extensions))
     throw new Error("the scan carries no extension descriptions");
-  return { authority, environment, extensions };
+  return { authority, extensions };
 }
 
 /**

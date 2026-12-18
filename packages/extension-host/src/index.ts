@@ -1,4 +1,12 @@
 export * from "./initialization/index.js";
+export type {
+  HostCommands,
+  HostKeyboard,
+  HostKeyboardOptions,
+  KeyResolution,
+} from "./keyboard/index.js";
+export { createKeyboard } from "./keyboard/index.js";
+export type { Chord, HostKeyEvent } from "./keyboard/keys.js";
 export { createHostRpc } from "./rpc.js";
 export type { BrowserUriOptions } from "./services/browser-uri.js";
 export { asBrowserUri, asBrowserUriHandler } from "./services/browser-uri.js";
@@ -98,6 +106,13 @@ export {
   createServiceDispatch,
   ServiceRegistry,
 } from "./services/registry.js";
+export type { ExtensionRoots, RootedPath } from "./services/roots.js";
+export {
+  absoluteRootedPath,
+  BUILTIN_ROOT,
+  GLOBAL_ROOT,
+  rootedPath,
+} from "./services/roots.js";
 export type {
   StatusBarServices,
   StatusBarServicesOptions,
@@ -140,6 +155,12 @@ export type {
   WindowCancellation,
   WindowPort,
 } from "./services/window/port.js";
+export type {
+  WorkspaceServices,
+  WorkspaceServicesOptions,
+} from "./services/workspace/index.js";
+export { createWorkspaceServices } from "./services/workspace/index.js";
+export type { WorkspacePort } from "./services/workspace/port.js";
 export type { HostKindResolution } from "./session/kind.js";
 export { resolveHostKind } from "./session/kind.js";
 export type {

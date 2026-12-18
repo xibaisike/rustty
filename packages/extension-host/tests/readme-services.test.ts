@@ -22,6 +22,7 @@ import {
 import { createStatusBarServices } from "../src/services/status-bar/index.js";
 import { createStorageServices } from "../src/services/storage/index.js";
 import { createWindowServices } from "../src/services/window/index.js";
+import { createWorkspaceServices } from "../src/services/workspace/index.js";
 import type { UriComponents } from "../src/uri.js";
 
 /** A port the test never calls: it reads which handlers exist, not what they do. */
@@ -62,6 +63,7 @@ function implementedRegistry(): ServiceRegistry {
   implement(createStatusBarServices({ port: unused() }).handlers);
   implement(createStorageServices({ port: unused() }).handlers);
   implement(createWindowServices({ port: unused() }).handlers);
+  implement(createWorkspaceServices({ port: unused(), root }).handlers);
   implement({
     MainThreadExtensionService: {
       $asBrowserUri: asBrowserUriHandler({

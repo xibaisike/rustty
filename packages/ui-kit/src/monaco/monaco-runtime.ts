@@ -19,6 +19,7 @@ export type IModelDecorationOptions = monaco.editor.IModelDecorationOptions;
 export type IModelDeltaDecoration = monaco.editor.IModelDeltaDecoration;
 export type IEditorDecorationsCollection =
   monaco.editor.IEditorDecorationsCollection;
+export type IEditorAction = monaco.editor.IEditorAction;
 export type IEditorOptions = monaco.editor.IEditorOptions;
 export type ITextModelUpdateOptions = monaco.editor.ITextModelUpdateOptions;
 export type IMarkdownString = monaco.IMarkdownString;

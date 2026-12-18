@@ -1,15 +1,10 @@
 import { asObject } from "@ttyx/vscode-protocol";
 import type { UriComponents } from "../uri.js";
 import type { ServiceHandler } from "./registry.js";
+import { BUILTIN_ROOT, GLOBAL_ROOT, rootedPath } from "./roots.js";
 
 /** The scheme the host mints its own extension URIs under. */
 const HOST_SCHEME = "vscode-remote";
-
-/** The root marker the resource route resolves the installed extensions from. */
-const GLOBAL_ROOT = "$GLOBAL";
-
-/** The root marker the resource route resolves the built-in extensions from. */
-const BUILTIN_ROOT = "$BUILTIN";
 
 export interface BrowserUriOptions {
   /** ttyx's base path, as the server mounts it (`""` or `/mounted`). */
@@ -36,9 +31,10 @@ export interface BrowserUriOptions {
  * and addressed relative to the extension root. The runtime mints that path
  * from the extension's absolute location, so a path beneath one of the roots
  * is first made relative to it and the root is named in the URL, which is
- * what tells the two roots apart. It is a pure rewrite: no credential is
- * appended, because the worker's requests carry ttyx's session through the
- * credential-carrying fetch the worker adapter installs.
+ * what tells the two roots apart. A path that already names its root is
+ * addressed by it. It is a pure rewrite: no credential is appended, because
+ * the worker's requests carry ttyx's session through the credential-carrying
+ * fetch the worker adapter installs.
  *
  * `file:` URIs are rejected rather than mapped — the worker only needs its own
  * extension root, and mapping `file:` would give extension code a path it has
@@ -89,8 +85,13 @@ interface Rooted {
   readonly rest: string;
 }
 
-/** The root the path lies under: the built-ins first, then the installed ones. */
+/**
+ * The root the path lies under: the one it names outright first, then the
+ * built-in root, then the installed one.
+ */
 function rootOf(path: string, options: BrowserUriOptions): Rooted {
+  const named = rootedPath(path);
+  if (named !== null) return { marker: named.marker, rest: named.rest };
   const builtin = under(path, options.builtinRoot);
   if (builtin !== null) return { marker: BUILTIN_ROOT, rest: builtin };
   const installed = under(path, options.extensionsRoot);

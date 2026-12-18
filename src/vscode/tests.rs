@@ -338,10 +338,10 @@ async fn missing_launcher_node_and_package_metadata_report_failed() {
         .unwrap()
         .contains("launcher"));
     manager.stop().await;
-    tokio::fs::create_dir_all(fixture.root.join("server"))
+    tokio::fs::create_dir_all(fixture.root.join("vscode"))
         .await
         .unwrap();
-    tokio::fs::write(fixture.root.join("server/server.mjs"), LAUNCHER)
+    tokio::fs::write(fixture.root.join("vscode/server.mjs"), LAUNCHER)
         .await
         .unwrap();
     fixture.config.vscode_server = Some(fixture.root.clone());
@@ -901,10 +901,10 @@ async fn slow_readiness_does_not_block_ttyx_requests() {
 #[tokio::test]
 async fn api_missing_metadata_returns_inspectable_failed_status() {
     let mut fixture = Fixture::new("ready").await;
-    tokio::fs::create_dir_all(fixture.root.join("server"))
+    tokio::fs::create_dir_all(fixture.root.join("vscode"))
         .await
         .unwrap();
-    tokio::fs::write(fixture.root.join("server/server.mjs"), LAUNCHER)
+    tokio::fs::write(fixture.root.join("vscode/server.mjs"), LAUNCHER)
         .await
         .unwrap();
     fixture.config.vscode_server = Some(fixture.root.clone());

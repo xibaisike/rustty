@@ -189,12 +189,19 @@ function safari14CompatCss(): Plugin {
   };
 }
 
-/**
+/*
  * Embedding in the ttyd binary (src/html.h) is not produced by this Vite pipeline.
  * To run against a local ttyd (default port 7861) with hashed assets:
  *   ttyd -I /path/to/app/dist/index.html -D /path/to/app/dist …
  *
  * Relative asset URLs work with `base: './'` for subdirectory installs.
+ */
+
+/**
+ * Watch mode is read from the raw argv instead of Vite's CLI parser: pnpm
+ * forwards `run build -- --watch` verbatim, so the separator ends the option
+ * parsing and the flag never reaches Vite — the build would run once and
+ * exit, leaving index.html pinned to the first build's asset hashes.
  */
 const isWatchMode = process.argv.includes("--watch");
 
@@ -275,5 +282,9 @@ export default defineConfig({
   build: {
     sourcemap: isWatchMode,
     target: "safari14.1",
+    // Same reason as the argv sniff above: the flag can be lost between the
+    // shell and Vite's parser, and a build that silently ran once would keep
+    // serving the first build's hashed assets.
+    watch: isWatchMode ? {} : null,
   },
 });

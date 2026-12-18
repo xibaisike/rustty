@@ -1,4 +1,4 @@
-use super::{builtin_extensions_dir, process, WORKER_PACKAGE};
+use super::{builtin_extensions_dir, process, BUILTIN_ROOT, GLOBAL_ROOT, WORKER_PACKAGE};
 use crate::{AppState, Config};
 use axum::{
     extract::{Path, State},
@@ -9,12 +9,6 @@ use std::path::{Path as FsPath, PathBuf};
 
 /// The shipped worker bundle, relative to the runtime package root.
 const WORKER_BUNDLE: &str = "out/vs/workbench/api/worker/extensionHostWorkerMain.js";
-
-/// The root marker of the operator-installed extensions in a resource path.
-const GLOBAL_ROOT: &str = "$GLOBAL";
-
-/// The root marker of the runtime's own built-in extensions in a resource path.
-const BUILTIN_ROOT: &str = "$BUILTIN";
 
 /// One file of one installed extension, addressed as
 /// `<root marker>/<extension directory>/<path>`. The directory is served only

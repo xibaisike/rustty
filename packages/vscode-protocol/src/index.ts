@@ -17,6 +17,8 @@ export {
   deserialize,
   serialize,
 } from "./channel.js";
+export type { HostKind, HostKindResolution } from "./kind.js";
+export { resolveHostKind } from "./kind.js";
 export { NAME_BY_NID, NID } from "./nids.js";
 export type {
   JsonRpcId,

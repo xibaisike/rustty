@@ -1,12 +1,10 @@
-import {
-  ConfigurationStore,
-  type WorkspaceFolder,
-} from "@ttyx/extension-host";
+import { ConfigurationStore, type WorkspaceFolder } from "@ttyx/extension-host";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
   createExtensionHostBootstrap,
   type ExtensionHostBootstrap,
+  type ExtensionHostBootstrapOptions,
 } from "../bootstrap.js";
 import type { ExtensionHostPorts, HostTransports } from "../session.js";
 import {
@@ -25,13 +23,19 @@ import {
   scanOf,
   stubServer,
   type TestPorts,
-  testPorts,
   type TransportFactory,
+  testPorts,
   transportFactory,
   unhostedExtension,
   workerExtension,
   workerInitData,
 } from "./support.js";
+
+/** The roots the server reported, which the scan's locations are marked by. */
+const roots = {
+  extensionsRoot: "/srv/extensions",
+  builtinRoot: "/srv/package/extensions",
+};
 
 interface HarnessOptions {
   readonly extensions: readonly unknown[];
@@ -41,6 +45,7 @@ interface HarnessOptions {
   readonly root?: string;
   readonly rootStatus?: number;
   readonly transports?: HostTransports;
+  readonly selectHosted?: ExtensionHostBootstrapOptions["selectHosted"];
 }
 
 interface MintedConfiguration {
@@ -75,6 +80,7 @@ function harness({
   root = FILE_ROOT,
   rootStatus = 200,
   transports,
+  selectHosted,
 }: HarnessOptions): Harness {
   const ports = testPorts();
   const factory = transportFactory(pipeScan ?? pipeScanOf(extensions));
@@ -82,7 +88,13 @@ function harness({
   const served: (readonly WorkspaceFolder[])[] = [];
   const configurations: MintedConfiguration[] = [];
   let enabled = true;
-  stubServer({ scan: scanOf(extensions), scanStatus, scanBody, root, rootStatus });
+  stubServer({
+    scan: scanOf(extensions),
+    scanStatus,
+    scanBody,
+    root,
+    rootStatus,
+  });
   const bootstrap = createExtensionHostBootstrap({
     isEnabled: () => enabled,
     scanUrl: SCAN_URL,
@@ -103,6 +115,8 @@ function harness({
       };
     },
     browserUri,
+    selectHosted,
+    roots,
     application,
     log: (message) => log.push(message),
   });
@@ -163,6 +177,37 @@ describe("the extension host bootstrap", () => {
     const state = await bootstrap.bootstrap();
 
     expect(state.running).toEqual(["worker"]);
+    expect(factory.nodes).toHaveLength(0);
+  });
+
+  it("starts only the kinds the caller's selection names", async () => {
+    const { bootstrap, factory } = harness({
+      extensions: [workerExtension, nodeExtension],
+      selectHosted: (scan) => ({ worker: scan.extensions }),
+    });
+
+    const state = await bootstrap.bootstrap();
+
+    expect(state.running).toEqual(["worker"]);
+    expect(factory.nodes).toHaveLength(0);
+    expect(extensionIds(workerInitData(factory.workers[0]))).toEqual([
+      "acme.ui",
+      "acme.workspace",
+    ]);
+    // The partition still describes every installed extension.
+    expect(state.partition?.node).toEqual([nodeExtension]);
+  });
+
+  it("starts nothing when the caller's selection hosts no kind", async () => {
+    const { bootstrap, factory } = harness({
+      extensions: [workerExtension, nodeExtension],
+      selectHosted: () => ({}),
+    });
+
+    const state = await bootstrap.bootstrap();
+
+    expect(state.running).toEqual([]);
+    expect(factory.workers).toHaveLength(0);
     expect(factory.nodes).toHaveLength(0);
   });
 
@@ -435,6 +480,70 @@ describe("the extension host bootstrap", () => {
       expect(
         callsOf(factory.nodes[0].calls, "$acceptModelChanged"),
       ).toHaveLength(1),
+    );
+  });
+});
+
+const press = (key: string) => ({
+  key,
+  ctrlKey: false,
+  shiftKey: false,
+  altKey: false,
+  metaKey: false,
+});
+
+/** An extension description that contributes one keybinding. */
+const keybindingExtension = (
+  base: Record<string, unknown>,
+  command: string,
+  key: string,
+): Record<string, unknown> => ({
+  ...base,
+  contributes: { keybindings: [{ command, key }] },
+});
+
+describe("the keys the bootstrap's sessions take", () => {
+  it("has a keyboard only while a session runs", async () => {
+    const { bootstrap } = harness({ extensions: [workerExtension] });
+
+    expect(bootstrap.keyboard()).toBeNull();
+    await bootstrap.bootstrap();
+    expect(bootstrap.keyboard()).not.toBeNull();
+    bootstrap.end("the test ended");
+    expect(bootstrap.keyboard()).toBeNull();
+  });
+
+  it("resolves a key through the first session whose keybindings take it", async () => {
+    const { bootstrap } = harness({
+      extensions: [
+        keybindingExtension(workerExtension, "acme.ui.j", "j"),
+        keybindingExtension(nodeExtension, "acme.workspace.j", "j"),
+        keybindingExtension(nodeExtension, "acme.workspace.k", "k"),
+      ],
+    });
+    await bootstrap.bootstrap();
+    const keyboard = bootstrap.keyboard();
+    if (!keyboard) throw new Error("no session runs");
+
+    expect(keyboard.resolve(press("j"), {})).toMatchObject({
+      kind: "command",
+      command: "acme.ui.j",
+    });
+    expect(keyboard.resolve(press("k"), {})).toMatchObject({
+      kind: "command",
+      command: "acme.workspace.k",
+    });
+    expect(keyboard.resolve(press("l"), {})).toBeNull();
+  });
+
+  it("runs a command in a live session", async () => {
+    const { bootstrap } = harness({ extensions: [workerExtension] });
+    await bootstrap.bootstrap();
+    const keyboard = bootstrap.keyboard();
+    if (!keyboard) throw new Error("no session runs");
+
+    await expect(keyboard.execute("acme.ui.none")).rejects.toThrow(
+      /not implemented by the ttyx extension host/,
     );
   });
 });

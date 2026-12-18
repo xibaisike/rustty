@@ -11,7 +11,6 @@ import {
 
 const scan = {
   authority: "ttyx",
-  environment,
   extensions: [workerExtension, nodeExtension],
 };
 
@@ -27,14 +26,21 @@ afterEach(() => {
 });
 
 describe("the scan fetch", () => {
-  it("reads the authority, the environment and the descriptions", async () => {
+  it("reads the authority and the descriptions", async () => {
     respond(scan);
 
     await expect(fetchExtensionScan(SCAN_URL)).resolves.toEqual({
       authority: "ttyx",
-      environment,
       extensions: [workerExtension, nodeExtension],
     });
+  });
+
+  it("leaves the runtime's environment out of the scan", async () => {
+    respond({ ...scan, environment });
+
+    const fetched = await fetchExtensionScan(SCAN_URL);
+
+    expect(fetched).not.toHaveProperty("environment");
   });
 
   it("reports the reason the server refused with", async () => {
@@ -72,16 +78,8 @@ describe("the scan fetch", () => {
     );
   });
 
-  it("refuses a scan with no environment data", async () => {
-    respond({ authority: "ttyx", extensions: [] });
-
-    await expect(fetchExtensionScan(SCAN_URL)).rejects.toThrow(
-      "the scan carries no environment data",
-    );
-  });
-
   it("refuses a scan with no extension descriptions", async () => {
-    respond({ authority: "ttyx", environment, extensions: null });
+    respond({ authority: "ttyx", extensions: null });
 
     await expect(fetchExtensionScan(SCAN_URL)).rejects.toThrow(
       "the scan carries no extension descriptions",
@@ -103,16 +101,18 @@ describe("the operator-installed scan", () => {
     const userBuiltin = { ...nodeExtension, isUserBuiltin: true };
 
     expect(
-      operatorInstalled(scanOf([builtin, workerExtension, userBuiltin, nodeExtension]))
-        .extensions,
+      operatorInstalled(
+        scanOf([builtin, workerExtension, userBuiltin, nodeExtension]),
+      ).extensions,
     ).toEqual([workerExtension, nodeExtension]);
   });
 
-  it("keeps the authority and the environment as they were", () => {
-    const filtered = operatorInstalled(scanOf([{ ...workerExtension, isBuiltin: true }]));
+  it("keeps the authority as it was", () => {
+    const filtered = operatorInstalled(
+      scanOf([{ ...workerExtension, isBuiltin: true }]),
+    );
 
     expect(filtered.authority).toBe("ttyx");
-    expect(filtered.environment).toEqual(environment);
     expect(filtered.extensions).toEqual([]);
   });
 

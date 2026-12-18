@@ -120,6 +120,14 @@ impl Default for Limits {
 /// extensions.
 const WORKER_PACKAGE: &str = "node_modules/@rustty/vscode-server-worker";
 
+/// The root marker the operator-installed extensions are addressed by, in a
+/// resource path and in the scan's extension locations.
+pub(crate) const GLOBAL_ROOT: &str = "$GLOBAL";
+
+/// The root marker the runtime's own built-in extensions are addressed by, in
+/// a resource path and in the scan's extension locations.
+pub(crate) const BUILTIN_ROOT: &str = "$BUILTIN";
+
 /// Directory of the built-in extensions the runtime ships. The launcher names
 /// no package root, so the root is the directory the launcher sits in.
 pub(crate) fn builtin_extensions_dir(config: &Config) -> Option<PathBuf> {

@@ -2,23 +2,28 @@
 
 ## ADDED Requirements
 
-### Requirement: The app hosts each kind with its own extensions
+### Requirement: The app hosts the browser kind with the browser extensions
 
-The app SHALL start an extension host for each kind that has at least one installed extension resolved to it, and SHALL initialize each host with only the extensions resolved to that kind. A kind with no resolved extension SHALL NOT start.
+The app SHALL start an extension host only for the browser kind, and SHALL initialize it with only the scanned descriptions that ship a `browser` entry point. The app SHALL NOT start a node extension host. A scan with no description that ships a `browser` entry point SHALL start nothing.
 
-#### Scenario: Both kinds have extensions
+#### Scenario: Browser extensions start in the browser worker
 
-- **WHEN** the scan resolves at least one extension to the worker kind and at least one to the node kind
-- **THEN** both extension hosts start, each initialized with only its own extensions
+- **WHEN** the scan reports at least one installed extension that ships a `browser` entry point
+- **THEN** the browser-kind worker starts, initialized with exactly those descriptions
 
-#### Scenario: Only one kind has extensions
+#### Scenario: A node-kind extension is not hosted
 
-- **WHEN** every resolved extension belongs to one kind
-- **THEN** only that kind's extension host starts, and no worker and no socket are created for the other
+- **WHEN** the scan reports an installed extension that ships no `browser` entry point
+- **THEN** no node extension host starts, no socket is opened, and the extension appears in no host's initialization data
+
+#### Scenario: A scan without browser extensions starts nothing
+
+- **WHEN** every installed extension in the scan ships no `browser` entry point
+- **THEN** no worker and no socket are created
 
 #### Scenario: An unhosted extension is left out
 
-- **WHEN** an installed extension resolves to no kind
+- **WHEN** an installed extension ships no entry point a kind can load
 - **THEN** it appears in no host's initialization data
 
 #### Scenario: A built-in extension is not hosted
@@ -26,19 +31,28 @@ The app SHALL start an extension host for each kind that has at least one instal
 - **WHEN** the scan reports an extension the runtime ships as built-in, whose code lives in the runtime package rather than under the configured extensions directory
 - **THEN** it appears in no host's initialization data and in no kind's list
 
-### Requirement: One scan initializes both kinds
+### Requirement: One scan initializes the app's host
 
-The app SHALL obtain the extension descriptions, remote authority and environment data from a single scan before starting any extension host, and SHALL initialize every host from it. When a node session's pipe announces its own scan, the app SHALL compare its authority and environment with the fetched scan and SHALL record a mismatch rather than adopting the pipe's values.
+The app SHALL obtain the extension descriptions and remote authority from a single scan before starting any extension host, and SHALL initialize the host it starts from that scan's browser-kind descriptions. The full scan SHALL remain what the dialog and the configuration defaults read.
 
-#### Scenario: Hosts start from one scan
+#### Scenario: The host starts from one scan
 
-- **WHEN** the app starts extension hosts
-- **THEN** every host's initialization data is authored from the same fetched scan
+- **WHEN** the app starts an extension host
+- **THEN** its initialization data is authored from the same fetched scan the dialog reads
 
-#### Scenario: The pipe announces a different scan
+### Requirement: The host is initialized with data the runtime can start from
 
-- **WHEN** a node session's pipe announces an authority or environment that differs from the fetched scan
-- **THEN** the mismatch is recorded and the host keeps the fetched authority and environment
+The app SHALL author every field the runtime dereferences while it starts: the environment's workspace and global storage homes, and an `extensionLocation` whose path the runtime can join an entry point onto. The storage homes SHALL lie inside the workspace folder the host's own file access serves.
+
+#### Scenario: The host resolves its storage paths
+
+- **WHEN** the app initializes an extension host
+- **THEN** its initialization data names a workspace storage home and a global storage home inside the workspace folder, and the host creates the workspace storage directory through its own file access
+
+#### Scenario: An extension location the runtime can join
+
+- **WHEN** the app initializes an extension host with a description the scan addresses by a root marker
+- **THEN** the `extensionLocation` in its initialization data is a URI whose path begins with a slash and still names that root
 
 ### Requirement: Workspace folders come from ttyx's file root
 
@@ -75,7 +89,7 @@ The system SHALL serve extension code and the worker extension-host bundle under
 
 ### Requirement: Extension-host sessions follow the scan and the server
 
-The app SHALL start extension hosts only after a successful scan while the opt-in is on, and SHALL end every session when the opt-in is turned off, the VS Code server stops or restarts, or a later scan fails. After an extension re-sync the app SHALL end the running sessions and bootstrap again.
+The app SHALL start extension hosts only after a successful scan while the opt-in is on, and SHALL end every session when the opt-in is turned off, the VS Code server restarts, or the extensions are re-synced. A VS Code server that stops SHALL NOT end the browser-kind session: the worker runs in the page and keeps serving the extensions it has activated, and a call that needs the stopped server fails on its own. After a server restart or an extension re-sync the app SHALL end the running session and bootstrap again from a fresh scan.
 
 #### Scenario: The opt-in is off
 
@@ -84,8 +98,13 @@ The app SHALL start extension hosts only after a successful scan while the opt-i
 
 #### Scenario: The server stops
 
-- **WHEN** the VS Code server stops or restarts while sessions are attached
-- **THEN** every extension-host session ends with a reported reason and the rest of the app keeps working
+- **WHEN** the VS Code server stops while a browser-kind session is attached
+- **THEN** the session keeps running, the extensions it activated keep answering, and no session ends
+
+#### Scenario: The server restarts
+
+- **WHEN** the VS Code server restarts while sessions are attached
+- **THEN** every extension-host session ends with a reported reason and the app bootstraps again from a fresh scan
 
 #### Scenario: Extensions are re-synced
 

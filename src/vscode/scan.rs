@@ -1,6 +1,7 @@
-use super::ServerState;
-use crate::AppState;
+use super::{builtin_extensions_dir, ServerState, BUILTIN_ROOT, GLOBAL_ROOT};
+use crate::{AppState, Config};
 use serde_json::Value;
+use std::path::{Path, PathBuf};
 use std::time::Duration;
 use tokio::{
     io::{AsyncReadExt, AsyncWriteExt},
@@ -19,9 +20,9 @@ const SCAN_TIMEOUT: Duration = Duration::from_secs(60);
 /// misbehaving child can make the proxy hold.
 const SCAN_LIMIT: u64 = 16 * 1024 * 1024;
 
-/// The runtime's own scan — its remote authority, its environment data and one
-/// description per scanned extension. Only a running server is asked, and only
-/// for the scan: no extension-host session is started.
+/// The runtime's own scan — its remote authority and one description per
+/// scanned extension. Only a running server is asked, and only for the scan:
+/// no extension-host session is started.
 pub(crate) async fn scan(state: &AppState) -> Result<Value, String> {
     let status = state.vscode.status();
     match status.state {
@@ -53,15 +54,106 @@ pub(crate) async fn scan(state: &AppState) -> Result<Value, String> {
         .as_object()
         .ok_or("the VS Code server answered a scan that is not an object")?;
     if !object.get("authority").is_some_and(Value::is_string)
-        || !object.get("environment").is_some_and(Value::is_object)
         || !object.get("extensions").is_some_and(Value::is_array)
     {
         return Err(
-            "the VS Code server answered a scan without its authority, environment and extensions"
-                .into(),
+            "the VS Code server answered a scan without its authority and extensions".into(),
         );
     }
-    Ok(scan)
+    // The route answers the authority and the extensions alone: the runtime's
+    // environment data describes the server's own paths, which the client has
+    // no use for.
+    let mut extensions = object["extensions"].clone();
+    rooted(&mut extensions, &roots(&state.config).await);
+    Ok(serde_json::json!({
+        "authority": object["authority"].clone(),
+        "extensions": extensions,
+    }))
+}
+
+/// A root the scan's extension locations are addressed under: the marker the
+/// resource route resolves it by, and the paths the root may be written as.
+struct Root {
+    marker: &'static str,
+    /// Each form of the root, with the separator that follows it.
+    prefixes: Vec<String>,
+}
+
+impl Root {
+    /// The path beneath the root, when the root holds it.
+    fn under<'a>(&self, path: &'a str) -> Option<&'a str> {
+        self.prefixes
+            .iter()
+            .find_map(|prefix| path.strip_prefix(prefix.as_str()))
+    }
+}
+
+/// The roots the scan's locations are addressed under: the built-in
+/// extensions the runtime ships and the operator-installed ones.
+async fn roots(config: &Config) -> Vec<Root> {
+    let mut roots = Vec::new();
+    if let Some(builtin) = builtin_extensions_dir(config) {
+        roots.push(Root {
+            marker: BUILTIN_ROOT,
+            prefixes: prefixes_of(&builtin).await,
+        });
+    }
+    roots.push(Root {
+        marker: GLOBAL_ROOT,
+        prefixes: prefixes_of(&config.vscode_extensions_dir()).await,
+    });
+    roots
+}
+
+/// The forms a directory may be written as: the one configured and the one it
+/// resolves to on disk.
+async fn prefixes_of(directory: &Path) -> Vec<String> {
+    let mut prefixes = vec![prefix_of(directory)];
+    if let Ok(canonical) = tokio::fs::canonicalize(directory).await {
+        let canonical = prefix_of(&canonical);
+        if !prefixes.contains(&canonical) {
+            prefixes.push(canonical);
+        }
+    }
+    prefixes
+}
+
+fn prefix_of(directory: &Path) -> String {
+    let text = directory.to_string_lossy().into_owned();
+    format!("{}/", text.trim_end_matches('/'))
+}
+
+/// The scan's extension locations as the resource route addresses them: an
+/// absolute path under one of the roots becomes that root's marker and the
+/// path beneath it, so a client addresses either root without knowing where
+/// the extension lives. A location no root holds keeps the path the runtime
+/// reported.
+fn rooted(extensions: &mut Value, roots: &[Root]) {
+    let Some(descriptions) = extensions.as_array_mut() else {
+        return;
+    };
+    for description in descriptions {
+        let Some(location) = description
+            .get_mut("extensionLocation")
+            .and_then(Value::as_object_mut)
+        else {
+            continue;
+        };
+        let Some(path) = location.get_mut("path").and_then(|path| path.as_str()) else {
+            continue;
+        };
+        let reported = path.to_string();
+        let Some((marker, rest)) = roots
+            .iter()
+            .find_map(|root| root.under(&reported).map(|rest| (root.marker, rest)))
+        else {
+            continue;
+        };
+        let replaced = format!("{marker}/{rest}");
+        if let Some(path) = location.get_mut("path") {
+            *path = Value::String(replaced);
+        }
+    }
 }
 
 async fn fetch(base_url: &str) -> Result<(u16, Vec<u8>), String> {
@@ -229,7 +321,11 @@ mod tests {
     }
 
     async fn app_for(status: Status) -> (Router, Config) {
-        let mut config = Config::test_default();
+        app_for_config(Config::test_default(), status).await
+    }
+
+    async fn app_for_config(config: Config, status: Status) -> (Router, Config) {
+        let mut config = config;
         config.credential = Some("user:pass".into());
         let app = crate::build_app_with_manager(config.clone(), Arc::new(Manager::stub(status)))
             .await
@@ -286,12 +382,95 @@ mod tests {
 
         assert_eq!(code, axum::http::StatusCode::OK);
         assert_eq!(scan["authority"], "127.0.0.1:7000");
-        assert_eq!(scan["environment"]["appRoot"], "/fixture/app");
         assert_eq!(scan["extensions"], json!([description]));
+        assert!(
+            scan.get("environment").is_none(),
+            "the scan reports the authority and the extensions alone: {scan}"
+        );
         assert_eq!(
             requests.lock().unwrap().as_slice(),
             ["GET /scan-extensions HTTP/1.1"]
         );
+    }
+
+    #[tokio::test]
+    async fn the_scan_addresses_every_extension_under_the_root_it_lives_in() {
+        let root = std::env::temp_dir().join(format!(
+            "ttyx-scan-roots-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        let extensions = root.join("extensions");
+        std::fs::create_dir_all(&extensions).unwrap();
+        let package = root.join("package");
+        let builtins = package
+            .join(crate::vscode::WORKER_PACKAGE)
+            .join("extensions");
+        std::fs::create_dir_all(&builtins).unwrap();
+        std::fs::create_dir_all(package.join("server")).unwrap();
+        std::fs::write(package.join("server/server.mjs"), "launcher").unwrap();
+
+        let body = json!({
+            "authority": "127.0.0.1:7000",
+            "environment": { "appRoot": "/fixture/app" },
+            "extensions": [
+                {
+                    "identifier": { "id": "vscodevim.vim" },
+                    "extensionLocation": {
+                        "$mid": 1,
+                        "scheme": "vscode-remote",
+                        "authority": "127.0.0.1:7000",
+                        "path": format!("{}/vscodevim.vim-1.33.1", extensions.display())
+                    }
+                },
+                {
+                    "identifier": { "id": "vscode.git" },
+                    "extensionLocation": {
+                        "$mid": 1,
+                        "scheme": "vscode-remote",
+                        "authority": "127.0.0.1:7000",
+                        "path": format!("{}/git", builtins.display())
+                    }
+                },
+                {
+                    "identifier": { "id": "acme.elsewhere" },
+                    "extensionLocation": {
+                        "$mid": 1,
+                        "scheme": "vscode-remote",
+                        "authority": "127.0.0.1:7000",
+                        "path": "/somewhere/else/acme.elsewhere-1.0.0"
+                    }
+                }
+            ]
+        })
+        .to_string();
+        let (base_url, _requests) = launcher(answer("200 OK", &body)).await;
+
+        let mut config = Config::test_default();
+        config.vscode_extensions_dir = Some(extensions.clone());
+        config.vscode_server = Some(package.join("server/server.mjs"));
+        let (app, config) =
+            app_for_config(config, status(ServerState::Running, Some(base_url))).await;
+
+        let (code, scan) = get(&app, Some(&config.encoded_credential().unwrap())).await;
+
+        assert_eq!(code, axum::http::StatusCode::OK);
+        assert_eq!(
+            scan["extensions"][0]["extensionLocation"]["path"],
+            "$GLOBAL/vscodevim.vim-1.33.1"
+        );
+        assert_eq!(
+            scan["extensions"][1]["extensionLocation"]["path"],
+            "$BUILTIN/git"
+        );
+        assert_eq!(
+            scan["extensions"][2]["extensionLocation"]["path"],
+            "/somewhere/else/acme.elsewhere-1.0.0"
+        );
+        std::fs::remove_dir_all(&root).ok();
     }
 
     #[tokio::test]

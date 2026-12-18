@@ -5,6 +5,13 @@
  * second read of `package.json` is needed (design, open question 1).
  */
 
+import {
+  BUILTIN_ROOT,
+  type ExtensionRoots,
+  GLOBAL_ROOT,
+  rootedPath,
+} from "@ttyx/extension-host";
+
 import { apiUrl } from "../../../../server/endpoint";
 
 export interface ExtensionDisplay {
@@ -21,16 +28,7 @@ export interface ExtensionDisplay {
  * reported them: the extensions directory and the runtime package's built-in
  * extensions directory.
  */
-export interface ExtensionRoots {
-  readonly extensionsRoot?: string;
-  readonly builtinRoot?: string;
-}
-
-/** The root marker of the extensions directory in a resource path. */
-const GLOBAL_ROOT = "$GLOBAL";
-
-/** The root marker of the built-in extensions directory in a resource path. */
-const BUILTIN_ROOT = "$BUILTIN";
+export type { ExtensionRoots };
 
 const text = (value: unknown): string =>
   typeof value === "string" ? value : "";
@@ -54,25 +52,25 @@ function under(path: string, root: string | undefined): string | null {
 }
 
 /**
- * The root the extension lives under and the directory the resource route
- * addresses it by. A path no root holds keeps its last segment as the
- * directory, which is where the route was keyed before the built-in root was
- * admitted.
+ * The path the resource route addresses the extension by. A scan addresses an
+ * extension under the root it lives in, so the path is used as it reads; a
+ * path no root holds keeps its last segment, which is where the route was
+ * keyed before the built-in root was admitted.
  */
-function locationOf(
+function addressedPath(
   extension: Record<string, unknown>,
   roots: ExtensionRoots,
-): { marker: string | null; directory: string } {
+): string {
   const path = text(record(extension.extensionLocation).path);
+  const named = rootedPath(path);
+  if (named !== null) {
+    return named.rest === "" ? named.marker : `${named.marker}/${named.rest}`;
+  }
   const builtin = under(path, roots.builtinRoot);
-  if (builtin !== null) {
-    return { marker: BUILTIN_ROOT, directory: lastSegment(builtin) };
-  }
+  if (builtin !== null) return `${BUILTIN_ROOT}/${lastSegment(builtin)}`;
   const installed = under(path, roots.extensionsRoot);
-  if (installed !== null) {
-    return { marker: GLOBAL_ROOT, directory: lastSegment(installed) };
-  }
-  return { marker: null, directory: lastSegment(path) };
+  if (installed !== null) return `${GLOBAL_ROOT}/${lastSegment(installed)}`;
+  return lastSegment(path);
 }
 
 export function extensionDisplay(
@@ -81,9 +79,9 @@ export function extensionDisplay(
 ): ExtensionDisplay {
   const extension = record(description);
   const id = text(record(extension.identifier).value) || text(extension.id);
-  const { marker, directory } = locationOf(extension, roots);
+  const addressed = addressedPath(extension, roots);
   const icon = text(extension.icon);
-  const addressed = marker === null ? directory : `${marker}/${directory}`;
+  const directory = lastSegment(addressed);
   return {
     id,
     name: text(extension.displayName) || text(extension.name) || id,

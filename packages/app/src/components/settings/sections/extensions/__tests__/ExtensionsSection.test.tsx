@@ -15,7 +15,6 @@ import {
   type NodeHarness,
   nodeExtension,
   nodeHarness,
-  nodeInitData,
   pipeScanOf,
   scanOf,
   unhostedExtension,
@@ -313,7 +312,7 @@ describe("ExtensionsSection", () => {
     expect(screen.queryByTestId("extensions-unavailable")).toBeNull();
   });
 
-  it("lists exactly what the running hosts were initialized with, from their scan", async () => {
+  it("lists the browser kind's host and the node kind the app does not host", async () => {
     const server = stubServer([
       workerExtension,
       nodeExtension,
@@ -325,7 +324,7 @@ describe("ExtensionsSection", () => {
     const { unmount } = render(<ExtensionsSection />);
 
     await vi.waitFor(() =>
-      expect(appExtensionHosts().state().running).toEqual(["worker", "node"]),
+      expect(appExtensionHosts().state().running).toEqual(["worker"]),
     );
     const hosted = (ids: string[]): string[] =>
       ids.map((id) => `extension-row-${id}`);
@@ -334,9 +333,10 @@ describe("ExtensionsSection", () => {
         hosted(extensionIds(workerInitData(workers[0]))),
       ),
     );
-    expect(rowsIn("node")).toEqual(
-      hosted(extensionIds(nodeInitData(nodes[0]))),
-    );
+    // The node tab still lists what is installed and resolves to the node
+    // kind; the app starts no node session for it.
+    expect(rowsIn("node")).toEqual(["extension-row-acme.workspace"]);
+    expect(nodes).toHaveLength(0);
 
     // One scan, the hosts' own: the section never asks on its own account.
     const scans = (): number =>
@@ -344,15 +344,13 @@ describe("ExtensionsSection", () => {
         .length;
     expect(scans()).toBe(1);
 
-    // Reopening it leaves the running sessions and their scan untouched.
+    // Reopening it leaves the running session and its scan untouched.
     unmount();
     render(<ExtensionsSection />);
-    expect(rowsIn("node")).toEqual(
-      hosted(extensionIds(nodeInitData(nodes[0]))),
-    );
+    expect(rowsIn("node")).toEqual(["extension-row-acme.workspace"]);
     expect(scans()).toBe(1);
-    expect(appExtensionHosts().state().running).toEqual(["worker", "node"]);
+    expect(appExtensionHosts().state().running).toEqual(["worker"]);
     expect(workers).toHaveLength(1);
-    expect(nodes).toHaveLength(1);
+    expect(nodes).toHaveLength(0);
   });
 });

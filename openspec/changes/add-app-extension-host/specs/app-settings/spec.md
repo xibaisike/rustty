@@ -4,7 +4,7 @@
 
 ### Requirement: Extensions section lists installed extensions by kind
 
-The Settings dialog SHALL present an Extensions section that lists the installed extensions under a browser tab and a node tab. The list SHALL come from the same scan the extension hosts were initialized with. Each row SHALL show the extension's name or identifier, its publisher, its version and the kind it resolves to.
+The Settings dialog SHALL present an Extensions section that lists the installed extensions under a browser tab and a node tab. The list SHALL come from the same scan the app filters its browser-kind host from. Each row SHALL show the extension's name or identifier, its publisher, its version and the kind it resolves to.
 
 #### Scenario: Installed extensions are listed by kind
 
@@ -13,8 +13,8 @@ The Settings dialog SHALL present an Extensions section that lists the installed
 
 #### Scenario: The list matches what is hosted
 
-- **WHEN** extension hosts are running
-- **THEN** the section lists exactly the extensions those hosts were initialized with
+- **WHEN** an extension host is running
+- **THEN** the browser tab lists exactly the extensions that host was initialized with, and the node tab lists the installed extensions no app host runs
 
 #### Scenario: An extension that is not hosted says why
 

@@ -1,6 +1,8 @@
 import type {
   BrowserUriOptions,
   ConfigurationStore,
+  ExtensionRoots,
+  HostKeyboard,
   HostKind,
   WorkspaceFolder,
 } from "@ttyx/extension-host";
@@ -76,6 +78,22 @@ export interface ExtensionHostBootstrapOptions {
     readonly scan: ExtensionScan;
   }) => HostConfiguration | Promise<HostConfiguration>;
   readonly browserUri: BrowserUriOptions;
+  /**
+   * The descriptions each kind's host is initialized with, chosen by the
+   * caller; a kind the selection leaves out starts nothing. Absent, the
+   * partition decides: each kind is initialized with the descriptions
+   * `resolveHostKind` resolved to it. The partition is published either way,
+   * so the dialog describes every installed extension.
+   */
+  readonly selectHosted?: (
+    scan: ExtensionScan,
+  ) => Partial<Record<HostKind, readonly unknown[]>>;
+  /**
+   * The roots the scan addresses its extensions under, as the server reported
+   * them. A kind that loads an extension's code from the disk resolves the
+   * scan's root markers through them.
+   */
+  readonly roots: ExtensionRoots;
   readonly application: HostApplication;
   readonly log?: (message: string) => void;
 }
@@ -90,6 +108,12 @@ export interface ExtensionHostBootstrap {
   end(reason: string): void;
   state(): ExtensionHostState;
   subscribe(listener: (state: ExtensionHostState) => void): () => void;
+  /**
+   * The keys the hosted extensions take, over every running session: a key
+   * resolves to the first session whose keybindings take it, and a command
+   * runs in the session that contributed it. Null while no session runs.
+   */
+  keyboard(): HostKeyboard | null;
 }
 
 const messageOf = (cause: unknown): string =>
@@ -176,9 +200,10 @@ export function createExtensionHostBootstrap(
     publish();
 
     // The dialog reads the scan whether or not anything is hosted, and a kind
-    // with no resolved extension starts nothing — no worker and no socket.
+    // with no extension to host starts nothing — no worker and no socket.
     if (!options.isEnabled()) return state();
-    const kinds = hostedKinds(partition);
+    const hosted = options.selectHosted?.(fetched) ?? partition;
+    const kinds = hostedKinds(hosted);
     if (kinds.length === 0) return state();
 
     let folders: readonly WorkspaceFolder[];
@@ -212,8 +237,9 @@ export function createExtensionHostBootstrap(
       try {
         const handle = await startHostSession({
           kind,
-          extensions: partition[kind],
+          extensions: hosted[kind] ?? [],
           scan: fetched,
+          roots: options.roots,
           folders,
           ports,
           configuration: minted.store,
@@ -242,6 +268,28 @@ export function createExtensionHostBootstrap(
 
   let queue: Promise<unknown> = Promise.resolve();
 
+  const keyboard = (): HostKeyboard | null => {
+    const handles = [...live.values()];
+    if (handles.length === 0) return null;
+    return {
+      resolve(event, context) {
+        for (const handle of handles) {
+          const resolution = handle.keyboard.resolve(event, context);
+          if (resolution) return resolution;
+        }
+        return null;
+      },
+      contributed: (id) =>
+        handles.some((handle) => handle.keyboard.contributed(id)),
+      execute: (id, args) => {
+        const owner =
+          handles.find((handle) => handle.keyboard.contributed(id)) ??
+          handles[0];
+        return owner.keyboard.execute(id, args);
+      },
+    };
+  };
+
   return {
     bootstrap(): Promise<ExtensionHostState> {
       const next = queue.then(run, run);
@@ -259,5 +307,6 @@ export function createExtensionHostBootstrap(
         listeners.delete(listener);
       };
     },
+    keyboard,
   };
 }

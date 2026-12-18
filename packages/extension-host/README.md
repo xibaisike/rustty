@@ -81,6 +81,7 @@ drift from the other unnoticed.
 | `MainThreadMessageService` | `$showMessage` | — |
 | `MainThreadQuickOpen` | `$show`, `$setItems`, `$setError`, `$input` | `$createOrUpdate`, `$dispose` |
 | `MainThreadWindow` | `$getInitialState` | `$asExternalUri`, `$openUri` |
+| `MainThreadWorkspace` | `$checkExists` | `$getWorkspaceFolderLocations`, `$isResourceTrusted`, `$loadCertificates`, `$lookupAuthorization`, `$lookupKerberosAuthorization`, `$registerCanonicalUriProvider`, `$registerEditSessionIdentityProvider`, `$requestResourceTrust`, `$requestWorkspaceTrust`, `$resolveDecoding`, `$resolveEncoding`, `$resolveProxy`, `$save`, `$saveAll`, `$startFileSearch`, `$startTextSearch`, `$unregisterCanonicalUriProvider`, `$unregisterEditSessionIdentityProvider`, `$updateWorkspaceFolders`, `$validateDetectedEncoding` |
 | `MainThreadLogger` | `$createLogger` | `$deregisterLogger`, `$flush`, `$log`, `$registerLogger`, `$setVisibility` |
 | `MainThreadExtensionService` | `$asBrowserUri`, `$setPerformanceMarks` | `$acquireExtensionLock`, `$activateExtension`, `$getExtension`, `$onDidActivateExtension`, `$onExtensionActivationError`, `$onExtensionRuntimeError`, `$onWillActivateExtension`, `$releaseExtensionLock` |
 
@@ -107,9 +108,21 @@ What the implemented services leave out:
 
 - **Snippets.** Inserting a snippet is not implemented, so `$tryInsertSnippet`
   rejects rather than editing a document ttyx cannot expand.
+- **Context keys.** A context key an extension sets is recorded per session and
+  read when a contributed keybinding's `when` clause is resolved, beside the
+  keys the app reports for the surface the key was pressed in.
+- **Editor actions.** The editor actions of the app's mounted editors are not
+  listed as commands: the command port is asked about them by name, because
+  they depend on what is mounted and change with it. An extension that runs
+  `editor.action.wordHighlight.trigger` therefore reaches the editor the user
+  has open instead of failing as an unknown command.
 - **File-system providers, copy and rename.** Every call is performed by ttyx's
   own file access, confined to the workspace folder the host was initialized
   with; a URI outside it is refused with `NoPermissions`.
+- **Workspace search, save and trust.** `$checkExists` is the only workspace
+  call ttyx answers: whether a `workspaceContains:` glob activation event's
+  patterns match a file in the folders the host was initialized with, which a
+  folder outside them cannot contribute to.
 - **Output content.** A channel's content never travels through
   `MainThreadOutputService` — the extension host writes it to the channel's own
   file through `MainThreadFileSystem`, which confines it to the workspace
@@ -122,3 +135,20 @@ What the implemented services leave out:
 - **Synced storage and quick-pick sessions.** ttyx keeps no synced storage to
   register keys with, and no quick-pick session widgets; both are void calls,
   so both answer empty.
+
+## The keys an extension takes
+
+`createKeyboard()` reads the `contributes.keybindings` of the descriptions a
+session was initialized with and resolves a key press against them, over the
+context keys the app reports for the surface plus the keys the extension host
+recorded. Resolution is synchronous — an editor has to know before the key
+reaches it whether the host takes the key — while running the command is not,
+so the caller keeps the keys in the order they were pressed.
+
+`src/keyboard/keys.ts` reads a keybinding's chords and `src/keyboard/when.ts`
+reads its `when` clause the way the runtime's own scanner and parser do: a
+comparison's right side is a literal rather than another key, the right side of
+`in` names a key, a value is quoted with single quotes and taken raw, and a
+clause that cannot be read never holds. A key no keybinding takes is left to
+the caller, which types it through the `type` command when an extension
+registered one.

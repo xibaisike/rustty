@@ -19,7 +19,7 @@
 - [x] 3.2 Implement the scan fetch and the kind partition through `resolveHostKind` with no override, and verify unit tests cover a worker-only set, a node-only set, both kinds, and an extension that resolves to no kind
 - [x] 3.3 Implement per-session wiring — worker or node session, its own registry, editor mirror and command registry over the shared injected ports, initialization data authored from the fetched scan and the folder list — and verify unit tests assert each host is initialized with only its partition and that a document change reaches both mirrors
 - [x] 3.4 Implement the node session's pipe-scan cross-check that compares authority and environment with the fetched scan, records a mismatch and keeps the fetched values, and verify a unit test covers a mismatching pipe scan
-- [x] 3.5 Implement the lifecycle — bootstrap on opt-in plus a successful scan, end every session on opt-in off, server stop or restart, or a failed scan, and re-bootstrap after a re-sync — and verify tests cover each trigger and that an ended session leaves the rest of the app working
+- [x] 3.5 Implement the lifecycle — bootstrap on opt-in plus a successful scan, end every session on opt-in off, server stop or restart, or a failed scan, and re-bootstrap after a re-sync — and verify tests cover each trigger and that an ended session leaves the rest of the app working (the server-stop trigger is superseded by section 10)
 - [x] 3.6 Implement workspace-folder authoring from ttyx's configured file root with the root's real path in the URI, and verify a test asserts a document outside the root is not announced to the extension host
 - [x] 3.7 Document the bootstrap's inputs, its partition rule and its lifecycle in `packages/vscode/browser/README.md` and verify the documented inputs match what the app injects
 
@@ -46,8 +46,29 @@
 - [x] 7.2 Report the built-in extensions directory on `/api/vscode/status` and mint the marker in `$asBrowserUri` and in the dialog's icon URLs, and verify the unit tests cover a path under either root
 - [x] 7.3 Update the design and the spec delta for the two roots and the marker that names them
 
+## 8. The rooted scan
+
+- [x] 8.1 Address each scanned extension under the root it lives in — `$GLOBAL` for the configured extensions directory, `$BUILTIN` for the runtime package's built-in extensions directory — and verify `cargo test vscode::scan` covers both roots and a location no root holds
+- [x] 8.2 Resolve the scan's root markers back into the absolute paths for the node kind, which loads an extension's code from the disk, and verify the browser tests assert the node kind's absolute path and the worker kind's marker
+- [x] 8.3 Drop the runtime's environment data from ttyx's scan response, keeping the authority and the extensions alone, and verify `cargo test` and the browser tests assert the reduced payload
+- [x] 8.4 Update the design, the spec delta and the documentation for the rooted scan and the reduced payload
+
+## 9. The app hosts the browser kind only
+
+- [x] 9.1 Have `startAppExtensionHosts` read `/api/vscode/scan-extensions` and keep only the descriptions that ship a `browser` entry point, and verify tests cover a scan holding both kinds starting only the browser worker and a scan with no browser entry point starting nothing
+- [x] 9.2 Start the browser-kind worker from that filtered list alone — no node session and no socket — and verify the worker acknowledges its initialization data against a running ttyx server
+- [x] 9.3 Keep the dialog's two tabs on the full scan, and verify component tests assert the browser tab matches the worker's list and the node tab lists the extensions the app does not host
+- [x] 9.4 Update `packages/vscode/browser/README.md`, the design and the spec deltas for browser-kind-only hosting
+
+## 10. The browser worker survives a stopped server
+
+- [x] 10.1 Stop ending the sessions when the VS Code server stops — keep the browser-kind worker running and let the calls that need the server fail on their own — and verify a test asserts a stopped server ends no session while the opt-in stays on
+- [x] 10.2 Keep ending every session and bootstrapping again when the server restarts or the extensions are re-synced, and verify tests cover both
+- [x] 10.3 Update `packages/vscode/browser/README.md`, the design and the spec delta for the lifecycle
+
 ## Workflow follow-up
 
+- Tasks 3.4 (the node pipe cross-check), 4.2 (both kinds attach) and 8.2 (the node kind's marker resolution) no longer describe what the app does; revisit them when section 9 is implemented.
 - Archive the change after the project's review requirements are satisfied.
 - Verify the archived result.
 - `add-browser-extension-host` stays unarchived; when the `app-settings` section enumeration is next synced, fold the Extensions section into that list.

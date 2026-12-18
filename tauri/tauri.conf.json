@@ -3,7 +3,7 @@
   "productName": "ttyd Desktop",
   "identifier": "com.github.rustty.desktop",
   "build": {
-    "beforeBuildCommand": "pnpm install --frozen-lockfile && pnpm run build",
+    "beforeBuildCommand": "pnpm install --frozen-lockfile && pnpm --filter ttyd-app run build",
     "beforeDevCommand": "pnpm install --frozen-lockfile && pnpm --filter ttyd-app run watch",
     "frontendDist": "../out-artifacts/web"
   },

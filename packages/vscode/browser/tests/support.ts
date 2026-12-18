@@ -12,8 +12,14 @@ import {
   type UriComponents,
   type WindowPort,
   type WorkerLike,
+  type WorkspacePort,
 } from "@ttyx/extension-host";
-import { decodeUtf8, NAME_BY_NID, Rpc, type RpcChannel } from "@ttyx/vscode-protocol";
+import {
+  decodeUtf8,
+  NAME_BY_NID,
+  Rpc,
+  type RpcChannel,
+} from "@ttyx/vscode-protocol";
 import { vi } from "vitest";
 
 import { FakeEditorPort } from "../../../extension-host/tests/support/fake-editor-port.js";
@@ -78,7 +84,6 @@ export const environment = {
 
 export const scanOf = (extensions: readonly unknown[]): ExtensionScan => ({
   authority: AUTHORITY,
-  environment,
   extensions,
 });
 
@@ -199,7 +204,10 @@ export interface HostInitData {
   readonly remote: { readonly authority: string };
   readonly environment: Record<string, unknown>;
   readonly extensions: {
-    readonly allExtensions: readonly { identifier: { value: string } }[];
+    readonly allExtensions: readonly {
+      identifier: { value: string };
+      extensionLocation?: UriComponents;
+    }[];
   };
   readonly workspace: {
     readonly folders: readonly { uri: UriComponents; name: string }[];
@@ -224,6 +232,14 @@ export function nodeInitData(harness: NodeHarness): HostInitData {
 export const extensionIds = (initData: HostInitData): string[] =>
   initData.extensions.allExtensions.map(
     (extension) => extension.identifier.value,
+  );
+
+/** The paths the host was told its extensions live at. */
+export const extensionLocations = (
+  initData: HostInitData,
+): (string | undefined)[] =>
+  initData.extensions.allExtensions.map(
+    (extension) => extension.extensionLocation?.path,
   );
 
 export interface TestPorts {
@@ -302,6 +318,10 @@ export function testPorts(): TestPorts {
     execute: async () => undefined,
   };
 
+  const workspace: WorkspacePort = {
+    checkExists: async () => false,
+  };
+
   return {
     editor,
     directories,
@@ -315,6 +335,7 @@ export function testPorts(): TestPorts {
       statusBar,
       output,
       commands,
+      workspace,
     },
   };
 }
@@ -347,7 +368,8 @@ export function stubServer({
         ? jsonResponse({ path: root })
         : jsonResponse({ message: "the file root is unavailable" }, rootStatus);
     }
-    if (!url.endsWith("/api/vscode/scan-extensions")) return jsonResponse({}, 404);
+    if (!url.endsWith("/api/vscode/scan-extensions"))
+      return jsonResponse({}, 404);
     return scanStatus === 200
       ? jsonResponse(scan)
       : jsonResponse(scanBody ?? { message: "the scan failed" }, scanStatus);

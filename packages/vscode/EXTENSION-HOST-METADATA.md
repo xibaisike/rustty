@@ -348,19 +348,14 @@ a hosted session and a scan never disagree about what is installed.
 
 The ttyx route is the one a client uses; `{base}` is ttyx's base path (`""` or
 `/mounted`). It proxies the launcher route over loopback and answers with the
-launcher's payload unchanged.
+authority and the extensions alone: the runtime's environment data describes the
+server's own paths, which a client has no use for.
 
 ### Payload
 
 ```json
 {
   "authority": "127.0.0.1:65535",
-  "environment": {
-    "appRoot": "/…/node_modules/@rustty/vscode-server-worker",
-    "logsPath": { "$mid": 1, "scheme": "vscode-remote", "authority": "127.0.0.1:65535", "path": "/…" },
-    "globalStorageHome": { "$mid": 1, "scheme": "vscode-remote", "authority": "127.0.0.1:65535", "path": "/…" },
-    "workspaceStorageHome": { "$mid": 1, "scheme": "vscode-remote", "authority": "127.0.0.1:65535", "path": "/…" }
-  },
   "extensions": [
     {
       "identifier": { "id": "rust-lang.rust-analyzer", "uuid": "…" },
@@ -373,7 +368,7 @@ launcher's payload unchanged.
         "$mid": 1,
         "scheme": "vscode-remote",
         "authority": "127.0.0.1:65535",
-        "path": "/rust-lang.rust-analyzer-0.3.2836"
+        "path": "$GLOBAL/rust-lang.rust-analyzer-0.3.2836"
       }
     }
   ]
@@ -381,20 +376,22 @@ launcher's payload unchanged.
 ```
 
 `authority` is the runtime's remote authority (`<host>:<port>` of its management
-connection). `environment` carries the four fields the environment RPC answers
-with; a field the runtime omits is omitted here too. Each element of
-`extensions` is the runtime's own extension description, so it holds the
-identifier, the version, the `main` and `browser` entry points, the declared
-`extensionKind`, the activation events and the `vscode-remote` location the
-host mints browser URIs from.
+connection). Each element of `extensions` is the runtime's own extension
+description, so it holds the identifier, the version, the `main` and `browser`
+entry points, the declared `extensionKind`, the activation events and the
+`vscode-remote` location the host mints browser URIs from.
 
-`extensionLocation.path` is the runtime's own absolute path for the extension,
-so it points at one of two roots: the configured extensions directory (for an
-operator-installed extension) or the runtime package's built-in extensions
-directory (for a built-in one). The scan keeps those absolute paths because
-the node extension host resolves an extension's entry point against them; the
-resource route turns them into a rooted URL — `$GLOBAL` or `$BUILTIN` — as
-described in section 11.
+`extensionLocation.path` names the root the extension lives in rather than the
+absolute path the runtime reported: `$GLOBAL` for the configured extensions
+directory, `$BUILTIN` for the runtime package's built-in extensions directory —
+the markers the resource route resolves, as described in section 11. A location
+no root holds keeps the path the runtime reported. The node extension host
+resolves an extension's entry point against the absolute path, so it turns the
+marker back into one through the roots the status reported
+(`packages/extension-host/src/services/roots.ts`).
+
+The launcher route keeps the runtime's own payload, environment data included;
+only the ttyx route reduces it.
 
 ### Refusals
 

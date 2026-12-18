@@ -33,6 +33,8 @@ import {
 
 class FakeCommands implements CommandsPort {
   readonly ran: { id: string; args: readonly unknown[] }[] = [];
+  /** The commands the port supports without listing them. */
+  readonly supported = new Set<string>();
 
   constructor(
     private readonly ids: readonly string[] = ["ttyx.save", "ttyx.type"],
@@ -40,6 +42,10 @@ class FakeCommands implements CommandsPort {
 
   list(): readonly string[] {
     return this.ids;
+  }
+
+  supports(id: string): boolean {
+    return this.supported.has(id);
   }
 
   async execute(id: string, args: readonly unknown[]): Promise<unknown> {
@@ -319,6 +325,49 @@ describe("command service", () => {
         args: ["onCommand:workbench.action.files.save"],
       },
     ]);
+  });
+
+  it("runs a command the port supports without listing it", async () => {
+    port.supported.add("editor.action.wordHighlight.trigger");
+
+    await expect(
+      services.execute("editor.action.wordHighlight.trigger"),
+    ).resolves.toBe("ran editor.action.wordHighlight.trigger");
+
+    expect(port.ran).toEqual([
+      { id: "editor.action.wordHighlight.trigger", args: [] },
+    ]);
+  });
+
+  it("records a context key the extension host sets", async () => {
+    await expect(
+      call("$executeCommand", ["_setContext", ["vim.mode", "normal"], false]),
+    ).resolves.toBeUndefined();
+    await expect(
+      services.execute("_setContext", ["vim.active", true]),
+    ).resolves.toBeUndefined();
+
+    expect(services.contextKeys()).toEqual(
+      new Map<string, unknown>([
+        ["vim.mode", "normal"],
+        ["vim.active", true],
+      ]),
+    );
+    // A context key names no command: no extension is activated for it and
+    // ttyx's own commands are left alone.
+    expect(calls).toEqual([]);
+    expect(port.ran).toEqual([]);
+  });
+
+  it("refuses a context key call that names no key", async () => {
+    await expect(
+      call("$executeCommand", ["_setContext", ["", true], false]),
+    ).rejects.toThrow(/names no context key/);
+    await expect(services.execute("_setContext", [42, true])).rejects.toThrow(
+      /names no context key/,
+    );
+
+    expect(services.contextKeys()).toEqual(new Map());
   });
 
   it("answers over the call protocol, and runs a contributed command in the extension host", async () => {

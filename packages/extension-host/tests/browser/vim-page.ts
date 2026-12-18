@@ -121,26 +121,16 @@ function caretAfter(range: EditorRange, text: string): EditorSelection {
 /**
  * The commands ttyx's own side answers, which is what an extension asks for
  * when it types a character — VS Code's built-in `type`, which the extension
- * host reaches as `default:type` — and when it sets a context key, which an
- * extension awaits while it activates.
+ * host reaches as `default:type`.
  */
 function editorCommands(
   editor: RecordingEditorPort,
   typed: { text: string; selections: readonly unknown[] }[],
   settle: () => Promise<void>,
 ): CommandsPort {
-  const context = new Map<string, unknown>();
   return {
-    list: () => ["default:type", "_setContext"],
+    list: () => ["default:type"],
     execute: async (id, args) => {
-      if (id === "_setContext") {
-        const [key, value] = args;
-        if (typeof key !== "string" || key === "") {
-          throw new Error("the call names no context key");
-        }
-        context.set(key, value);
-        return undefined;
-      }
       if (id !== "default:type") throw new Error(`unexpected command ${id}`);
       const [argument] = args;
       const text = (argument as { text?: unknown } | undefined)?.text;

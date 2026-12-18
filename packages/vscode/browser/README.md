@@ -19,6 +19,8 @@ starts.
 | `createPorts(folders)` | the ports both hosts share, minted for the folders the hosts serve |
 | `createConfiguration({ folders, scan })` | `{ store, dispose? }`, the configuration both hosts answer from, minted for the folders they serve |
 | `browserUri` | `{ basePath, origin, extensionsRoot?, builtinRoot? }`, which `$asBrowserUri` rewrites extension URIs with; the roots are the server's extensions directory and the runtime package's built-in extensions directory, which an absolute extension path is addressed relative to |
+| `roots` | `{ extensionsRoot?, builtinRoot? }`, the roots the scan addresses its extensions under; a kind that loads an extension's code from the disk resolves the scan's root markers through them |
+| `selectHosted?(scan)` | `{ worker?, node? }`, the descriptions each kind's host is initialized with; a kind the selection leaves out starts nothing. Absent, the partition decides |
 | `application` | `{ appName, appHost, appLanguage, appUriScheme, version }` |
 | `log?` | one line per session that ends, per kind that fails, per pipe mismatch |
 
@@ -48,9 +50,11 @@ host attaches to it.
 
 ## The scan and the partition
 
-`fetchExtensionScan(scanUrl)` reads `{ authority, environment, extensions }`
-from ttyx's scan route, which proxies the launcher's own scan of the running
-runtime. `operatorInstalled(scan)` then leaves out the runtime's built-in
+`fetchExtensionScan(scanUrl)` reads `{ authority, extensions }` from ttyx's scan
+route, which proxies the launcher's own scan of the running runtime and reduces
+it to the authority and the descriptions: the runtime's environment data
+describes the server's own paths, which a client has no use for.
+`operatorInstalled(scan)` then leaves out the runtime's built-in
 extensions (`isBuiltin`, `isUserBuiltin`): their code lives in the runtime
 package, beside the extensions directory, so no kind could load it. The
 bootstrap reduces the scan once, before partitioning, so one
@@ -64,13 +68,21 @@ ships the entry point that kind's runtime loads (`browser` for the worker,
 `main` for the node). An extension that resolves to no kind is left out of every
 host and reported in `partition.unhosted` with the reason.
 
-`hostedKinds(partition)` is what the bootstrap starts: a kind with no resolved
-extension starts nothing — no worker is created and no socket is opened.
+`hostedKinds(partition)` is what the bootstrap starts by default: a kind with no
+resolved extension starts nothing — no worker is created and no socket is
+opened.
+
+A caller that hosts only part of the scan passes `selectHosted(scan)` instead:
+each kind it names is initialized with the descriptions it returns for that
+kind, and a kind it leaves out starts nothing. The partition is published
+either way, so the dialog still describes every installed extension. ttyx's app
+hosts the browser kind alone: it answers with the descriptions that ship a
+`browser` entry point as the worker kind's list, and no node kind at all.
 
 A node leg announces its own scan before the leg's bytes. The bootstrap compares
-that pipe scan's authority and environment with the fetched one, records every
-difference in `state.mismatches`, and keeps the fetched values: the session is
-initialized from the fetched scan either way.
+that pipe scan's authority with the fetched one, records every difference in
+`state.mismatches`, and keeps the fetched values: the session is initialized
+from the fetched scan either way.
 
 ## The folder the hosts serve
 
@@ -112,8 +124,9 @@ handing `authorFolders` more entries.
 - `bootstrap()` ends every running session and releases the configuration before
   it scans again, so no session survives a bootstrap — a re-sync is a bootstrap.
 - `end(reason)` ends every running session and releases the configuration; the
-  app calls it when the opt-in is turned off and when the VS Code server stops or
-  restarts.
+  app calls it when the opt-in is turned off and when the VS Code server restarts.
+  A server that merely stops ends nothing: a session runs in the page and keeps
+  serving what it activated, and a call that needs the server fails on its own.
 - A file root that cannot be read, ports that cannot be minted or a configuration
   that cannot be minted refuses every kind that has extensions; nothing starts.
 - A kind that fails to attach is reported in `state.failures` and takes only

@@ -17,6 +17,7 @@ playwright-report
 *.js.map
 out
 out-artifacts
+.ttyx
 
 # staged desktop artifact for the VS Code backend
 /vscode-artifact/*

@@ -4,8 +4,9 @@
  * session that ends — on request or unexpectedly — takes only itself with it.
  */
 
-/** The two kinds the shipped runtime provides. */
-export type HostKind = "worker" | "node";
+import type { HostKind } from "@ttyx/vscode-protocol";
+
+export type { HostKind };
 
 /** One attached extension host, as its transport adapter exposes it. */
 export interface HostSession {

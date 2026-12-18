@@ -4,21 +4,24 @@
  * opt-in and the supervisor's state.
  *
  * Nothing attaches while the opt-in is off — no worker, no socket, no session.
- * The hosts follow the server: a stop, a restart or a re-sync (which restarts
- * the server) ends every session, and a running server the hosts have not been
- * bootstrapped against starts them again from a fresh scan.
+ * A stopped server ends nothing: the worker runs in the page and keeps serving
+ * what it activated. A restart or a re-sync (which restarts the server) ends
+ * every session, and a running server the hosts have not been bootstrapped
+ * against starts them again from a fresh scan.
  */
 
 import {
   type BrowserUriOptions,
   contributedDefaults,
   createExtensionHostWorker,
+  resolveHostKind,
   type WorkspaceFolder,
 } from "@ttyx/extension-host";
 import {
   createExtensionHostBootstrap,
   type ExtensionHostPorts,
   type ExtensionHostState,
+  type ExtensionScan,
   type HostApplication,
   type HostTransports,
 } from "@ttyx/vscode/browser";
@@ -44,6 +47,7 @@ import {
   isExtensionHostEnabled,
   loadExtensionHostFlag,
 } from "./hostSessions";
+import { attachExtensionKeyboard } from "./keyboard";
 import {
   createExtensionOutputService,
   type ExtensionOutputService,
@@ -57,6 +61,7 @@ import {
   createExtensionWindowService,
   type ExtensionWindowService,
 } from "./windowService";
+import { createWorkspacePort } from "./workspacePort";
 
 /**
  * The runtime version the hosts report, which an extension's `engines.vscode`
@@ -90,6 +95,16 @@ const sameServer = (
   right: ServerIdentity,
 ): boolean =>
   left !== null && left.pid === right.pid && left.restarts === right.restarts;
+
+/**
+ * The browser kind's list: the scan's descriptions that ship a `browser` entry
+ * point, which is the entry the worker kind's runtime loads. The app hosts the
+ * browser kind alone, so the rest of the scan starts no session.
+ */
+const browserExtensions = (scan: ExtensionScan): readonly unknown[] =>
+  scan.extensions.filter(
+    (description) => resolveHostKind(description, "worker").hosted,
+  );
 
 export interface AppExtensionHosts {
   /** What the hosts know, as the settings dialog renders it. */
@@ -143,17 +158,28 @@ export function createAppExtensionHosts(
           basePath: window.location.pathname.replace(/\/+$/, ""),
           origin: window.location.origin,
         };
-  // The root is server configuration the flag read reports; a getter keeps it
-  // current for a host surface created before that read landed.
-  const browserUri: BrowserUriOptions = {
-    ...origin,
-    get extensionsRoot() {
+  // The roots the server reported: the extensions directory and the runtime
+  // package's built-in extensions directory. A getter keeps them current for a
+  // host surface created before the status read landed.
+  const roots = {
+    get extensionsRoot(): string | undefined {
       return extensionHostExtensionsRoot();
     },
-    get builtinRoot() {
+    get builtinRoot(): string | undefined {
       return extensionHostBuiltinRoot();
     },
   };
+  const browserUri: BrowserUriOptions = {
+    ...origin,
+    get extensionsRoot() {
+      return roots.extensionsRoot;
+    },
+    get builtinRoot() {
+      return roots.builtinRoot;
+    },
+  };
+
+  const log = (message: string) => console.debug(`[extensionHost] ${message}`);
 
   const transports: HostTransports = deps.transports ?? {
     worker: () =>
@@ -190,6 +216,7 @@ export function createAppExtensionHosts(
         statusBar: statusBarService.port,
         output: outputService.port,
         commands: createCommandsPort(),
+        workspace: createWorkspacePort(),
       };
     },
     // ttyx persists the configuration layers per workspace root, so the store
@@ -200,9 +227,18 @@ export function createAppExtensionHosts(
         defaults: contributedDefaults(scan.extensions),
       }),
     browserUri,
+    // The app hosts the browser kind alone: the worker is initialized with the
+    // descriptions that ship a `browser` entry point, and no node session — and
+    // no socket — is started for the rest.
+    selectHosted: (scan) => ({ worker: browserExtensions(scan) }),
+    roots,
     application: APPLICATION,
-    log: (message) => console.debug(`[extensionHost] ${message}`),
+    log,
   });
+
+  // The app's editors hand the keys the hosted extensions take to the
+  // extension host before the editor takes them.
+  attachExtensionKeyboard({ keyboard: () => bootstrap.keyboard(), log });
 
   // A reader by reference (`useSyncExternalStore`) needs the same object until
   // something changes; the bootstrap mints a fresh state on every publish.
@@ -235,9 +271,9 @@ export function appExtensionHosts(): AppExtensionHosts {
 
 /**
  * Reads the server's opt-in and, while it is on, follows the supervisor: the
- * first running server bootstraps the hosts, a stop or a restart ends them,
- * and a server that answered no scan is asked again on the next poll. Returns
- * the function that stops following.
+ * first running server bootstraps the hosts, a restart ends them and bootstraps
+ * again, a stop leaves them running, and a server that answered no scan is
+ * asked again on the next poll. Returns the function that stops following.
  */
 export async function startAppExtensionHosts(
   options: { pollMs?: number } = {},
@@ -257,11 +293,9 @@ export async function startAppExtensionHosts(
       // A read that failed is not a stopped server: the sessions stay as they are.
       const status = await fetchVscodeStatus().catch(() => null);
       if (status === null) return;
-      if (status.state !== "running") {
-        if (attached !== null) hosts.end("the VS Code server stopped");
-        attached = null;
-        return;
-      }
+      // A stopped server ends nothing: the worker runs in the page, and a call
+      // that needs the server fails on its own.
+      if (status.state !== "running") return;
       const identity: ServerIdentity = {
         pid: status.pid,
         restarts: status.restarts,

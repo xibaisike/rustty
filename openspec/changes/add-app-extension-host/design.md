@@ -20,12 +20,13 @@ See proposal.md - Why. The state this design builds on:
 
 - One bootstrap module the app imports, with the app's ports injected rather than reimplemented.
 - One scan that is the source of truth for both hosting and the dialog.
-- Two kinds that can run side by side without either runtime being handed an entry point it cannot load.
+- The browser kind started in the browser worker, from a scan the app filters to the extensions that ship a `browser` entry point; no node session from the app.
 - Resource serving that keeps its confinement and stops depending on the hosting opt-in.
 
 **Non-Goals:**
 
 - The extension gallery, keystroke routing to an extension's `type` command, and multiple workspace roots.
+- Starting a node-kind session from the app.
 - Archiving `add-browser-extension-host`, consolidating the relay with this host, or moving any `MainThread*` service to the server.
 - Changing the host core's behavior. The bootstrap composes what it exports.
 
@@ -54,21 +55,25 @@ The ports — Monaco editor registry, file access, clipboard, storage, status ba
 
 ### 3. The scan is exposed on the launcher's own HTTP server
 
-The launcher already intercepts `/healthz` before delegating to the runtime. A scan route is added the same way: it opens the management connection to the runtime's own bound address, performs the control handshake, calls the scanner and answers with the pipe-shaped payload `{ authority, environment, extensions }`. The pipe's first half is extracted into one function that both the pipe session and the route call. ttyx's Rust server proxies the route under `/api/vscode`, next to the existing inventory route.
+The launcher already intercepts `/healthz` before delegating to the runtime. A scan route is added the same way: it opens the management connection to the runtime's own bound address, performs the control handshake, calls the scanner and answers with the pipe-shaped payload `{ authority, environment, extensions }`. The pipe's first half is extracted into one function that both the pipe session and the route call. ttyx's Rust server proxies the route under `/api/vscode`, next to the existing inventory route, and answers with the authority and the extensions alone: the runtime's environment data describes the server's own paths, which a client has no use for.
 
 *Alternatives considered:* a CLI mode beside `--list-extensions` (rejected — it loads the runtime a second time for a read-only answer); a scan-only connection on the pipe listener (rejected — it inherits the opt-in gate, and the dialog must not depend on it); reading manifests in Rust (rejected — it duplicates the manifest semantics the runtime owns, and would disagree with what gets hosted).
 
 ### 4. One fetched scan is the source of truth
 
-The app fetches the scan once per bootstrap and initializes both kinds from it. The node session's pipe scan is still parsed — it carries the authority and environment the runtime itself announced — but its extension list is ignored and its authority and environment are compared with the fetched ones; a mismatch is recorded rather than adopted. This keeps the dialog and both hosts describing exactly one set.
+The app fetches the scan once per bootstrap. The full scan is what the dialog and the configuration defaults read; the descriptions that ship a `browser` entry point are what the host is initialized with. This keeps the dialog and the host describing exactly one set.
 
-### 5. Kinds are partitioned, and an empty kind does not start
+The node session's pipe cross-check has no session to apply to in ttyx, since the app starts no node session; the comparison the bootstrap module performs stays available to a caller that does start one.
 
-The fetched scan is first reduced to the operator-installed extensions: the runtime's own built-ins (`isBuiltin`, `isUserBuiltin`) live in the runtime package, beside the extensions directory rather than under it, so no kind hosts their code. The reduction happens once, on the scan the bootstrap publishes, so the hosts, the configuration defaults and the dialog all describe one set.
+### 5. Kinds are partitioned for the dialog; only the browser kind starts
 
-`resolveHostKind` then decides each description's kind, with no override in normal operation. Each host's initialization data carries only its own partition. A kind with no resolved extension starts nothing — no worker, no socket.
+The fetched scan is first reduced to the operator-installed extensions: the runtime's own built-ins (`isBuiltin`, `isUserBuiltin`) live in the runtime package, beside the extensions directory rather than under it, so no kind hosts their code. The reduction happens once, on the scan the app publishes, so the host, the configuration defaults and the dialog all describe one set.
 
-*Alternative considered:* hosting the built-ins as well, now that the resource route serves their files (rejected — the operator's extensions are the ones ttyx's own host runs; the built-ins belong to the runtime).
+`resolveHostKind` still decides each description's kind, with no override in normal operation, and that partition is what the dialog's two tabs render. Hosting is filtered by entry point instead: `startAppExtensionHosts` keeps the descriptions that ship a `browser` entry point, and the browser-kind worker is initialized with that list alone. The node partition starts nothing — no socket — and a scan with no browser-kind description starts no worker either.
+
+The entry-point filter is deliberately looser than the declared side: an extension that ships a `browser` entry point is hosted in the browser worker even when its `extensionKind` prefers `workspace`, because the browser worker is the only host ttyx starts.
+
+*Alternatives considered:* hosting the built-ins as well, now that the resource route serves their files (rejected — the operator's extensions are the ones ttyx's own host runs; the built-ins belong to the runtime); starting the node kind beside the browser kind (rejected — the app hosts the browser kind alone).
 
 ### 6. The workspace root is `file_root`, minted as a real path
 
@@ -86,7 +91,7 @@ mounted only with the opt-in             ->  mounted always
 
 Confinement is unchanged: canonicalized inside the configured extensions directory, installed extension directories only, `Cache-Control: private`, behind ttyx's authentication. `$asBrowserUri` mints the new prefix. The worker's credential fetch keys off the origin, not the path, so the worker keeps working. Moving under the API namespace also ends the arrangement where `/ext/*path` sits permanently in front of the static catch-all.
 
-The runtime addresses an extension by its **absolute** path: its URI transformer maps `file:` to `vscode-remote://<authority><fsPath>`, so a scanned `extensionLocation.path` is `/…/extensions/<directory>`, not `/<directory>`. The route is keyed by the directory under the extensions root, so `$asBrowserUri` takes that root as an option and strips it before minting the URL; the app reads it from `extensionsDir` on `/api/vscode/status`. The descriptions keep the runtime's absolute paths — the node kind resolves its entry points from them — and only the URL mapping is relative.
+The runtime addresses an extension by its **absolute** path: its URI transformer maps `file:` to `vscode-remote://<authority><fsPath>`, so a scanned `extensionLocation.path` is `/…/extensions/<directory>`, not `/<directory>`. The route is keyed by the directory under the extensions root, so `$asBrowserUri` takes that root as an option and strips it before minting the URL; the app reads it from `extensionsDir` on `/api/vscode/status`.
 
 The route serves two roots — the configured extensions directory and the runtime package's built-in extensions directory — and the path says which one it addresses:
 
@@ -97,15 +102,30 @@ The route serves two roots — the configured extensions directory and the runti
 
 The marker is what tells the two apart: the built-ins live in the runtime package, so a directory name alone cannot say where its files are. A path that names no marker keeps addressing the extensions directory, which is where the route was keyed before. Each root keeps the confinement it had — an installed extension directory only, and the resolved file inside the canonical root — so naming the built-in root admits the runtime's own extensions and nothing else. The app reads both roots from `/api/vscode/status` (`extensionsDir` and `builtinExtensionsDir`) and passes them to `$asBrowserUri` and to the dialog, so a path under either root is minted with its marker.
 
-### 8. Lifecycle follows the scan and the server
+The scan addresses its extensions the same way, so that the marker is the only form a client has to handle: the Rust route replaces each absolute location with the marker of the root it lies under and the path beneath it, and a location no root holds keeps the path the runtime reported. The worker kind fetches its code through the resource route, so it keeps the marker — prefixed with the slash a URI that carries an authority requires (decision 10) — and the node kind `require`s the extension's code from the disk, so it resolves the marker back into the absolute path through the roots the status reported (`packages/extension-host/src/services/roots.ts`).
 
-Bootstrap runs when the opt-in is on and a scan succeeds. Every session ends when the opt-in is turned off, the VS Code server stops or restarts, or a later scan fails; a re-sync ends the sessions and bootstraps again. An ended session takes only itself down.
+### 8. Lifecycle follows the scan and the server, and a stopped server ends nothing
+
+Bootstrap runs when the opt-in is on and a scan succeeds. Every session ends when the opt-in is turned off, the extensions are re-synced, or the VS Code server restarts; a re-sync ends the sessions and bootstraps again. An ended session takes only itself down.
+
+A server that merely stops ends nothing. The browser-kind worker runs in the page and its main-thread calls are answered in the page, so the extensions it activated keep working — the keys they take, the commands they registered, the entries they showed. What the host cannot answer while the server is down fails on its own: extension code and storage it has not fetched yet, and every file access, since ttyx's file API is the server's. A restart is a new server identity, so the app ends the running session and bootstraps again from a fresh scan.
+
+*Alternative considered:* ending the session when the server stops, as a node session must (rejected — a node session's transport is the server's socket and dies with it; the worker's transport is a page worker, and ending it takes working extensions away for nothing).
 
 ### 9. The dialog reads the same scan
 
-A new Extensions section renders two tabs from the fetched scan and the partition: browser and node. Rows show the name or identifier, publisher, version and resolved kind; an extension that resolves to no kind is listed with the reason `resolveHostKind` gives. A failed scan renders as unavailable, never as an empty list.
+A new Extensions section renders two tabs from the fetched scan and the partition: browser and node. The browser tab lists what the worker was initialized with; the node tab lists the installed extensions no app host runs. Rows show the name or identifier, publisher, version and resolved kind; an extension that resolves to no kind is listed with the reason `resolveHostKind` gives. A failed scan renders as unavailable, never as an empty list.
 
 The requirement enumerating the dialog's sections is being modified concurrently by `add-general-settings-section`; this change adds the section's own requirement and leaves that enumeration alone, so whoever syncs the specs folds "Extensions" into the list once.
+
+### 10. The session authors what the runtime dereferences as it starts
+
+The scan no longer carries the runtime's environment (decision 3), so two things the runtime reads while it starts are the session's to author:
+
+- **Storage homes.** `ExtensionStoragePaths` joins the workspace id onto `environment.workspaceStorageHome` and an extension id onto `environment.globalStorageHome` while the extension host is being constructed, and a session that leaves either out fails every activation. Both are authored inside the folder the host serves — `.ttyx/extension-host/workspace-storage` and `.ttyx/extension-host/global-storage`, beside the logs location — so the host's own file access, which is confined to that folder, creates and reads them.
+- **Joinable extension locations.** The runtime joins an extension's entry point onto `extensionLocation` as it activates it, and a URI that carries an authority must have a path that begins with a slash. The scan addresses an extension by root marker (`$GLOBAL/<directory>`), so the session prefixes the slash before handing a description to the runtime; the marker is untouched, so `$asBrowserUri` and the resource route still address the same root.
+
+*Alternatives considered:* keeping the runtime's environment in the scan response (rejected — decision 3: those paths describe the server, and a browser worker has no use for them); having the scan route emit absolute paths instead of markers (rejected — the marker is what tells the two roots apart, and the node kind resolves it back through the status roots).
 
 ## Risks / Trade-offs
 
@@ -115,7 +135,9 @@ The requirement enumerating the dialog's sections is being modified concurrently
 - **Ungated resources widen what an authenticated session can read** → extension code is readable with the host opt-in off, including whatever sits in the default extensions directory when none is configured. Mitigation: authentication and confinement are unchanged, and the exposure is limited to extensions the operator installed.
 - **A stale scan after an install that bypasses re-sync** → sessions keep the old extension set. Mitigation: re-sync is the supported path and triggers a re-bootstrap; a status poll is not treated as an install signal.
 - **A wildcard route under the existing `/api/vscode` nest could shadow `GET /extensions` or `POST /extensions/sync`** → Mitigation: the resource route requires a directory segment plus a path, and a test asserts both existing routes still answer.
+- **A node-kind extension runs nowhere in the app** → an operator who installs an extension that ships no `browser` entry point sees it listed in the dialog while no host runs it. Mitigation: the dialog keeps both tabs and shows the kind each extension resolves to, so the list and what is hosted cannot be confused.
 - **Each bootstrap opens a management connection** → frequent re-bootstraps cost a handshake each. Mitigation: bootstraps are tied to opt-in, server and sync events, not to polling.
+- **A session outlives the server that loaded it** → the extensions keep running with the code the stopped server served, and every call that needs the server fails while it is down. Mitigation: a restart or a re-sync ends the session and bootstraps again, and the host reports whatever its ports fail with.
 
 ## Migration Plan
 
