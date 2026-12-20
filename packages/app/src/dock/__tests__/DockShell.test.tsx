@@ -10,6 +10,7 @@ import {
 } from "@testing-library/react";
 import { type ReactNode, useState } from "react";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { installGlobalChords } from "../../hotkeys/globalChords";
 import { __resetHotkeysForTests, setChord } from "../../hotkeys/store";
 import {
   __installLspCatalogForTests,
@@ -155,6 +156,12 @@ function pressKey(
     window.dispatchEvent(event);
   });
   return event;
+}
+
+/** Mod+Shift+<key>: the catalog's shifted chords (search, palette, ext panels). */
+function pressShiftKey(key: string) {
+  const mods = { ...MOD, shiftKey: true };
+  return pressKey(key.toUpperCase(), mods);
 }
 
 function rails(container: HTMLElement) {
@@ -310,6 +317,76 @@ describe("DockShell zone toggling", () => {
     expect(
       zoneAside(container, "right").getAttribute("data-context-panel-open"),
     ).toBe("true");
+  });
+
+  test("Ctrl/Cmd+Shift+U toggles a rail-hidden bottom panel, which takes no rail icon", () => {
+    installGlobalChords();
+    registerDefaultPanels();
+    registerSidebarPanel({
+      ...makePanel("output"),
+      defaultZone: "bottom",
+      hiddenFromRail: true,
+    });
+    const { container, getByTestId, queryByTestId } = render(<DockShell />);
+    const { right } = rails(container);
+    expect(right.querySelector('[aria-label="output"]')).toBeNull();
+
+    const open = pressShiftKey("u");
+    expect(open.defaultPrevented).toBe(true);
+    expect(getByTestId("panel-output")).toBeTruthy();
+    expect(
+      zoneAside(container, "bottom").contains(getByTestId("panel-output")),
+    ).toBe(true);
+
+    pressShiftKey("u");
+    expect(queryByTestId("panel-output")).toBeNull();
+    expect(
+      zoneAside(container, "bottom").getAttribute("data-context-panel-open"),
+    ).toBe("false");
+  });
+
+  test("Ctrl/Cmd+Shift+X switches the bottom zone to extension views and toggles it closed", () => {
+    installGlobalChords();
+    registerDefaultPanels();
+    for (const id of ["output", "ext-views"]) {
+      registerSidebarPanel({
+        ...makePanel(id),
+        defaultZone: "bottom",
+        hiddenFromRail: true,
+      });
+    }
+    const { container, getByTestId, queryByTestId } = render(<DockShell />);
+    const { right } = rails(container);
+
+    pressShiftKey("u");
+    expect(getByTestId("panel-output")).toBeTruthy();
+
+    // The zone lists its rail-hidden panels as tabs; the shown one is selected.
+    const panelTab = (id: string) =>
+      zoneAside(container, "bottom").querySelector(
+        `[data-zone-panel-tab="${id}"]`,
+      );
+    expect(panelTab("output")?.getAttribute("aria-selected")).toBe("true");
+    expect(panelTab("ext-views")).not.toBeNull();
+    expect(right.querySelector('[aria-label="ext-views"]')).toBeNull();
+
+    // Both surfaces share the bottom zone: the chord swaps the shown one.
+    pressShiftKey("x");
+    expect(queryByTestId("panel-output")).toBeNull();
+    expect(
+      zoneAside(container, "bottom").contains(getByTestId("panel-ext-views")),
+    ).toBe(true);
+    expect(panelTab("ext-views")?.getAttribute("aria-selected")).toBe("true");
+
+    fireEvent.click(panelTab("output") as HTMLElement);
+    expect(getByTestId("panel-output")).toBeTruthy();
+    expect(queryByTestId("panel-ext-views")).toBeNull();
+
+    pressShiftKey("u");
+    expect(queryByTestId("panel-ext-views")).toBeNull();
+    expect(
+      zoneAside(container, "bottom").getAttribute("data-context-panel-open"),
+    ).toBe("false");
   });
 
   test("Ctrl/Cmd+B toggles only the session sidebar", () => {

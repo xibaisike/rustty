@@ -43,7 +43,22 @@ describe("default panel registrations (sidebar-placement delta)", () => {
       expect(
         panelDefaultZone(surface),
         `surface "${surface.id}" does not default to the right zone`,
-      ).toBe("right");
+      ).toBe(["output", "ext-views"].includes(surface.id) ? "bottom" : "right");
+    }
+  });
+
+  test("the extension surfaces default to the bottom zone, off the rail", () => {
+    const ext = getSurfacePanels().filter((p) =>
+      ["output", "ext-views"].includes(p.id),
+    );
+    expect(ext).toHaveLength(2);
+    for (const surface of ext) {
+      expect(panelDefaultZone(surface)).toBe("bottom");
+      expect(surface.hiddenFromRail).toBe(true);
+    }
+    for (const surface of getSurfacePanels()) {
+      if (["output", "ext-views"].includes(surface.id)) continue;
+      expect(surface.hiddenFromRail, surface.id).toBeFalsy();
     }
   });
 

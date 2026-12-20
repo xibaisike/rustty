@@ -7,6 +7,7 @@ import {
 } from "@ttyx/ui-kit";
 import { memo, useCallback, useEffect, useRef, useState } from "react";
 import { HostTabsRow } from "../components/surface/HostTabsRow";
+import { PanelTabsRow } from "../components/surface/PanelTabsRow";
 import { ZoneHeaderSlotProvider } from "../components/zone/zoneHeaderSlot";
 import {
   activeSurfaceOfZone,
@@ -406,7 +407,12 @@ export const ContextPanel = memo(function ContextPanel({
             </>
           ) : null
         }
-        tabs={<HostTabsRow host={zone} />}
+        tabs={
+          <>
+            {showsTabs ? null : <PanelTabsRow zone={zone} />}
+            <HostTabsRow host={zone} />
+          </>
+        }
         onClose={handleClose}
         onToggleExpanded={handleToggleExpanded}
         onFloat={

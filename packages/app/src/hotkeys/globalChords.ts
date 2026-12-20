@@ -1,7 +1,9 @@
 /**
  * Global chord bus (add-workspace-content-search): the app-level chords that
- * are not shell layout actions — `search.focus` (workspace search view) and
- * `palette.open` (command palette) — captured at the window level with the
+ * are not shell layout actions — `search.focus` (workspace search view),
+ * `palette.open` (command palette), `output.toggle` and `ext-views.toggle`
+ * (the extension surfaces in the bottom zone, which have no rail icons) —
+ * captured at the window level with the
  * same matcher the shell and terminal use, so a rebind applies everywhere.
  *
  * Capture phase mirrors the shell's keydown listener: a focused xterm or
@@ -18,7 +20,12 @@ import { actionForEvent } from "./matcher";
 import type { HotkeyActionId } from "./types";
 
 /** The app-level chords this bus dispatches. */
-export const GLOBAL_CHORD_ACTIONS = ["search.focus", "palette.open"] as const;
+export const GLOBAL_CHORD_ACTIONS = [
+  "search.focus",
+  "palette.open",
+  "output.toggle",
+  "ext-views.toggle",
+] as const;
 
 export type GlobalChordAction = (typeof GLOBAL_CHORD_ACTIONS)[number];
 
@@ -27,6 +34,8 @@ type Listener = () => void;
 const listeners: Record<GlobalChordAction, Set<Listener>> = {
   "search.focus": new Set(),
   "palette.open": new Set(),
+  "output.toggle": new Set(),
+  "ext-views.toggle": new Set(),
 };
 
 function dispatch(action: GlobalChordAction): void {

@@ -43,7 +43,9 @@ describe("default sidebar placement (sidebar-placement spec)", () => {
       "notebook",
     ]);
     for (const surface of surfaces) {
-      expect(panelDefaultZone(surface)).toBe("right");
+      expect(panelDefaultZone(surface)).toBe(
+        ["output", "ext-views"].includes(surface.id) ? "bottom" : "right",
+      );
     }
   });
 

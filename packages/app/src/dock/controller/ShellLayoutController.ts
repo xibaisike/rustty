@@ -8,8 +8,11 @@ import {
   useSyncExternalStore,
 } from "react";
 import { useStore } from "zustand";
+import { onGlobalChord } from "../../hotkeys/globalChords";
 import { getEffectiveChords, isRecording } from "../../hotkeys/store";
 import type { HotkeyActionId } from "../../hotkeys/types";
+import { OUTPUT_PANEL_ID } from "../adapters/OutputPanel";
+import { TREE_VIEW_PANEL_ID } from "../adapters/TreeViewPanel";
 import { LAYOUT_ANIMATION_MS } from "../layoutAnimation";
 import { type OverlayHost, ShellLayoutModel } from "../models/ShellLayoutModel";
 import { onSidebarPanelRequest } from "../sidebarActions";
@@ -148,16 +151,22 @@ function useShellLayoutResult() {
 
   // --- Right rail composition: user order + hidden set (same storage key) ---
   // One visibility/order filter shared by the rail render and the digit
-  // shortcuts. Content-driven rail visibility (context-panel-rail): the
+  // shortcuts. Panels registered `hiddenFromRail` (the extension surfaces,
+  // homed in the bottom zone) never join the rail or its configure dialog.
+  // Content-driven rail visibility (context-panel-rail): the
   // editor, diff, and terminal entries join the rail's visible order — and
   // therefore the digit mapping — only while one of the surface's tabs is
   // homed in a zone, and leave when the last one moves or closes. A surface
   // living only in the center is the center's own strip's to represent.
   // Content-driven entries trail the user-composed panels; the saved order
   // and the configure dialog stay user-panels-only.
+  const railPanels = useMemo(
+    () => rightPanels.filter((panel) => !panel.hiddenFromRail),
+    [rightPanels],
+  );
   const visibleRight = useMemo(() => {
     const userPanels = visibleRightPanels(
-      rightPanels.filter((panel) => !isInstanceSurface(panel.id)),
+      railPanels.filter((panel) => !isInstanceSurface(panel.id)),
       {
         rightOrder: snapshot.railOrder,
         rightHidden: snapshot.railHidden,
@@ -166,12 +175,12 @@ function useShellLayoutResult() {
     const zoned = new Set(
       zones.zonedInstances === "" ? [] : zones.zonedInstances.split(","),
     );
-    const contentPanels = rightPanels.filter(
+    const contentPanels = railPanels.filter(
       (panel) => isInstanceSurface(panel.id) && zoned.has(panel.id),
     );
     return [...userPanels, ...contentPanels];
   }, [
-    rightPanels,
+    railPanels,
     snapshot.railOrder,
     snapshot.railHidden,
     zones.zonedInstances,
@@ -179,8 +188,8 @@ function useShellLayoutResult() {
   // The configure dialog lists user-hideable panels; content-driven
   // surfaces are not user-composition, so they stay out of it.
   const configurableRightPanels = useMemo(
-    () => rightPanels.filter((panel) => !isInstanceSurface(panel.id)),
-    [rightPanels],
+    () => railPanels.filter((panel) => !isInstanceSurface(panel.id)),
+    [railPanels],
   );
 
   // The collapsed sidebar slides out over the work area while a mouse rests
@@ -291,6 +300,25 @@ function useShellLayoutResult() {
       toggleSurface(id);
     },
     [model],
+  );
+
+  // The extension surfaces have no rail icons (their zone is the bottom
+  // one): their Mod+Shift+U / Mod+Shift+X chords are the icon's click,
+  // through the same toggle so the narrow overlay and the host bookkeeping
+  // behave identically.
+  useEffect(
+    () =>
+      onGlobalChord("output.toggle", () =>
+        handleToggleSurface(OUTPUT_PANEL_ID),
+      ),
+    [handleToggleSurface],
+  );
+  useEffect(
+    () =>
+      onGlobalChord("ext-views.toggle", () =>
+        handleToggleSurface(TREE_VIEW_PANEL_ID),
+      ),
+    [handleToggleSurface],
   );
 
   // --- The focused pane host: the zone, center, or floating card the user

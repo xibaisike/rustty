@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
+import { NID } from "@ttyx/vscode-protocol";
+
 import {
   connectFacade,
   connectSession,
@@ -199,3 +201,45 @@ for (const [name, runtimeOptions, reason] of [
     assert.equal(fixture.relay.sessions.size, 0);
   });
 }
+
+test("a startup timeout carries the extension host's last lines from the relay's channel", async (t) => {
+  const file = {
+    $mid: 1,
+    scheme: "ttyx-log",
+    authority: "",
+    path: "/fixture/logs/remoteexthost.log",
+    query: "",
+    fragment: "",
+  };
+  const fixture = await startRelayFixture(t, {
+    relayOptions: { timeouts: { startup: 500 } },
+    runtimeOptions: {
+      // The host logs a line, then stops reading: the relay's next call is
+      // never acknowledged and times out. The hook stays pending so the
+      // fixture makes no further calls of its own.
+      exthostStarted: (record) => {
+        record.wire.pause();
+        void record.rpc
+          .call(NID.MainThreadLogger, "$createLogger", [
+            file,
+            { id: "remoteexthost", name: "Extension Host (Remote)" },
+          ])
+          .catch(() => {});
+        void record.rpc
+          .call(NID.MainThreadLogger, "$log", [
+            file,
+            [[3, "Extension host stalled on purpose"]],
+          ])
+          .catch(() => {});
+        return new Promise(() => {});
+      },
+    },
+  });
+  const session = connectSession(fixture.relay.address, fixture.workspace);
+  t.after(() => session.client.close());
+  session.session.catch(() => {});
+  const exited = await session.client.waitFor(
+    (message) => message.method === "ttyx/exit",
+  );
+  assert.match(exited.params.reason, /Extension host stalled on purpose/);
+});

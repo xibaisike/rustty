@@ -30,6 +30,12 @@ export interface SidebarPanelDef {
    * panel outlet used to occupy.
    */
   defaultZone?: SurfaceZone;
+  /**
+   * The panel takes no seat on the right rail: no icon, no narrow pill, no
+   * entry in the configure dialog, and no digit position. It opens through
+   * a hotkey or a programmatic panel request.
+   */
+  hiddenFromRail?: boolean;
 }
 
 /** Left-rail panels host in the sessions outlet; every other panel is a surface. */

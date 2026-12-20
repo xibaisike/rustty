@@ -86,6 +86,7 @@ export function createFixtureRuntime(options = {}) {
     refuseUpgrade = false,
     refuseManagement = false,
     exthostDispatch = () => undefined,
+    exthostStarted = null,
     managementAnswer = null,
   } = options;
   const connections = [];
@@ -204,6 +205,7 @@ export function createFixtureRuntime(options = {}) {
       },
     });
     record.rpc = rpc;
+    if (exthostStarted) await exthostStarted(record);
     await rpc.call(NID.MainThreadLanguageFeatures, "$registerHoverProvider", [
       1,
       { $serialized: true, language: "fixture", scheme: "vscode-remote" },

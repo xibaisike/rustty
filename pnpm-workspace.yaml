@@ -13,5 +13,6 @@ allowBuilds:
   core-js: false
   esbuild: true
   '@vscode/native-watchdog': false
+  '@vscode/fs-copyfile': set this to true or false
 minimumReleaseAgeExclude:
   - '@rustty/vscode-server-worker@1.151.0'

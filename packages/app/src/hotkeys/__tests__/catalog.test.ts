@@ -21,6 +21,8 @@ describe("hotkey catalog", () => {
       "terminal.find",
       "search.focus",
       "palette.open",
+      "output.toggle",
+      "ext-views.toggle",
     ]);
   });
 
@@ -48,6 +50,18 @@ describe("hotkey catalog", () => {
     }
     expect(chords["search.focus"].code).toBe("KeyF");
     expect(chords["palette.open"].code).toBe("KeyP");
+    expect(chords["output.toggle"]).toMatchObject({
+      code: "KeyU",
+      meta: true,
+      ctrl: false,
+      shift: true,
+    });
+    expect(chords["ext-views.toggle"]).toMatchObject({
+      code: "KeyX",
+      meta: true,
+      ctrl: false,
+      shift: true,
+    });
   });
 
   test("Linux defaults resolve Mod to Control", () => {

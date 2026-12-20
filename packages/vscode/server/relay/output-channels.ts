@@ -5,7 +5,14 @@
 // visibility, and the channel's id comes from
 // `MainThreadOutputService.$register(name, file, languageId, extensionId)`.
 // A `{ log: true }` channel never registers: its id travels with
-// `$createLogger`'s options instead.
+// `$createLogger`'s options instead. The init data addresses the logs with
+// the relay's own URI scheme, which keeps the exthost's file logger — the
+// path a `file:` address takes, writing to disk and reporting nothing — out
+// of every write.
+//
+// Extension `console.*` calls never touch a logger; they arrive as
+// `MainThreadConsole.$logExtensionHostMessage` and feed a channel of the
+// relay's own, registered when the first line comes.
 //
 // The relay keeps the tail of each channel and pushes it to the editor: an
 // append per log, and a full snapshot whenever content is dropped — the
@@ -58,6 +65,8 @@ export interface OutputChannels {
   handlers: Record<string, MainThreadHandler>;
   channels: Map<string, OutputChannel>;
   clearChannel(id: unknown): void;
+  /** The retained content of a channel, or null when none is registered. */
+  contentOf(id: string): string | null;
 }
 
 /** The exthost addresses a channel's log file by URI; its path identifies it. */
@@ -65,6 +74,31 @@ function loggerKey(file: unknown): string | null {
   if (typeof file === "string") return file;
   const path = decodePath(file);
   return typeof path === "string" && path !== "" ? path : null;
+}
+
+export const HOST_CONSOLE_ID = "ttyx-extension-host-console";
+const HOST_CONSOLE_NAME = "Extension Host Console";
+
+/**
+ * The text of one `console.*` call. The exthost sends its arguments as a
+ * JSON array of strings and plain values, with an optional `__$stack` entry
+ * appended; a string argument reads as itself and anything else as JSON.
+ */
+function consoleText(value: unknown): string {
+  if (typeof value !== "string") return "";
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(value);
+  } catch {
+    return value;
+  }
+  if (!Array.isArray(parsed)) return typeof parsed === "string" ? parsed : value;
+  return parsed
+    .filter((argument) => !(asObject(argument) && "__$stack" in asObject(argument)!))
+    .map((argument) =>
+      typeof argument === "string" ? argument : (JSON.stringify(argument) ?? String(argument)),
+    )
+    .join(" ");
 }
 
 export function createOutputChannels({
@@ -141,6 +175,19 @@ export function createOutputChannels({
   }
 
   const handlers: Record<string, MainThreadHandler> = {
+    // Every severity: ttyx has no renderer console for the rest to go to.
+    "MainThreadConsole.$logExtensionHostMessage": (entry) => {
+      const record = asObject(entry);
+      if (record?.type !== "__$console") return undefined;
+      const text = consoleText(record.arguments);
+      if (text === "") return undefined;
+      let channel = channels.get(HOST_CONSOLE_ID);
+      if (!channel) {
+        channel = createChannel({ id: HOST_CONSOLE_ID, name: HOST_CONSOLE_NAME });
+      }
+      append(channel, `[Extension Host] ${text}\n`);
+      return undefined;
+    },
     "MainThreadLogger.$createLogger": (file, options) => {
       const key = loggerKey(file);
       if (key === null || loggers.has(key)) return undefined;
@@ -163,13 +210,19 @@ export function createOutputChannels({
     "MainThreadLogger.$log": (file, messages) => {
       const logger = loggers.get(loggerKey(file) as string);
       if (!logger) return undefined;
-      const text = (Array.isArray(messages) ? messages : [])
+      const lines = (Array.isArray(messages) ? messages : [])
         .map((entry) => {
           const record = entry as unknown[] | null | undefined;
           return typeof record?.[1] === "string" ? (record[1] as string) : "";
         })
-        .join("");
-      if (text === "") return undefined;
+        .filter((message) => message !== "");
+      if (lines.length === 0) return undefined;
+      // A file logger ends every message with a line break, and a log-kind
+      // channel relies on it: its `appendLine` adds none. A regular channel's
+      // `appendLine` carries its own break, and `append` must not gain one.
+      const text = logger.channel?.log
+        ? lines.map((line) => (line.endsWith("\n") ? line : `${line}\n`)).join("")
+        : lines.join("");
       if (logger.channel) append(logger.channel, text);
       else logger.pending.push(text);
       return undefined;
@@ -240,6 +293,10 @@ export function createOutputChannels({
       if (!channel) return;
       truncate(channel, channel.startByte + channel.buffer.length);
       snapshot(channel);
+    },
+
+    contentOf(id) {
+      return channels.get(id)?.buffer.toString("utf8") ?? null;
     },
   };
 }
