@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { PaneState } from "../../dock/components/surface/PaneState";
 import { openFile } from "../../dock/fileActions";
 import { editorRegistry } from "../../extensionHost/editorRegistry";
+import { useEditorTitleActions } from "../../extensionHost/editorTitleActions";
 import {
   consumePendingReveal,
   type RevealPosition,
@@ -71,6 +72,11 @@ export function FileEditor({ path, onPathNavigate }: Props) {
   const navigate = onPathNavigate ?? openFile;
 
   const resolvedIconTheme = useResolvedIconTheme();
+
+  // The icon actions the hosted extensions contribute to this document's title
+  // bar, placed by the same `when` clauses the workbench places them by.
+  const language = monacoLanguageForPath(path);
+  const titleActions = useEditorTitleActions(path, language);
 
   // LSP attachment (change add-lsp-editor-integration, tasks 7.1–7.3):
   // reactive on catalog/enablement, released on unmount or path change. The
@@ -277,11 +283,12 @@ export function FileEditor({ path, onPathNavigate }: Props) {
     <CodeEditor
       className="file-editor min-h-0 flex-1"
       value={editorContent}
-      language={monacoLanguageForPath(path)}
+      language={language}
       path={path}
       pathIcon={glyphSelector(resolvedIconTheme, path) ?? undefined}
       pathSiblings={loadPathSiblings}
       onPathNavigate={navigate}
+      actions={titleActions}
       dirty={dirty}
       onChange={(next) => {
         contentRef.current = next;

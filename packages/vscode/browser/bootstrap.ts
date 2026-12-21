@@ -290,9 +290,14 @@ export function createExtensionHostBootstrap(
       },
       contributed: (id) =>
         handles.some((handle) => handle.keyboard.contributed(id)),
+      declares: (id) => handles.some((handle) => handle.keyboard.declares(id)),
       execute: (id, args) => {
+        // A command a menu or a keybinding names runs where the extension
+        // that declares it is hosted, even before it has registered it: the
+        // host activates that extension for the command.
         const owner =
           handles.find((handle) => handle.keyboard.contributed(id)) ??
+          handles.find((handle) => handle.keyboard.declares(id)) ??
           handles[0];
         return owner.keyboard.execute(id, args);
       },

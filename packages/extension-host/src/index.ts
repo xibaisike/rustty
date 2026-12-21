@@ -6,6 +6,8 @@ export type {
   KeyResolution,
 } from "./keyboard/index.js";
 export { createKeyboard } from "./keyboard/index.js";
+export type { ContributedEditorTitleAction } from "./menus/index.js";
+export { contributedEditorTitleActions } from "./menus/index.js";
 export type { Chord, HostKeyEvent } from "./keyboard/keys.js";
 export { createHostRpc } from "./rpc.js";
 export type { BrowserUriOptions } from "./services/browser-uri.js";

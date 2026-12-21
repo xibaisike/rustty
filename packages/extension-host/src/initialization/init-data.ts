@@ -1,4 +1,4 @@
-import { asObject } from "@ttyx/vscode-protocol";
+import { activationEventsOf, asObject } from "@ttyx/vscode-protocol";
 import type { UriComponents } from "../uri.js";
 import type { WorkspaceData } from "./workspace.js";
 
@@ -109,10 +109,7 @@ export function authorInitData(input: InitDataInput): InitData {
   for (const extension of input.extensions) {
     const id = extensionId(extension);
     if (!id) continue;
-    const declared = asObject(extension)?.activationEvents;
-    activationEvents[id.toLowerCase()] = Array.isArray(declared)
-      ? declared
-      : [];
+    activationEvents[id.toLowerCase()] = activationEventsOf(extension);
     myExtensions.push(id);
   }
 

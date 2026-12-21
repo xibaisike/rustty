@@ -170,6 +170,17 @@ export class FakeEditorPort implements EditorPort {
     _options?: EditorOpenOptions,
   ): Promise<UriComponents> {
     if (!this.documents.has(uriKey(uri))) this.addDocument({ uri });
+    // Opening a document mounts an editor for it, the way the app's port
+    // opens a tab and waits for the editor to mount.
+    if (
+      ![...this.editors.values()].some(
+        (editor) => uriKey(editor.document) === uriKey(uri),
+      )
+    ) {
+      const id = `editor-${++this.#nextEditorId}`;
+      this.addEditor(id, uri);
+      this.#emit({ kind: "state" });
+    }
     return uri;
   }
 
@@ -217,7 +228,9 @@ export class FakeEditorPort implements EditorPort {
     const document = editor
       ? this.documents.get(uriKey(editor.document))
       : undefined;
-    if (!document || document.versionId !== versionId) return false;
+    if (!document) return false;
+    // A version the call does not carry matches any document.
+    if (versionId >= 0 && versionId !== document.versionId) return false;
     this.#applyEdits(
       document.uri,
       edits.map((edit) => ({

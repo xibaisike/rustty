@@ -7,6 +7,7 @@ import {
   answeringPeer,
   extensionIds,
   nodeExtension,
+  nodeInitData,
   pipeScanOf,
   scanOf,
   transportFactory,
@@ -241,10 +242,8 @@ describe("the app's extension hosts", () => {
 
     const state = await host.rebootstrap();
 
-    expect(state.running).toEqual(["worker"]);
+    expect(state.running).toEqual(["worker", "node"]);
     expect(state.failures).toEqual([]);
-    // The node kind is not hosted: no session, and no socket.
-    expect(factory.nodes).toHaveLength(0);
     const worker = workerInitData(factory.workers[0]);
     expect(extensionIds(worker)).toEqual(["acme.ui"]);
     expect(worker.remote.authority).toBe("ttyx");
@@ -271,6 +270,34 @@ describe("the app's extension hosts", () => {
         ),
       ),
     ).toBe(true);
+  });
+
+  it("hosts the node kind over the same workspace folder", async () => {
+    stubServer([nodeExtension]);
+    await loadExtensionHostFlag();
+    const factory = transportFactory(pipeScanOf([nodeExtension]));
+    const host = makeHosts({ transports: factory.transports });
+
+    const state = await host.rebootstrap();
+
+    expect(state.running).toEqual(["node"]);
+    expect(state.failures).toEqual([]);
+    const node = nodeInitData(factory.nodes[0]);
+    expect(extensionIds(node)).toEqual(["acme.workspace"]);
+    expect(node.workspace.folders).toEqual([
+      {
+        uri: {
+          $mid: 1,
+          scheme: "vscode-remote",
+          authority: "ttyx",
+          path: FILE_ROOT,
+          query: "",
+          fragment: "",
+        },
+        name: "root",
+        index: 0,
+      },
+    ]);
   });
 
   it("hosts the active project's root and bootstraps again when the project changes", async () => {
@@ -310,10 +337,18 @@ describe("the app's extension hosts", () => {
     ).toBe(true);
   });
 
-  it("starts nothing when no installed extension ships a browser entry point", async () => {
-    stubServer([nodeExtension]);
+  it("starts nothing when no installed extension ships an entry point", async () => {
+    const unhosted = {
+      identifier: { value: "acme.none", _lower: "acme.none" },
+      name: "none",
+      publisher: "acme",
+      version: "1.0.0",
+      extensionKind: ["ui"],
+      activationEvents: [],
+    };
+    stubServer([unhosted]);
     await loadExtensionHostFlag();
-    const factory = transportFactory(pipeScanOf([nodeExtension]));
+    const factory = transportFactory(pipeScanOf([unhosted]));
     const host = makeHosts({ transports: factory.transports });
 
     const state = await host.rebootstrap();
@@ -322,7 +357,7 @@ describe("the app's extension hosts", () => {
     expect(factory.workers).toHaveLength(0);
     expect(factory.nodes).toHaveLength(0);
     // The dialog still describes what is installed.
-    expect(state.partition?.node).toEqual([nodeExtension]);
+    expect(state.partition?.unhosted).toHaveLength(1);
   });
 
   it("hosts an extension that prefers the workspace side in the browser worker", async () => {

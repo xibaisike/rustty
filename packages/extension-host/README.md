@@ -69,6 +69,7 @@ drift from the other unnoticed.
 | service | implemented | left to the unsupported policy |
 | ------- | ----------- | ------------------------------ |
 | `MainThreadDocuments` | `$tryOpenDocument`, `$trySaveDocument` | `$tryCreateDocument` |
+| `MainThreadBulkEdits` | `$tryApplyWorkspaceEdit` | `$tryApplyWorkspaceEditSequence` |
 | `MainThreadTextEditors` | `$tryShowTextDocument`, `$tryShowEditor`, `$tryHideEditor`, `$tryApplyEdits`, `$trySetSelections`, `$tryRevealRange`, `$trySetOptions`, `$trySetDecorations`, `$trySetDecorationsFast`, `$getDiffInformation`, `$registerTextEditorDecorationType`, `$removeTextEditorDecorationType` | `$tryInsertSnippet` |
 | `MainThreadClipboard` | `$readText`, `$writeText` | — |
 | `MainThreadCommands` | `$registerCommand`, `$unregisterCommand`, `$getCommands`, `$fireCommandActivationEvent`, `$executeCommand` | — |
@@ -108,6 +109,11 @@ What the implemented services leave out:
 
 - **Snippets.** Inserting a snippet is not implemented, so `$tryInsertSnippet`
   rejects rather than editing a document ttyx cannot expand.
+- **Workspace edits.** `$tryApplyWorkspaceEdit` applies the text edits of a
+  workspace edit to the documents they name, opening a document no editor shows
+  yet. The file operations of a workspace edit — creating, deleting or renaming
+  a file — are not performed: the text edits of such a call are applied, and the
+  call answers with whether they were.
 - **Context keys.** A context key an extension sets is recorded per session and
   read when a contributed keybinding's `when` clause is resolved, beside the
   keys the app reports for the surface the key was pressed in.

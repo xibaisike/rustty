@@ -16,7 +16,7 @@
     "build:fresh": "pnpm run build:xterm && pnpm run build",
     "check:safari14": "node scripts/check-safari14.mjs",
     "test": "vitest run",
-    "test:ui": "playwright test "
+    "test:ui": "playwright test"
   },
   "packageManager": "pnpm@12.15.0",
   "engines": {

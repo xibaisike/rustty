@@ -3,6 +3,7 @@ import { basename } from "node:path";
 import type { Notifier, RemoteUri } from "@ttyx/vscode-protocol";
 
 import {
+  activationEventsOf,
   asObject,
   ChannelClient,
   encodeUtf8,
@@ -223,7 +224,7 @@ export async function startSession({
       const id = extensionId(extension);
       if (!id) continue;
       activationEvents[String(id).toLowerCase()] =
-        asObject(extension)?.activationEvents ?? [];
+        activationEventsOf(extension);
       myExtensions.push(id);
     }
     const initData = {

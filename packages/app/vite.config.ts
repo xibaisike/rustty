@@ -152,14 +152,18 @@ function devServeLive(res: {
  * The layer polyfill must see the complete emitted sheet: it sizes its
  * specificity boosts from the most specific selector it finds, and the app's
  * unlayered SCSS must keep winning over kit utilities (both style entries
- * merge into the same `index-*.css`). A per-module transform would break that,
- * which is why this runs on the bundle rather than in Vite's CSS pipeline.
+ * merge into the same CSS asset — `build.cssCodeSplit: false`). A per-module
+ * transform would break that, which is why this runs on the bundle rather than
+ * in Vite's CSS pipeline.
  * Build-only: the dev server serves the two style entries as separate modules.
  */
 function safari14CompatCss(): Plugin {
   return {
     name: "ttyx-safari14-css",
     apply: "build",
+    // After `vite:css-post`: the CSS assets are emitted there, so a plugin
+    // ordered before it would find an empty bundle and leave @layer in place.
+    enforce: "post",
     async generateBundle(_options, bundle) {
       for (const item of Object.values(bundle)) {
         if (item.type !== "asset" || !item.fileName.endsWith(".css")) continue;
@@ -282,6 +286,13 @@ export default defineConfig({
   build: {
     sourcemap: isWatchMode,
     target: "safari14.1",
+    // One CSS asset for the whole app: the Safari 14 layer flatten
+    // (safari14CompatCss) sizes its specificity boosts from the sheet it is
+    // given, and unlayered rules only outrank the kit's layered utilities
+    // when both are flattened together. Split across assets (Vite's default),
+    // the kit's utilities get the boosts and the app's SCSS — which overrides
+    // them — is left behind.
+    cssCodeSplit: false,
     // Same reason as the argv sniff above: the flag can be lost between the
     // shell and Vite's parser, and a build that silently ran once would keep
     // serving the first build's hashed assets.

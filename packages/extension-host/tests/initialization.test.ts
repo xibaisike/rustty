@@ -171,6 +171,40 @@ describe("initialization data", () => {
     expect(() => authored.allExtensions.sort()).not.toThrow();
   });
 
+  it("activates an extension for the commands it contributes", () => {
+    const { extensions: authored } = authorInitData({
+      workspace,
+      extensions: [
+        {
+          identifier: { value: "acme.paths" },
+          main: "./out/extension.js",
+          activationEvents: [],
+          contributes: {
+            commands: [
+              { command: "acme.copy", title: "Copy" },
+              { command: "acme.copy.icon.files", title: "Copy" },
+              { title: "No command at all" },
+            ],
+          },
+        },
+      ],
+      uiKind: UiKind.Web,
+      version: "1.151.0",
+      remote: { authority: "ttyx" },
+      environment: {
+        appName: "ttyx",
+        appHost: "web",
+        appLanguage: "en",
+        appUriScheme: "vscode",
+      },
+      logsLocation: remoteUri("/logs"),
+    });
+
+    expect(authored.activationEvents).toEqual({
+      "acme.paths": ["onCommand:acme.copy", "onCommand:acme.copy.icon.files"],
+    });
+  });
+
   it("authors the workspace the initialize call is handed", () => {
     expect(workspace).toEqual({
       id: "workspace-id",

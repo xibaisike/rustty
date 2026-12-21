@@ -311,6 +311,10 @@ export async function startHostSession({
     editor.handlers.MainThreadDocuments,
   );
   registry.implement(
+    "MainThreadBulkEdits",
+    editor.handlers.MainThreadBulkEdits,
+  );
+  registry.implement(
     "MainThreadTextEditors",
     editor.handlers.MainThreadTextEditors,
   );
