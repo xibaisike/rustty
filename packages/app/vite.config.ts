@@ -102,6 +102,7 @@ function monacoStaticAssets(): Plugin {
     async closeBundle() {
       await cp(monacoArtifactDir, path.resolve(buildOutDir, "monaco"), {
         recursive: true,
+        dereference: true,
       });
     },
   };

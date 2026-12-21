@@ -12,7 +12,6 @@ import { onGlobalChord } from "../../hotkeys/globalChords";
 import { getEffectiveChords, isRecording } from "../../hotkeys/store";
 import type { HotkeyActionId } from "../../hotkeys/types";
 import { OUTPUT_PANEL_ID } from "../adapters/OutputPanel";
-import { TREE_VIEW_PANEL_ID } from "../adapters/TreeViewPanel";
 import { LAYOUT_ANIMATION_MS } from "../layoutAnimation";
 import { type OverlayHost, ShellLayoutModel } from "../models/ShellLayoutModel";
 import { onSidebarPanelRequest } from "../sidebarActions";
@@ -36,6 +35,7 @@ import {
   type InstanceSurfaceId,
   isInstanceSurface,
 } from "../surface/surfaceInstances";
+import { useSidebarPanelsVersion } from "../surface/useSidebarPanels";
 import { getZoneBody, paneHostOfElement, setZoneBody } from "../zone/zoneHosts";
 import { useRailPeekController } from "./RailPeekController";
 import {
@@ -97,14 +97,22 @@ function useShellLayoutResult() {
 
   // --- Session sidebar (left column): open at its width, or collapsed ---
   // The registry is static per boot, but which panels it yields for each rail
-  // depends on the left-rail membership — subscribing it here re-renders the
-  // shell when a panel is parked or returned.
+  // depends on the left-rail membership and on panels registering and leaving
+  // at runtime (the extension views) — subscribing both here re-renders the
+  // shell when a panel is parked, returned, added or dropped.
   const leftMembers = useSyncExternalStore(
     subscribeLeftRailMembers,
     getLeftRailMembers,
   );
-  const leftPanels = useMemo(() => getLeftRailPanels(), [leftMembers]);
-  const rightPanels = useMemo(() => getSurfacePanels(), [leftMembers]);
+  const panelsVersion = useSidebarPanelsVersion();
+  const leftPanels = useMemo(
+    () => getLeftRailPanels(),
+    [leftMembers, panelsVersion],
+  );
+  const rightPanels = useMemo(
+    () => getSurfacePanels(),
+    [leftMembers, panelsVersion],
+  );
 
   const setSidebarOpen = useCallback(
     (open: boolean) => {
@@ -303,20 +311,12 @@ function useShellLayoutResult() {
   );
 
   // The extension surfaces have no rail icons (their zone is the bottom
-  // one): their Mod+Shift+U / Mod+Shift+X chords are the icon's click,
-  // through the same toggle so the narrow overlay and the host bookkeeping
-  // behave identically.
+  // one): the Mod+Shift+U chord is the icon's click, through the same toggle
+  // so the narrow overlay and the host bookkeeping behave identically.
   useEffect(
     () =>
       onGlobalChord("output.toggle", () =>
         handleToggleSurface(OUTPUT_PANEL_ID),
-      ),
-    [handleToggleSurface],
-  );
-  useEffect(
-    () =>
-      onGlobalChord("ext-views.toggle", () =>
-        handleToggleSurface(TREE_VIEW_PANEL_ID),
       ),
     [handleToggleSurface],
   );

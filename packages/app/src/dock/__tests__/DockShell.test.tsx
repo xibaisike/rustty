@@ -345,10 +345,10 @@ describe("DockShell zone toggling", () => {
     ).toBe("false");
   });
 
-  test("Ctrl/Cmd+Shift+X switches the bottom zone to extension views and toggles it closed", () => {
+  test("a zone holding rail-hidden panels carries its own tab strip", () => {
     installGlobalChords();
     registerDefaultPanels();
-    for (const id of ["output", "ext-views"]) {
+    for (const id of ["output", "ext-view:ext.items"]) {
       registerSidebarPanel({
         ...makePanel(id),
         defaultZone: "bottom",
@@ -367,23 +367,25 @@ describe("DockShell zone toggling", () => {
         `[data-zone-panel-tab="${id}"]`,
       );
     expect(panelTab("output")?.getAttribute("aria-selected")).toBe("true");
-    expect(panelTab("ext-views")).not.toBeNull();
-    expect(right.querySelector('[aria-label="ext-views"]')).toBeNull();
+    expect(panelTab("ext-view:ext.items")).not.toBeNull();
+    expect(right.querySelector('[aria-label="ext-view:ext.items"]')).toBeNull();
 
-    // Both surfaces share the bottom zone: the chord swaps the shown one.
-    pressShiftKey("x");
+    fireEvent.click(panelTab("ext-view:ext.items") as HTMLElement);
     expect(queryByTestId("panel-output")).toBeNull();
     expect(
-      zoneAside(container, "bottom").contains(getByTestId("panel-ext-views")),
+      zoneAside(container, "bottom").contains(
+        getByTestId("panel-ext-view:ext.items"),
+      ),
     ).toBe(true);
-    expect(panelTab("ext-views")?.getAttribute("aria-selected")).toBe("true");
+    expect(panelTab("ext-view:ext.items")?.getAttribute("aria-selected")).toBe(
+      "true",
+    );
 
     fireEvent.click(panelTab("output") as HTMLElement);
     expect(getByTestId("panel-output")).toBeTruthy();
-    expect(queryByTestId("panel-ext-views")).toBeNull();
 
     pressShiftKey("u");
-    expect(queryByTestId("panel-ext-views")).toBeNull();
+    expect(queryByTestId("panel-output")).toBeNull();
     expect(
       zoneAside(container, "bottom").getAttribute("data-context-panel-open"),
     ).toBe("false");

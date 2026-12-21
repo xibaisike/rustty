@@ -192,7 +192,7 @@ describe("TreeViewPanel", () => {
   it("shows the empty state until an extension registers a view", async () => {
     openSurface(EDITOR_SURFACE_ID, MAIN);
     await ready();
-    render(<TreeViewPanel />);
+    render(<TreeViewPanel viewId={VIEW} />);
 
     expect(screen.getByText("No extension views")).toBeTruthy();
   });
@@ -201,7 +201,7 @@ describe("TreeViewPanel", () => {
     openSurface(EDITOR_SURFACE_ID, MAIN);
     const { socket, client } = await ready();
 
-    render(<TreeViewPanel />);
+    render(<TreeViewPanel viewId={VIEW} />);
     registerView(client);
     const pull = await answer(socket, [GROUP]);
 
@@ -221,7 +221,7 @@ describe("TreeViewPanel", () => {
     openSurface(EDITOR_SURFACE_ID, MAIN);
     const { socket, client } = await ready();
 
-    render(<TreeViewPanel />);
+    render(<TreeViewPanel viewId={VIEW} />);
     registerView(client);
     await answer(socket, [GROUP]);
 
@@ -246,7 +246,7 @@ describe("TreeViewPanel", () => {
     openSurface(EDITOR_SURFACE_ID, MAIN);
     const { socket, client } = await ready();
 
-    render(<TreeViewPanel />);
+    render(<TreeViewPanel viewId={VIEW} />);
     registerView(client);
     await answer(socket, [
       { ...GROUP, collapsibleState: 0, command: LEAF.command },
@@ -278,7 +278,7 @@ describe("TreeViewPanel", () => {
     openSurface(EDITOR_SURFACE_ID, MAIN);
     const { socket, client } = await ready();
 
-    render(<TreeViewPanel />);
+    render(<TreeViewPanel viewId={VIEW} />);
     registerView(client);
     await answer(socket, [
       { ...GROUP, collapsibleState: 0, checkbox: LEAF.checkbox },
@@ -302,7 +302,7 @@ describe("TreeViewPanel", () => {
     openSurface(EDITOR_SURFACE_ID, MAIN);
     const { socket, client } = await ready();
 
-    render(<TreeViewPanel />);
+    render(<TreeViewPanel viewId={VIEW} />);
     registerView(client);
     await answer(socket, [GROUP]);
     expect(item("group")).toBeTruthy();
@@ -318,7 +318,7 @@ describe("TreeViewPanel", () => {
     openSurface(EDITOR_SURFACE_ID, MAIN);
     const { socket, client } = await ready();
 
-    render(<TreeViewPanel />);
+    render(<TreeViewPanel viewId={VIEW} />);
     registerView(client);
     await answer(socket, [GROUP]);
 

@@ -36,6 +36,7 @@ import { registerProcessPortSections } from "../info/registerProcessPortSections
 import { registerSnapshotsSection } from "../info/registerSnapshotsSection";
 import type { ClientOptions, FlowControl } from "../terminal/xterm";
 import { registerExtPanels } from "../vscode/registerExtPanels";
+import { useExtTreeViewPanels } from "../vscode/useExtTreeViewPanels";
 import { WorkspacePanel } from "../workspace/WorkspacePanel";
 
 interface Props {
@@ -122,6 +123,10 @@ export function SessionLayout({
   flowControl,
 }: Props) {
   const config = { wsBase, tokenUrl, clientOptions, termOptions, flowControl };
+
+  // One surface per extension view, registered as the followed session's
+  // extensions contribute them and dropped when they go.
+  useExtTreeViewPanels();
 
   // Run side-effects only once (module-level singletons — safe to call again,
   // but a guard prevents spurious console.warn from the duplicate-id check).

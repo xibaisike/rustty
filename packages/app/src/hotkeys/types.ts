@@ -14,8 +14,7 @@ export type HotkeyActionId =
   | "terminal.find"
   | "search.focus"
   | "palette.open"
-  | "output.toggle"
-  | "ext-views.toggle";
+  | "output.toggle";
 
 export interface Chord {
   code: string;
@@ -48,7 +47,6 @@ export const HOTKEY_ACTIONS: readonly HotkeyAction[] = [
   { id: "search.focus", label: "Focus workspace search", group: "Search" },
   { id: "palette.open", label: "Command palette", group: "Search" },
   { id: "output.toggle", label: "Toggle output panel", group: "Layout" },
-  { id: "ext-views.toggle", label: "Toggle extension views", group: "Layout" },
 ];
 
 const DEFAULT_CODES: ReadonlyArray<
@@ -70,7 +68,6 @@ const DEFAULT_CODES: ReadonlyArray<
   ["search.focus", "KeyF", true],
   ["palette.open", "KeyP", true],
   ["output.toggle", "KeyU", true],
-  ["ext-views.toggle", "KeyX", true],
 ];
 
 const ACTION_IDS: ReadonlySet<string> = new Set(

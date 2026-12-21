@@ -11,6 +11,7 @@ import {
 } from "../../controller/SurfaceZonesController";
 import { getPanelById } from "../../surface/SidebarRegistry";
 import { isInstanceSurface } from "../../surface/surfaceInstances";
+import { useSidebarPanelsVersion } from "../../surface/useSidebarPanels";
 
 /** The zone's single-instance panels, in registration order. */
 const panelIdsInZone = (state: SurfaceZonesState, zone: SurfaceZone) =>
@@ -23,6 +24,9 @@ const panelIdsInZone = (state: SurfaceZonesState, zone: SurfaceZone) =>
  * has no icons to switch with, so it carries its own strip instead.
  */
 export function PanelTabsRow({ zone }: { zone: SurfaceZone }) {
+  // Panels register and leave at runtime (the extension views): the strip
+  // reads the registry during render, so it re-reads on every change.
+  useSidebarPanelsVersion();
   const panelIds = useSurfaceZones(
     useShallow((state) =>
       zoneShowsTabs(state, zone) ? [] : panelIdsInZone(state, zone),

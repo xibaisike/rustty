@@ -22,7 +22,6 @@ describe("hotkey catalog", () => {
       "search.focus",
       "palette.open",
       "output.toggle",
-      "ext-views.toggle",
     ]);
   });
 
@@ -52,12 +51,6 @@ describe("hotkey catalog", () => {
     expect(chords["palette.open"].code).toBe("KeyP");
     expect(chords["output.toggle"]).toMatchObject({
       code: "KeyU",
-      meta: true,
-      ctrl: false,
-      shift: true,
-    });
-    expect(chords["ext-views.toggle"]).toMatchObject({
-      code: "KeyX",
       meta: true,
       ctrl: false,
       shift: true,

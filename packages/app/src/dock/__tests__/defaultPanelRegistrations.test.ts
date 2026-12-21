@@ -25,15 +25,14 @@ describe("default panel registrations (sidebar-placement delta)", () => {
     // editor/diff/terminal: stage 3's multi-instance surfaces, registered so
     // zones can title them and the rail can list them (default right).
     // notebook: the agent-notebook surface (add-agent-notebook-mvp, 10.1).
-    // output/ext-views: what the followed session's extensions write and
-    // contribute (createOutputChannel / createTreeView).
+    // output: what the followed session's extensions write
+    // (createOutputChannel); the views they contribute register per view.
     expect(surfaces.map((p) => p.id)).toEqual([
       "info",
       "files",
       "search",
       "git",
       "output",
-      "ext-views",
       "editor",
       "diff",
       "terminal",
@@ -43,21 +42,19 @@ describe("default panel registrations (sidebar-placement delta)", () => {
       expect(
         panelDefaultZone(surface),
         `surface "${surface.id}" does not default to the right zone`,
-      ).toBe(["output", "ext-views"].includes(surface.id) ? "bottom" : "right");
+      ).toBe(surface.id === "output" ? "bottom" : "right");
     }
   });
 
-  test("the extension surfaces default to the bottom zone, off the rail", () => {
-    const ext = getSurfacePanels().filter((p) =>
-      ["output", "ext-views"].includes(p.id),
-    );
-    expect(ext).toHaveLength(2);
+  test("the extension output surface defaults to the bottom zone, off the rail", () => {
+    const ext = getSurfacePanels().filter((p) => p.id === "output");
+    expect(ext).toHaveLength(1);
     for (const surface of ext) {
       expect(panelDefaultZone(surface)).toBe("bottom");
       expect(surface.hiddenFromRail).toBe(true);
     }
     for (const surface of getSurfacePanels()) {
-      if (["output", "ext-views"].includes(surface.id)) continue;
+      if (surface.id === "output") continue;
       expect(surface.hiddenFromRail, surface.id).toBeFalsy();
     }
   });

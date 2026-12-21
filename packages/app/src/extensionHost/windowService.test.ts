@@ -74,14 +74,15 @@ function cancellation(): WindowCancellation & { cancel: () => void } {
 }
 
 describe("extension window service", () => {
-  it("refuses every prompt while no surface is mounted", () => {
+  it("answers every prompt as dismissed while no surface is mounted", async () => {
     const service = createExtensionWindowService();
 
-    expect(() => service.port.showMessage(messageRequest())).toThrow(/surface/);
-    expect(() => service.port.showQuickPick(quickPickRequest())).toThrow(
-      /surface/,
-    );
-    expect(() => service.port.showInput(inputRequest())).toThrow(/surface/);
+    expect(await service.port.showMessage(messageRequest())).toBeUndefined();
+    const session = service.port.showQuickPick(quickPickRequest());
+    session.setItems([quickPickItem(1, "a.txt")]);
+    session.setError("late");
+    expect(await session.result).toBeUndefined();
+    expect(await service.port.showInput(inputRequest())).toBeUndefined();
     expect(service.getSnapshot().prompts).toEqual([]);
   });
 

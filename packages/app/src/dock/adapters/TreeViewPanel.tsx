@@ -1,8 +1,9 @@
-// The dock's extension views panel: one section per view an extension
-// registered with `vscode.window.createTreeView`, its items pulled from the
+// The dock's surface for one extension view: the items of the view an
+// extension registered with `vscode.window.createTreeView`, pulled from the
 // extension host. Everything the user does here is reported back — expansion,
 // selection, checkbox state and visibility — so the extension's own view
-// state stays the truth it was written against.
+// state stays the truth it was written against. Which view a panel shows is
+// the registering surface's choice; the panel itself is registered per view.
 
 import { Checkbox, EmptyState, Icon } from "@ttyx/ui-kit";
 import {
@@ -22,8 +23,6 @@ import type {
   LspTreeView,
 } from "../../lsp/sessionManager";
 import { codiconIcon } from "./extStatusBarContent";
-
-export const TREE_VIEW_PANEL_ID = "ext-views";
 
 /** What one view currently shows: its items by parent, and what failed. */
 interface TreeData {
@@ -321,11 +320,12 @@ function TreeViewSection({
   );
 }
 
-/** Every view the followed session's extensions registered, as sections. */
-export function TreeViewPanel(): ReactElement {
+/** The one view this panel was registered for, as its section. */
+export function TreeViewPanel({ viewId }: { viewId: string }): ReactElement {
   const api = useExtTreeViews();
   const { presetId, path, views } = api;
-  if (presetId === null || path === null || views.length === 0) {
+  const view = views.find((candidate) => candidate.viewId === viewId);
+  if (presetId === null || path === null || view === undefined) {
     return (
       <EmptyState
         icon="node-tree"
@@ -336,15 +336,7 @@ export function TreeViewPanel(): ReactElement {
   }
   return (
     <div className="flex h-full min-h-0 flex-col overflow-y-auto">
-      {views.map((view) => (
-        <TreeViewSection
-          key={view.viewId}
-          view={view}
-          presetId={presetId}
-          path={path}
-          api={api}
-        />
-      ))}
+      <TreeViewSection view={view} presetId={presetId} path={path} api={api} />
     </div>
   );
 }
