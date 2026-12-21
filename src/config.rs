@@ -104,6 +104,8 @@ pub struct Config {
     /// events (one pattern per line; blank lines and `#` comments are
     /// skipped). Same syntax as the built-in prune list: `*`, `?`, `[abc]`,
     /// trailing `/` for directories, multi-segment patterns match anywhere.
+    /// Default: `$HOME/.rustty_ignore` (an absent default file is skipped;
+    /// an explicit flag naming an unreadable file fails startup).
     #[arg(long)]
     pub ignore_pattern: Option<PathBuf>,
 
@@ -306,6 +308,14 @@ impl Config {
         self.credential
             .as_ref()
             .map(|c| STANDARD.encode(c.as_bytes()))
+    }
+
+    /// The configured ignore pattern file, or `$HOME/.rustty_ignore` when the
+    /// flag was not given.
+    pub fn ignore_pattern(&self) -> PathBuf {
+        self.ignore_pattern
+            .clone()
+            .unwrap_or_else(default_ignore_pattern)
     }
 
     /// The configured snapshot directory, or the platform default when the
@@ -901,6 +911,16 @@ pub fn default_projects_parent() -> PathBuf {
     PathBuf::from("/")
 }
 
+/// Default ignore pattern file: `$HOME/.rustty_ignore`, falling back to the
+/// same root as `default_file_root()` when `HOME` is unset.
+pub fn default_ignore_pattern() -> PathBuf {
+    default_ignore_pattern_from(std::env::var_os("HOME"))
+}
+
+fn default_ignore_pattern_from(home: Option<std::ffi::OsString>) -> PathBuf {
+    default_file_root_from(home).join(".rustty_ignore")
+}
+
 /// Default snapshot root: `$XDG_DATA_HOME/rustty/snapshots` when set,
 /// `~/.local/share/rustty/snapshots` otherwise, with a temp-dir fallback for
 /// environments where neither variable exists.
@@ -1277,9 +1297,15 @@ mod tests {
             config.ignore_pattern,
             Some(PathBuf::from("/srv/.watchignore"))
         );
+        assert_eq!(config.ignore_pattern(), PathBuf::from("/srv/.watchignore"));
 
         let config = Config::try_parse_from(["rustty"]).expect("parse");
         assert!(config.ignore_pattern.is_none());
+        assert_eq!(config.ignore_pattern(), default_ignore_pattern());
+        assert_eq!(
+            default_ignore_pattern_from(Some(std::ffi::OsString::from("/home/u"))),
+            PathBuf::from("/home/u/.rustty_ignore")
+        );
     }
 
     #[test]

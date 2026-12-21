@@ -267,9 +267,9 @@ export function statusColors(entry: {
   color?: string;
   backgroundColor?: string;
 }): { color?: string; backgroundColor?: string } {
-  const backgroundColor = themeColor(entry.backgroundColor, BACKGROUND);
   const color =
-    themeColor(entry.color, FOREGROUND) ??
-    (backgroundColor !== undefined ? "var(--background)" : undefined);
-  return { color, backgroundColor };
+    themeColor(entry.color, FOREGROUND);
+  const backgroundColor = themeColor(entry.backgroundColor, BACKGROUND);
+
+  return { color, backgroundColor: color ? undefined : backgroundColor };
 }

@@ -1,12 +1,19 @@
 // biome-ignore-all lint/a11y/noNoninteractiveTabindex: the output scroller is a
 // tab stop on purpose — without it the keyboard cannot scroll the output.
-// The dock's output panel: a channel strip over the active channel's text.
+// The dock's output panel: a channel selector over the active channel's text.
 // Every intent belongs to the caller — the panel shows the channels and the
 // content it is handed, reports a selection by key, and offers the clear and
 // wrap actions only when the caller answers them. It keeps no channel state of
 // its own beyond where the reader is: new output scrolls the panel only while
 // they were already reading its end.
 import { useEffect, useRef, useState } from "react";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "../../components/select";
 import { useUiKitStrings } from "../../i18n";
 import { cn } from "../../lib/utils";
 
@@ -19,7 +26,7 @@ export interface DockOutputChannel {
   key: string;
   /** Visible name of the channel. Truncates rather than growing. */
   label: string;
-  /** What the channel belongs to; the tab's hover title. */
+  /** What the channel belongs to; the selector's hover title. */
   description?: string;
 }
 
@@ -42,10 +49,10 @@ export interface DockOutputProps {
 }
 
 /**
- * An output panel: the channels as tabs, the active channel's text below, and
- * the caller's actions at the header's end. Output that arrives while the
- * reader is at the end keeps the end in view; scrolling back pins the view
- * until they return to it.
+ * An output panel: the channels behind a selector (a plain label when there is
+ * only one), the active channel's text below, and the caller's actions at the
+ * header's end. Output that arrives while the reader is at the end keeps the
+ * end in view; scrolling back pins the view until they return to it.
  */
 export function DockOutput({
   channels,
@@ -119,25 +126,49 @@ export function DockOutput({
       data-output-follow={following}
     >
       <div className="ttyd-output__header">
-        <div
-          className="ttyd-output__channels"
-          role="tablist"
-          aria-label={strings.output.channelsLabel}
-        >
-          {channels.map((channel) => (
-            <button
-              key={channel.key}
-              type="button"
-              role="tab"
-              className="ttyd-output__channel"
-              data-output-channel={channel.key}
-              aria-selected={channel.key === activeKey}
-              title={channel.description ?? channel.label}
-              onClick={() => onSelect?.(channel.key)}
+        <div className="ttyd-output__channels">
+          {channels.length > 1 ? (
+            <Select
+              value={activeKey ?? undefined}
+              onValueChange={(key) => onSelect?.(key)}
             >
-              {channel.label}
-            </button>
-          ))}
+              <SelectTrigger
+                aria-label={strings.output.channelsLabel}
+                title={active?.description ?? active?.label}
+                className="min-w-0 max-w-[240px]"
+                data-output-selector=""
+              >
+                <SelectValue>
+                  {(current) =>
+                    channels.find((channel) => channel.key === current)
+                      ?.label ??
+                    current ??
+                    strings.output.channelsLabel
+                  }
+                </SelectValue>
+              </SelectTrigger>
+              <SelectContent align="start">
+                {channels.map((channel) => (
+                  <SelectItem
+                    key={channel.key}
+                    value={channel.key}
+                    data-output-channel={channel.key}
+                    title={channel.description ?? channel.label}
+                  >
+                    {channel.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          ) : active ? (
+            <span
+              className="ttyd-output__channel ttyd-output__channel--static"
+              data-output-channel={active.key}
+              title={active.description ?? active.label}
+            >
+              {active.label}
+            </span>
+          ) : null}
         </div>
         {onWrapChange || onClear ? (
           <div className="ttyd-output__actions">

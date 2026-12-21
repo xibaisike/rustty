@@ -56,4 +56,20 @@ describe("the extension display", () => {
       }).iconUrl,
     ).toBeNull();
   });
+
+  it("links an extension to its Open VSX detail page", () => {
+    expect(
+      extensionDisplay(description("/srv/extensions/acme.ui-1.0.0")).detailUrl,
+    ).toBe("https://open-vsx.org/extension/acme/ui");
+  });
+
+  it("reports no detail page for an identifier without a publisher", () => {
+    expect(
+      extensionDisplay({
+        identifier: { value: "ui" },
+        name: "ui",
+        version: "1.0.0",
+      }).detailUrl,
+    ).toBeNull();
+  });
 });

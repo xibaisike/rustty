@@ -11,9 +11,12 @@ import {
   subscribeReveal,
 } from "../../files/revealIntent";
 import { lspSessionManager } from "../../lsp/lspSessionManager";
-import { DEFAULT_PROJECT_ID, useProjects } from "../../projects/ProjectsController";
 import { useLspDocument } from "../../lsp/useLspDocument";
 import { useLspDocumentSymbols } from "../../lsp/useLspDocumentSymbols";
+import {
+  DEFAULT_PROJECT_ID,
+  useProjects,
+} from "../../projects/ProjectsController";
 import { useResolvedIconTheme } from "../../theme";
 import {
   createFileDownloadUrl,
@@ -24,6 +27,12 @@ import {
   saveFileText,
   type TextFile,
 } from "../../utils/fileApi";
+import {
+  fetchVscodeUserSettings,
+  isVscodeUserSettingsPath,
+  saveVscodeUserSettings,
+  subscribeVscodeUserSettingsChanged,
+} from "../../utils/vscodeUserSettings";
 import { glyphSelector } from "../common/ThemeIconImage";
 import { WarningIcon } from "../icons";
 import { monacoLanguageForPath } from "./languages";
@@ -51,14 +60,17 @@ export function FileEditor({ path, onPathNavigate }: Props) {
   // new root rather than saving one project's content into another's.
   const { activeId } = useProjects();
   const project = activeId ?? DEFAULT_PROJECT_ID;
+  const userSettings = isVscodeUserSettingsPath(path);
   const contentRef = useRef("");
   const baselineRef = useRef("");
   const etagRef = useRef("");
+  const dirtyRef = useRef(false);
   const saveRef = useRef<() => Promise<boolean>>(() => Promise.resolve(false));
   // Breadcrumb menus are the explorer's own listing: the level's siblings,
   // read fresh on open. Folders expand inside the menu; files open here.
   const loadPathSiblings = useCallback(
     async (directory: string) => {
+      if (userSettings) return [];
       const page = await fetchFileTree(project, directory);
       return page.entries.map((entry) => ({
         path: entry.path,
@@ -67,21 +79,24 @@ export function FileEditor({ path, onPathNavigate }: Props) {
         current: entry.path === path,
       }));
     },
-    [path, project],
+    [path, project, userSettings],
   );
-  const navigate = onPathNavigate ?? openFile;
+  const navigate = userSettings ? () => {} : (onPathNavigate ?? openFile);
 
   const resolvedIconTheme = useResolvedIconTheme();
 
   // The icon actions the hosted extensions contribute to this document's title
   // bar, placed by the same `when` clauses the workbench places them by.
   const language = monacoLanguageForPath(path);
-  const titleActions = useEditorTitleActions(path, language);
+  const titleActions = useEditorTitleActions(
+    userSettings ? "" : path,
+    language,
+  );
 
   // LSP attachment (change add-lsp-editor-integration, tasks 7.1–7.3):
   // reactive on catalog/enablement, released on unmount or path change. The
   // ref lets the save path notify without re-creating the callback per render.
-  const lsp = useLspDocument(path);
+  const lsp = useLspDocument(userSettings ? "" : path);
   const lspSymbols = useLspDocumentSymbols(lsp.binding);
   const lspHandleRef = useRef(lsp.handle);
   lspHandleRef.current = lsp.handle;
@@ -133,7 +148,9 @@ export function FileEditor({ path, onPathNavigate }: Props) {
       setSaveError(null);
       if (discardLocal) setConflict(false);
       try {
-        const file = await fetchFileText(project, path);
+        const file = userSettings
+          ? await fetchVscodeUserSettings()
+          : await fetchFileText(project, path);
         contentRef.current = file.content;
         baselineRef.current = file.content;
         etagRef.current = file.etag;
@@ -148,24 +165,33 @@ export function FileEditor({ path, onPathNavigate }: Props) {
         setLoadState({ status: "error", error: normalized });
       }
     },
-    [path, project],
+    [path, project, userSettings],
   );
 
   useEffect(() => {
     void load();
   }, [load]);
 
+  useEffect(() => {
+    if (!userSettings) return;
+    return subscribeVscodeUserSettingsChanged(() => {
+      if (!dirtyRef.current) void load();
+    });
+  }, [load, userSettings]);
+
   const save = useCallback(async (): Promise<boolean> => {
     if (!etagRef.current || saving || !dirty) return false;
     setSaving(true);
     setSaveError(null);
     try {
-      const result = await saveFileText(
-        project,
-        path,
-        contentRef.current,
-        etagRef.current,
-      );
+      const result = userSettings
+        ? await saveVscodeUserSettings(contentRef.current, etagRef.current)
+        : await saveFileText(
+            project,
+            path,
+            contentRef.current,
+            etagRef.current,
+          );
       etagRef.current = result.etag;
       baselineRef.current = contentRef.current;
       setDirty(false);
@@ -193,20 +219,19 @@ export function FileEditor({ path, onPathNavigate }: Props) {
     } finally {
       setSaving(false);
     }
-  }, [dirty, path, project, saving]);
+  }, [dirty, path, project, saving, userSettings]);
   saveRef.current = save;
 
   // The extension host's editor port (add-browser-extension-host, task 6.1)
   // sees this editor through the registry: the live Monaco objects, the
   // unsaved-changes marker, and the save above.
-  const dirtyRef = useRef(false);
   dirtyRef.current = dirty;
   const unregisterRef = useRef<(() => void) | null>(null);
   const onEditorReady = useCallback(
     (handle: CodeEditorHandle | null) => {
       unregisterRef.current?.();
       unregisterRef.current = null;
-      if (!handle) return;
+      if (!handle || userSettings) return;
       unregisterRef.current = editorRegistry.register({
         path,
         handle,
@@ -214,12 +239,14 @@ export function FileEditor({ path, onPathNavigate }: Props) {
         save: () => saveRef.current(),
       });
     },
-    [path],
+    [path, userSettings],
   );
 
   const overwrite = useCallback(async () => {
     try {
-      const current = await fetchFileText(project, path);
+      const current = userSettings
+        ? await fetchVscodeUserSettings()
+        : await fetchFileText(project, path);
       etagRef.current = current.etag;
       await save();
     } catch (error) {
@@ -227,7 +254,7 @@ export function FileEditor({ path, onPathNavigate }: Props) {
         error instanceof Error ? error.message : "Failed to overwrite file",
       );
     }
-  }, [path, project, save]);
+  }, [path, project, save, userSettings]);
 
   if (loadState.status === "loading") {
     return <PaneState spin>Loading {path}…</PaneState>;
@@ -268,11 +295,13 @@ export function FileEditor({ path, onPathNavigate }: Props) {
             <Button size="sm" variant="outline" onClick={() => void load()}>
               Retry
             </Button>
-            <Button asChild size="sm" variant="ghost">
-              <a href={createFileDownloadUrl(project, path)} download>
-                Download file
-              </a>
-            </Button>
+            {userSettings ? null : (
+              <Button asChild size="sm" variant="ghost">
+                <a href={createFileDownloadUrl(project, path)} download>
+                  Download file
+                </a>
+              </Button>
+            )}
           </div>
         </div>
       </div>

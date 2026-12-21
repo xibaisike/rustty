@@ -1,11 +1,19 @@
 import { Tab, Tabs } from "@ttyx/ui-kit";
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 
+import { openFile } from "../../../../dock/fileActions";
 import { appExtensionHosts } from "../../../../extensionHost/appHosts";
 import {
   extensionHostBuiltinRoot,
   extensionHostExtensionsRoot,
 } from "../../../../extensionHost/hostSessions";
+import { uninstallExtension } from "../../../../utils/vscodeGalleryApi";
+import {
+  configureVscodeUserSettings,
+  notifyVscodeUserSettingsChanged,
+  VSCODE_USER_SETTINGS_PATH,
+} from "../../../../utils/vscodeUserSettings";
+import { contributedConfiguration } from "./extensionConfiguration";
 import { type ExtensionRoots, extensionDisplay } from "./extensionDisplay";
 import { MarketplaceView } from "./MarketplaceView";
 
@@ -25,6 +33,8 @@ const KIND_TABS = [
 
 type KindTab = (typeof KIND_TABS)[number]["value"];
 
+type RowMutation = "configure" | "uninstall";
+
 /** The roots the resource route serves extension files from. */
 const roots = (): ExtensionRoots => ({
   extensionsRoot: extensionHostExtensionsRoot(),
@@ -35,10 +45,18 @@ function ExtensionRow({
   description,
   kind,
   reason,
+  pending,
+  failure,
+  onConfigure,
+  onUninstall,
 }: {
   description: unknown;
   kind?: string;
   reason?: string;
+  pending: RowMutation | null;
+  failure?: string;
+  onConfigure: (id: string) => void;
+  onUninstall: (id: string) => void;
 }) {
   const display = extensionDisplay(description, roots());
   return (
@@ -62,6 +80,55 @@ function ExtensionRow({
         </span>
         {reason === undefined ? null : (
           <span className="ttyd-settings__item-meta">{reason}</span>
+        )}
+        {failure === undefined ? null : (
+          <span
+            className="ttyd-settings__error"
+            role="alert"
+            data-testid={`extension-error-${display.id}`}
+          >
+            {failure}
+          </span>
+        )}
+      </div>
+      <div className="ttyd-settings__actions">
+        {pending !== null ? (
+          <span
+            className="ttyd-settings__hint"
+            data-testid={`extension-progress-${display.id}`}
+          >
+            {pending === "configure" ? "Configuring…" : "Uninstalling…"}
+          </span>
+        ) : (
+          <>
+            {display.detailUrl === null ? null : (
+              <a
+                className="ttyd-settings__button"
+                href={display.detailUrl}
+                target="_blank"
+                rel="noreferrer noopener"
+                data-testid={`extension-detail-${display.id}`}
+              >
+                Detail
+              </a>
+            )}
+            <button
+              type="button"
+              className="ttyd-settings__button"
+              data-testid={`extension-configure-${display.id}`}
+              onClick={() => onConfigure(display.id)}
+            >
+              Configure
+            </button>
+            <button
+              type="button"
+              className="ttyd-settings__button ttyd-settings__button--destructive"
+              data-testid={`extension-uninstall-${display.id}`}
+              onClick={() => onUninstall(display.id)}
+            >
+              Uninstall
+            </button>
+          </>
         )}
       </div>
     </li>
@@ -169,6 +236,79 @@ function InstalledView({
   hosts: ReturnType<typeof appExtensionHosts>;
 }) {
   const partition = state.partition;
+  const [pending, setPending] = useState<Record<string, RowMutation>>({});
+  const [failures, setFailures] = useState<Record<string, string>>({});
+
+  const uninstall = useCallback(
+    async (id: string) => {
+      setPending((current) => ({ ...current, [id]: "uninstall" }));
+      setFailures((current) => {
+        const next = { ...current };
+        delete next[id];
+        return next;
+      });
+      try {
+        const answered = await uninstallExtension(id);
+        const failed = answered.results.find((result) => !result.ok);
+        if (failed !== undefined) {
+          setFailures((current) => ({
+            ...current,
+            [id]: failed.error ?? "the extension could not be uninstalled",
+          }));
+          return;
+        }
+        await hosts.rebootstrap();
+      } catch (error) {
+        setFailures((current) => ({
+          ...current,
+          [id]: error instanceof Error ? error.message : String(error),
+        }));
+      } finally {
+        setPending((current) => {
+          const next = { ...current };
+          delete next[id];
+          return next;
+        });
+      }
+    },
+    [hosts],
+  );
+
+  const configure = useCallback(async (id: string, description: unknown) => {
+    setPending((current) => ({ ...current, [id]: "configure" }));
+    setFailures((current) => {
+      const next = { ...current };
+      delete next[id];
+      return next;
+    });
+    try {
+      const settings = contributedConfiguration(description);
+      if (Object.keys(settings).length > 0) {
+        await configureVscodeUserSettings(settings);
+        notifyVscodeUserSettingsChanged();
+      }
+      openFile(VSCODE_USER_SETTINGS_PATH);
+    } catch (error) {
+      setFailures((current) => ({
+        ...current,
+        [id]: error instanceof Error ? error.message : String(error),
+      }));
+    } finally {
+      setPending((current) => {
+        const next = { ...current };
+        delete next[id];
+        return next;
+      });
+    }
+  }, []);
+
+  const rowProps = (id: string, description: unknown) => ({
+    pending: pending[id] ?? null,
+    failure: failures[id],
+    onConfigure: (target: string) => void configure(target, description),
+    onUninstall: (target: string) => void uninstall(target),
+  });
+
   return (
     <>
       {state.unavailable !== null ? (
@@ -237,13 +377,17 @@ function InstalledView({
                   </p>
                 ) : (
                   <ul className="ttyd-settings__list">
-                    {extensions.map((description) => (
-                      <ExtensionRow
-                        key={extensionDisplay(description, roots()).id}
-                        description={description}
-                        kind={kind}
-                      />
-                    ))}
+                    {extensions.map((description) => {
+                      const id = extensionDisplay(description, roots()).id;
+                      return (
+                        <ExtensionRow
+                          key={id}
+                          description={description}
+                          kind={kind}
+                          {...rowProps(id, description)}
+                        />
+                      );
+                    })}
                   </ul>
                 )}
               </div>
@@ -258,13 +402,17 @@ function InstalledView({
                 with them.
               </p>
               <ul className="ttyd-settings__list">
-                {partition.unhosted.map(({ description, reason }) => (
-                  <ExtensionRow
-                    key={extensionDisplay(description, roots()).id}
-                    description={description}
-                    reason={reason}
-                  />
-                ))}
+                {partition.unhosted.map(({ description, reason }) => {
+                  const id = extensionDisplay(description, roots()).id;
+                  return (
+                    <ExtensionRow
+                      key={id}
+                      description={description}
+                      reason={reason}
+                      {...rowProps(id, description)}
+                    />
+                  );
+                })}
               </ul>
             </div>
           ) : null}

@@ -16,6 +16,18 @@ export interface ExtensionDisplay {
   readonly version: string;
   /** The manifest's icon, served by the extension resource route. */
   readonly iconUrl: string | null;
+  /** The extension's Open VSX detail page, or null when the id has no publisher. */
+  readonly detailUrl: string | null;
+}
+
+const OPEN_VSX_EXTENSION_BASE = "https://open-vsx.org/extension/";
+
+function detailUrl(id: string): string | null {
+  const dot = id.indexOf(".");
+  if (dot <= 0 || dot === id.length - 1) return null;
+  const namespace = id.slice(0, dot);
+  const name = id.slice(dot + 1);
+  return `${OPEN_VSX_EXTENSION_BASE}${encodeURIComponent(namespace)}/${encodeURIComponent(name)}`;
 }
 
 /**
@@ -58,5 +70,6 @@ export function extensionDisplay(
       directory !== "" && icon !== ""
         ? apiUrl(`/api/vscode/ext/${addressed}/${icon}`)
         : null,
+    detailUrl: detailUrl(id),
   };
 }

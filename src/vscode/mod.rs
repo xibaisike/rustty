@@ -8,6 +8,7 @@ pub(crate) mod routes;
 mod scan;
 #[cfg(test)]
 mod tests;
+mod user_settings;
 
 use crate::Config;
 use logs::{LogLine, Logs};

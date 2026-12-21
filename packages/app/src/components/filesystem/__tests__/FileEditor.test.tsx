@@ -32,6 +32,8 @@ import {
 } from "../../../testkit/kitMonaco";
 import * as fileApi from "../../../utils/fileApi";
 import type { LspServer } from "../../../utils/lspApi";
+import * as userSettingsApi from "../../../utils/vscodeUserSettings";
+import { VSCODE_USER_SETTINGS_PATH } from "../../../utils/vscodeUserSettings";
 import { FileEditor } from "../FileEditor";
 
 const { acquireMock, resolveUriMock } = vi.hoisted(() => ({
@@ -247,6 +249,90 @@ describe("FileEditor", () => {
 
     await waitFor(() =>
       expect(save).toHaveBeenCalledWith("docs", "src/main.rs", "next", "v1"),
+    );
+  });
+
+  it("loads and saves the VS Code user settings through its own endpoint", async () => {
+    const read = vi
+      .spyOn(userSettingsApi, "fetchVscodeUserSettings")
+      .mockResolvedValue({
+        path: "/srv/data/User/settings.json",
+        content: '{\n  "acme.ui.theme": "dark"\n}\n',
+        encoding: "utf-8",
+        size: 31,
+        mtime: "",
+        etag: "v1",
+      });
+    const save = vi
+      .spyOn(userSettingsApi, "saveVscodeUserSettings")
+      .mockResolvedValue({
+        path: "/srv/data/User/settings.json",
+        size: 35,
+        mtime: "",
+        etag: "v2",
+      });
+    const fetchText = vi.spyOn(fileApi, "fetchFileText");
+    const saveText = vi.spyOn(fileApi, "saveFileText");
+
+    render(<FileEditor path={VSCODE_USER_SETTINGS_PATH} />);
+    await screen.findByText("settings.json");
+
+    expect(read).toHaveBeenCalledTimes(1);
+    expect(fetchText).not.toHaveBeenCalled();
+    expect(latestCodeEditorProps()?.value).toBe(
+      '{\n  "acme.ui.theme": "dark"\n}\n',
+    );
+    expect(latestCodeEditorProps()?.language).toBe("json");
+
+    act(() =>
+      latestCodeEditorProps()?.onChange?.('{\n  "acme.ui.theme": "light"\n}\n'),
+    );
+    await waitFor(() =>
+      expect(
+        (screen.getByRole("button", { name: "Save" }) as HTMLButtonElement)
+          .disabled,
+      ).toBe(false),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+
+    await waitFor(() =>
+      expect(save).toHaveBeenCalledWith(
+        '{\n  "acme.ui.theme": "light"\n}\n',
+        "v1",
+      ),
+    );
+    expect(saveText).not.toHaveBeenCalled();
+  });
+
+  it("reloads the user settings when configure fills them", async () => {
+    vi.spyOn(userSettingsApi, "fetchVscodeUserSettings")
+      .mockResolvedValueOnce({
+        path: "/srv/data/User/settings.json",
+        content: "{}\n",
+        encoding: "utf-8",
+        size: 3,
+        mtime: "",
+        etag: "v1",
+      })
+      .mockResolvedValueOnce({
+        path: "/srv/data/User/settings.json",
+        content: '{\n  "acme.ui.theme": "dark"\n}\n',
+        encoding: "utf-8",
+        size: 31,
+        mtime: "",
+        etag: "v2",
+      });
+
+    render(<FileEditor path={VSCODE_USER_SETTINGS_PATH} />);
+    await screen.findByText("settings.json");
+    expect(latestCodeEditorProps()?.value).toBe("{}\n");
+
+    act(() => userSettingsApi.notifyVscodeUserSettingsChanged());
+
+    await waitFor(() =>
+      expect(latestCodeEditorProps()?.value).toBe(
+        '{\n  "acme.ui.theme": "dark"\n}\n',
+      ),
     );
   });
 

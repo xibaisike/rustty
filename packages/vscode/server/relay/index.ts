@@ -232,12 +232,20 @@ export async function startRelay({
     if (record.ended || !record.session) return;
     const params = asObject(frame?.params) ?? {};
     // A status item activation runs its command in the exthost; it is relay
-    // traffic, never forwarded to the language facade.
+    // traffic, never forwarded to the language facade. A command that fails —
+    // one the exthost never registered, or one that threw — is the
+    // extension's business, never the session's.
     if (
       frame?.method === STATUS_BAR_ACTIVATE_METHOD &&
       frame.id === undefined
     ) {
-      await record.session.mainThread.activateStatusBar(params.command);
+      try {
+        await record.session.mainThread.activateStatusBar(params.command);
+      } catch (error) {
+        log(
+          `VS Code relay: ${frame.method} failed: ${(error as Error | null)?.message ?? error}`,
+        );
+      }
       return;
     }
     // So is executing a command the extensions registered; this one answers.

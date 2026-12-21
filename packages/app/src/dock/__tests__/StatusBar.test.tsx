@@ -25,11 +25,13 @@ import {
   openSurface,
   resetSurfaceZonesStoreForTests,
 } from "../controller/SurfaceZonesController";
+import { onOutputChannelRequest } from "../outputChannelActions";
 import { resetSidebarRegistry } from "../surface/SidebarRegistry";
 import { EDITOR_SURFACE_ID } from "../surface/surfaceInstances";
 
 const harness = vi.hoisted(() => ({
   manager: null as unknown as LspSessionManager,
+  activateSidebarPanel: vi.fn(),
 }));
 
 vi.mock("../../lsp/lspSessionManager", () => ({
@@ -38,7 +40,12 @@ vi.mock("../../lsp/lspSessionManager", () => ({
   },
 }));
 
+vi.mock("../sidebarActions", () => ({
+  activateSidebarPanel: harness.activateSidebarPanel,
+}));
+
 const RUST = "rust-analyzer";
+const FACADE = "vscode";
 const ROOT = "/srv/workspace/repo";
 const MAIN = "repo/src/main.rs";
 
@@ -54,6 +61,15 @@ const RUST_SERVER: LspServer = {
   detected: "/usr/local/bin/rust-analyzer",
 };
 
+const FACADE_SERVER: LspServer = {
+  id: FACADE,
+  name: "VS Code extensions",
+  languages: { rs: "rust" },
+  initializationOptions: null,
+  install: null,
+  detected: "/srv/extensions/ttyx.language-facade-1.151.0",
+};
+
 let sockets: MockSocket[] = [];
 let clients: FakeClient[] = [];
 let user: ReturnType<typeof userEvent.setup>;
@@ -67,6 +83,7 @@ beforeEach(() => {
   __resetLspStatusForTests();
   __resetExtStatusBarForTests();
   __installLspCatalogForTests([RUST_SERVER]);
+  harness.activateSidebarPanel.mockClear();
   sockets = [];
   clients = [];
   harness.manager = new LspSessionManager({
@@ -350,6 +367,43 @@ describe("StatusBar menu actions", () => {
 
     await waitFor(() => expect(isLspEnabled(RUST)).toBe(true));
     expect(name()).toBe("rust-analyzer: connecting");
+  });
+});
+
+describe("StatusBar session log of the facade entry", () => {
+  it("opens the output panel on the facade channel instead of listing a log", async () => {
+    __installLspCatalogForTests([FACADE_SERVER]);
+    openSurface(EDITOR_SURFACE_ID, MAIN);
+    render(<StatusBar />);
+    await act(async () => {
+      harness.manager.acquire({
+        presetId: FACADE,
+        path: MAIN,
+        lspLanguageId: "rust",
+        initializationOptions: null,
+      });
+      sockets[0].ready(ROOT, "/srv/workspace");
+      await flush();
+      clients[0].resolveReady();
+      await flush();
+    });
+    expect(name()).toBe("VS Code extensions: ready");
+
+    await openMenu();
+    // The facade logs to an output channel, so the menu lists nothing inline.
+    expect(screen.queryByTestId("lsp-log-empty")).toBeNull();
+    expect(screen.queryByTestId("lsp-log")).toBeNull();
+
+    const requested: string[] = [];
+    const off = onOutputChannelRequest((name) => requested.push(name));
+    await user.click(screen.getByRole("menuitem", { name: "Session log" }));
+    off();
+
+    expect(requested).toEqual(["facade"]);
+    expect(harness.activateSidebarPanel).toHaveBeenCalledWith(
+      "right",
+      "output",
+    );
   });
 });
 

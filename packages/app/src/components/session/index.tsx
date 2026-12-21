@@ -36,6 +36,7 @@ import { registerProcessPortSections } from "../info/registerProcessPortSections
 import { registerSnapshotsSection } from "../info/registerSnapshotsSection";
 import type { ClientOptions, FlowControl } from "../terminal/xterm";
 import { registerExtPanels } from "../vscode/registerExtPanels";
+import { useExtOutputReveal } from "../vscode/useExtOutputReveal";
 import { useExtTreeViewPanels } from "../vscode/useExtTreeViewPanels";
 import { WorkspacePanel } from "../workspace/WorkspacePanel";
 
@@ -127,6 +128,9 @@ export function SessionLayout({
   // One surface per extension view, registered as the followed session's
   // extensions contribute them and dropped when they go.
   useExtTreeViewPanels();
+
+  // An extension's `show()` opens the output panel, mounted or not.
+  useExtOutputReveal();
 
   // Run side-effects only once (module-level singletons — safe to call again,
   // but a guard prevents spurious console.warn from the duplicate-id check).

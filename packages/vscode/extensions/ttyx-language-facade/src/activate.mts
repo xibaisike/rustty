@@ -9,12 +9,21 @@ import { createSession } from "./session.mts";
 
 export const ADDRESS_VARIABLE = "TTYX_LSP_FACADE";
 
+/** The output channel the facade's session log is written to; the editor's
+ * "Session log" opens it by this name. */
+export const CHANNEL_NAME = "facade";
+
 export interface StartFacadeOptions {
   vscode: typeof import("vscode");
   context?: ExtensionContext;
   version: string;
   env?: NodeJS.ProcessEnv;
   connect?: (target: RelayAddress) => Socket;
+}
+
+function reason(error: unknown): string {
+  const message = (error as { message?: unknown } | null | undefined)?.message;
+  return typeof message === "string" ? message : String(error);
 }
 
 export async function startFacade({
@@ -24,9 +33,21 @@ export async function startFacade({
   env = process.env,
   connect,
 }: StartFacadeOptions): Promise<Session | undefined> {
+  const channel = vscode.window.createOutputChannel(CHANNEL_NAME);
+  context?.subscriptions?.push(channel);
+  const log = (message: string): void =>
+    channel.appendLine(`[${new Date().toISOString()}] ${message}`);
+
   const address = env[ADDRESS_VARIABLE];
   const folder = vscode.workspace.workspaceFolders?.[0];
-  if (!address || !folder) return undefined;
+  if (!address) {
+    log(`no ${ADDRESS_VARIABLE} address: the editor did not start this session`);
+    return undefined;
+  }
+  if (!folder) {
+    log("no workspace folder is open");
+    return undefined;
+  }
   let stream: MessageStream;
   try {
     stream = await pairWithRelay({
@@ -34,10 +55,12 @@ export async function startFacade({
       root: folder.uri.toString(),
       connect,
     });
-  } catch {
+  } catch (error) {
+    log(`pairing with the relay at ${address} failed: ${reason(error)}`);
     return undefined;
   }
-  const session = createSession({ vscode, stream, version });
+  log(`paired with the relay at ${address} for ${folder.uri.toString()}`);
+  const session = createSession({ vscode, stream, version, log });
   context?.subscriptions?.push({ dispose: () => session.dispose() });
   return session;
 }
