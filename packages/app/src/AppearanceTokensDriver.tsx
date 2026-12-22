@@ -1,21 +1,23 @@
 import { useLayoutEffect } from "react";
 
-import { useAppearance, useTheme, useThemeCatalog } from "./theme";
 import {
-  defaultTheme,
-  resolveTheme,
-  resolveVariant,
-  tokensFor,
-} from "./themeResolution";
+  useAppearance,
+  useExtensionColorThemes,
+  useTheme,
+  useThemeCatalog,
+} from "./theme";
+import { resolveActiveVariant, tokensFor } from "./themeResolution";
 
 /**
- * Publishes the active catalog theme's chrome tokens onto the root element
- * (change register-builtin-theme-catalog, design D8): every token of the
- * resolved variant becomes an inline custom property `--<kebab-name>` on
+ * Publishes the active theme's chrome tokens onto the root element (change
+ * register-builtin-theme-catalog, design D8): every token of the resolved
+ * variant becomes an inline custom property `--<kebab-name>` on
  * `documentElement`, where it wins over the kit's static light/dark blocks.
- * When the default/inherited theme is active (or no catalog is loaded), the
- * effect publishes nothing and its cleanup removes exactly the properties it
- * set, so the kit's static blocks stay authoritative for the default chrome.
+ * The resolved theme spans the built-in catalog and installed extensions'
+ * color themes. When the default/inherited theme is active (or no theme
+ * resolves), the effect publishes nothing and its cleanup removes exactly the
+ * properties it set, so the kit's static blocks stay authoritative for the
+ * default chrome.
  *
  * Runs in a layout effect (pre-paint) and swaps inside the kit's
  * `oc-theme-switching` window, like the kit class toggle (`KitThemeDriver`),
@@ -24,6 +26,7 @@ import {
  */
 export function AppearanceTokensDriver() {
   const catalog = useThemeCatalog();
+  const extensionThemes = useExtensionColorThemes();
   const { theme } = useAppearance();
   const mode = useTheme();
 
@@ -31,9 +34,13 @@ export function AppearanceTokensDriver() {
   // Resolution is pure and the catalog's records keep their identity, so this
   // is a stable dependency: a catalog, theme, or mode change each resolve to
   // a different variant object, which is what the effect keys on.
-  const variant = themes
-    ? resolveVariant(resolveTheme(themes, theme), mode, defaultTheme(themes))
-    : null;
+  const variant =
+    resolveActiveVariant(
+      themes,
+      extensionThemes.map((record) => record.record),
+      theme,
+      mode,
+    )?.variant ?? null;
 
   useLayoutEffect(() => {
     const root = document.documentElement;

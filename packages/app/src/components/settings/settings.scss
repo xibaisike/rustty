@@ -565,14 +565,16 @@
   // ---- Appearance: theme + icon-theme cards ---------------------------------
 
   &__themes,
-  &__icon-themes {
+  &__icon-themes,
+  &__product-icon-themes {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(176px, 1fr));
     gap: 12px;
   }
 
   &__theme,
-  &__icon-theme {
+  &__icon-theme,
+  &__product-icon-theme {
     position: relative;
     display: block;
     border-radius: var(--radius-lg);
@@ -616,7 +618,8 @@
     }
   }
 
-  &__icon-theme {
+  &__icon-theme,
+  &__product-icon-theme {
     border: 1px solid var(--interactive-border);
     background: var(--interactive-hover);
     padding: 12px;
@@ -748,7 +751,8 @@
     }
   }
 
-  &__icon-theme-name {
+  &__icon-theme-name,
+  &__product-icon-name {
     display: block;
     font-size: 13px;
     font-weight: 600;
@@ -757,7 +761,8 @@
     padding-right: 22px;
   }
 
-  &__icon-theme-sample {
+  &__icon-theme-sample,
+  &__product-icon-sample {
     display: flex;
     align-items: center;
     gap: 10px;
@@ -771,6 +776,18 @@
     width: 20px;
     height: 20px;
     flex: 0 0 auto;
+  }
+
+  &__product-icon-glyph {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 20px;
+    height: 20px;
+    flex: 0 0 auto;
+    font-size: 16px;
+    line-height: 1;
+    color: var(--color-text);
   }
 
   // The catalog-degraded state: explanation plus the retry control.

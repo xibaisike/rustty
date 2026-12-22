@@ -35,6 +35,7 @@ import {
  */
 const CODICONS: Readonly<Record<string, IconName>> = {
   copy: "file-copy",
+  edit: "pencil",
   file: "file-2",
   files: "file-list-3",
   "file-text": "file-text",
@@ -42,6 +43,8 @@ const CODICONS: Readonly<Record<string, IconName>> = {
   "file-directory": "folder-2",
   folder: "folder-2",
   link: "external-link",
+  "new-file": "file-add",
+  "new-folder": "folder-add",
   "symbol-string": "braces",
   "symbol-file": "file-2",
   "go-to-file": "search",
@@ -49,6 +52,8 @@ const CODICONS: Readonly<Record<string, IconName>> = {
   note: "file-edit",
   "list-tree": "node-tree",
   "root-folder": "folder-open",
+  "root-folder-opened": "folder-open",
+  "folder-opened": "folder-open",
 };
 
 const FALLBACK_ICON: IconName = "file-2";
@@ -149,6 +154,7 @@ export function editorTitleActions({
       return {
         id: command,
         icon: (icon !== null && CODICONS[icon]) || FALLBACK_ICON,
+        codicon: icon ?? undefined,
         label: title,
         onSelect: () => {
           void hosts.executeCommand(command).catch((error: unknown) => {

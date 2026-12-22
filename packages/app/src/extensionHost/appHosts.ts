@@ -26,8 +26,22 @@ import {
   type HostApplication,
   type HostTransports,
 } from "@ttyx/vscode/browser";
-
-import { activeProjectId, subscribeActiveProject } from "../projects/projectsStore";
+import {
+  __resetExtensionColorThemesForTests,
+  extensionColorThemeModel,
+} from "../models/ExtensionColorThemeModel";
+import {
+  __resetExtensionIconThemesForTests,
+  extensionIconThemeModel,
+} from "../models/ExtensionIconThemeModel";
+import {
+  __resetProductIconThemesForTests,
+  productIconThemeModel,
+} from "../models/ProductIconThemeModel";
+import {
+  activeProjectId,
+  subscribeActiveProject,
+} from "../projects/projectsStore";
 import {
   apiUrl,
   getServerEndpoint,
@@ -221,7 +235,9 @@ export function createAppExtensionHosts(
     // is read at every bootstrap rather than captured once: a project
     // switch bootstraps again against the new root.
     fileRootUrl: () =>
-      apiUrl(`/api/files/root?project=${encodeURIComponent(activeProjectId())}`),
+      apiUrl(
+        `/api/files/root?project=${encodeURIComponent(activeProjectId())}`,
+      ),
     transports,
     createPorts: (folders: readonly WorkspaceFolder[]): ExtensionHostPorts => {
       const root = folders[0].uri;
@@ -283,8 +299,14 @@ export function createAppExtensionHosts(
   // A reader by reference (`useSyncExternalStore`) needs the same object until
   // something changes; the bootstrap mints a fresh state on every publish.
   let snapshot = bootstrap.state();
+  void extensionIconThemeModel.sync(snapshot.scan, roots);
+  void extensionColorThemeModel.sync(snapshot.scan, roots);
+  void productIconThemeModel.sync(snapshot.scan, roots);
   bootstrap.subscribe((state) => {
     snapshot = state;
+    void extensionIconThemeModel.sync(state.scan, roots);
+    void extensionColorThemeModel.sync(state.scan, roots);
+    void productIconThemeModel.sync(state.scan, roots);
   });
 
   const rebootstrap = async (): Promise<ExtensionHostState> => {
@@ -385,4 +407,7 @@ export function __resetAppExtensionHostsForTests(): void {
   stopProjectWatch?.();
   stopProjectWatch = null;
   current = null;
+  __resetExtensionIconThemesForTests();
+  __resetExtensionColorThemesForTests();
+  __resetProductIconThemesForTests();
 }

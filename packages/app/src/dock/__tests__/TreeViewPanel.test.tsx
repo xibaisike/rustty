@@ -3,6 +3,7 @@
 // action reported back. These tests drive the real model over mock sockets.
 import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { ProductIconProvider } from "@ttyx/ui-kit";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { FakeClient, flush, MockSocket } from "../../lsp/__tests__/testSupport";
 import { LspSessionManager } from "../../lsp/sessionManager";
@@ -215,6 +216,31 @@ describe("TreeViewPanel", () => {
         params: { viewId: VIEW, visible: true },
       },
     ]);
+  });
+
+  it("renders a product icon theme glyph for an otherwise unmapped item codicon", async () => {
+    openSurface(EDITOR_SURFACE_ID, MAIN);
+    const { socket, client } = await ready();
+
+    render(
+      <ProductIconProvider
+        resolver={(_name, codicon) =>
+          codicon === "symbol-constructor"
+            ? { character: "\ue003", fontFamily: "carbon" }
+            : null
+        }
+      >
+        <TreeViewPanel viewId={VIEW} />
+      </ProductIconProvider>,
+    );
+    registerView(client);
+    await answer(socket, [
+      { ...GROUP, themeIcon: { id: "symbol-constructor", color: null } },
+    ]);
+
+    const text = item("group")?.querySelector("svg text");
+    expect(text?.textContent).toBe("\ue003");
+    expect(text?.getAttribute("font-family")).toBe("carbon");
   });
 
   it("pulls an item's children when it is expanded, and says so", async () => {

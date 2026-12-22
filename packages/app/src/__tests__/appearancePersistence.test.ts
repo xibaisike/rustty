@@ -17,12 +17,14 @@ describe("appearance persistence v2", () => {
       mode: "dark",
       theme: "catppuccin",
       iconTheme: "symbols",
+      productIconTheme: "icons-carbon",
     });
 
     expect(loadAppearance()).toEqual({
       mode: "dark",
       theme: "catppuccin",
       iconTheme: "symbols",
+      productIconTheme: "icons-carbon",
     });
     // The stored payload carries the v2 shape.
     expect(
@@ -74,24 +76,51 @@ describe("appearance persistence v2", () => {
         mode: "dark",
         theme: "user:gone",
         iconTheme: "user:gone-icons",
+        productIconTheme: "user:gone-product-icons",
       }),
     );
     expect(loadAppearance()).toEqual({
       mode: "dark",
       theme: "user:gone",
       iconTheme: "user:gone-icons",
+      productIconTheme: "user:gone-product-icons",
     });
   });
 
-  test("a non-string theme or iconTheme degrades only that dimension", () => {
+  test("an older v2 payload without productIconTheme keeps its other selections", () => {
     window.localStorage.setItem(
       "ttyd-appearance",
-      JSON.stringify({ v: 2, mode: "light", theme: 42, iconTheme: null }),
+      JSON.stringify({
+        v: 2,
+        mode: "dark",
+        theme: "catppuccin",
+        iconTheme: "symbols",
+      }),
+    );
+    expect(loadAppearance()).toEqual({
+      mode: "dark",
+      theme: "catppuccin",
+      iconTheme: "symbols",
+      productIconTheme: DEFAULT_APPEARANCE.productIconTheme,
+    });
+  });
+
+  test("a non-string selection degrades only that dimension", () => {
+    window.localStorage.setItem(
+      "ttyd-appearance",
+      JSON.stringify({
+        v: 2,
+        mode: "light",
+        theme: 42,
+        iconTheme: null,
+        productIconTheme: false,
+      }),
     );
     expect(loadAppearance()).toEqual({
       mode: "light",
       theme: DEFAULT_APPEARANCE.theme,
       iconTheme: DEFAULT_APPEARANCE.iconTheme,
+      productIconTheme: DEFAULT_APPEARANCE.productIconTheme,
     });
   });
 
@@ -109,6 +138,7 @@ describe("appearance persistence v2", () => {
         mode: "dark",
         theme: "terax-default",
         iconTheme: DEFAULT_APPEARANCE.iconTheme,
+        productIconTheme: DEFAULT_APPEARANCE.productIconTheme,
       }),
     ).not.toThrow();
   });
@@ -130,6 +160,7 @@ describe("v1 → v2 migration", () => {
       mode: "dark",
       theme: "catppuccin",
       iconTheme: "webstorm",
+      productIconTheme: DEFAULT_APPEARANCE.productIconTheme,
     });
   });
 
@@ -148,6 +179,7 @@ describe("v1 → v2 migration", () => {
       mode: "system",
       theme: "terax-default",
       iconTheme: "webstorm",
+      productIconTheme: DEFAULT_APPEARANCE.productIconTheme,
     });
   });
 
@@ -161,6 +193,7 @@ describe("v1 → v2 migration", () => {
       mode: "dark",
       theme: "nord",
       iconTheme: DEFAULT_APPEARANCE.iconTheme,
+      productIconTheme: DEFAULT_APPEARANCE.productIconTheme,
     });
   });
 
@@ -174,6 +207,7 @@ describe("v1 → v2 migration", () => {
       mode: "dark",
       theme: "user:gone",
       iconTheme: DEFAULT_APPEARANCE.iconTheme,
+      productIconTheme: DEFAULT_APPEARANCE.productIconTheme,
     });
   });
 

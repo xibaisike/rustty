@@ -4,6 +4,8 @@ import {
   DialogDescription,
   DialogHeader,
   DialogTitle,
+  Icon,
+  ProductIconProvider,
   Switch,
   useConfirmDialog,
 } from "@ttyx/ui-kit";
@@ -14,6 +16,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { DEFAULT_PRODUCT_ICON_THEME_ID } from "../../appearancePersistence";
 import { RailSurfacesSection } from "../../dock/components/rail/RailSurfacesDialog";
 import type { SidebarPanelDef } from "../../dock/surface/SidebarRegistry";
 import { themeCatalogModel } from "../../models/ThemeCatalogModel";
@@ -22,19 +25,31 @@ import {
   type AppearanceMode,
   setIconTheme,
   setMode,
+  setProductIconTheme,
   setTheme,
   useAppearance,
+  useExtensionColorThemes,
+  useExtensionIconThemes,
+  useExtensionProductIconThemes,
   useTheme,
   useThemeCatalog,
 } from "../../theme";
 import {
   defaultTheme,
+  iconGlyphUrl,
+  mergeIconThemes,
+  mergeThemes,
   resolveFileGlyph,
   resolveFolderGlyph,
   resolveVariant,
   terminalPaletteFor,
 } from "../../themeResolution";
-import type { IconThemeRecord, ThemeRecord } from "../../utils/themeApi";
+import type {
+  IconThemeRecord,
+  ProductIconGlyph,
+  ProductIconThemeRecord,
+  ThemeRecord,
+} from "../../utils/themeApi";
 import { ThemeIconImage } from "../common/ThemeIconImage";
 import { AgentsSection } from "./sections/agents/AgentsSection";
 import { ExtensionsSection } from "./sections/extensions/ExtensionsSection";
@@ -218,7 +233,7 @@ export const SETTINGS_SECTIONS: ReadonlyArray<{
     id: "appearance",
     label: "Appearance",
     group: "Personalize",
-    description: "Mode, color theme, and file icon theme.",
+    description: "Mode, color theme, file icon theme, and product icon theme.",
   },
   {
     id: "features",
@@ -469,9 +484,99 @@ function IconThemeCard({ theme }: { theme: IconThemeRecord }) {
             key={glyphId}
             themeId={theme.id}
             glyphId={glyphId}
+            url={iconGlyphUrl(theme, glyphId) ?? undefined}
             className="ttyd-settings__icon-theme-glyph"
           />
         ))}
+      </span>
+    </button>
+  );
+}
+
+const PRODUCT_ICON_SAMPLES = [
+  "files",
+  "search",
+  "source-control",
+  "settings-gear",
+  "terminal",
+  "account",
+] as const;
+
+const DEFAULT_PRODUCT_ICON_SAMPLES = [
+  "node-tree",
+  "search",
+  "git-branch",
+  "terminal-box",
+  "user",
+] as const;
+
+function productGlyphStyle(glyph: ProductIconGlyph): CSSProperties {
+  return {
+    fontFamily: glyph.fontFamily,
+    fontWeight: glyph.fontWeight as CSSProperties["fontWeight"],
+    fontStyle: glyph.fontStyle as CSSProperties["fontStyle"],
+  };
+}
+
+/**
+ * One product-icon-theme option in the Appearance radiogroup. Extension themes
+ * sample their own font glyphs; the default card samples the kit sprites.
+ */
+function ProductIconThemeCard({
+  id,
+  name,
+  theme,
+}: {
+  id: string;
+  name: string;
+  theme?: ProductIconThemeRecord;
+}) {
+  const { productIconTheme: selected } = useAppearance();
+  const isSelected = id === selected;
+  const samples = theme
+    ? PRODUCT_ICON_SAMPLES.flatMap((codicon) => {
+        const glyph = theme.glyphs[codicon];
+        return glyph ? [glyph] : [];
+      })
+    : [];
+
+  return (
+    <button
+      type="button"
+      role="radio"
+      aria-checked={isSelected}
+      className={
+        isSelected
+          ? "ttyd-settings__product-icon-theme ttyd-settings__product-icon-theme--selected"
+          : "ttyd-settings__product-icon-theme"
+      }
+      aria-label={`${name} product icon theme`}
+      onClick={() => setProductIconTheme(id)}
+    >
+      <span className="ttyd-settings__product-icon-name">{name}</span>
+      <span className="ttyd-settings__product-icon-sample">
+        {theme ? (
+          samples.map((glyph, index) => (
+            <span
+              key={`${glyph.fontFamily}-${index}`}
+              className="ttyd-settings__product-icon-glyph"
+              style={productGlyphStyle(glyph)}
+              aria-hidden="true"
+            >
+              {glyph.character}
+            </span>
+          ))
+        ) : (
+          <ProductIconProvider resolver={null}>
+            {DEFAULT_PRODUCT_ICON_SAMPLES.map((sample) => (
+              <Icon
+                key={sample}
+                name={sample}
+                className="ttyd-settings__product-icon-glyph"
+              />
+            ))}
+          </ProductIconProvider>
+        )}
       </span>
     </button>
   );
@@ -500,9 +605,16 @@ function CatalogUnavailable({ message }: { message: string | null }) {
 function AppearanceSection() {
   const { mode } = useAppearance();
   const catalog = useThemeCatalog();
+  const extensionIconThemes = useExtensionIconThemes();
+  const extensionColorThemes = useExtensionColorThemes();
+  const productIconThemes = useExtensionProductIconThemes();
   const [query, setQuery] = useState("");
 
-  const themes = catalog.themes?.themes ?? [];
+  const themes = mergeThemes(
+    catalog.themes,
+    extensionColorThemes.map((theme) => theme.record),
+  );
+  const iconThemes = mergeIconThemes(catalog.iconThemes, extensionIconThemes);
   const normalizedQuery = query.trim().toLowerCase();
   const filteredThemes = normalizedQuery
     ? themes.filter(
@@ -595,12 +707,40 @@ function AppearanceSection() {
             role="radiogroup"
             aria-labelledby="icon-theme-label"
           >
-            {(catalog.iconThemes?.iconThemes ?? []).map((theme) => (
+            {iconThemes.map((theme) => (
               <IconThemeCard key={theme.id} theme={theme} />
             ))}
           </div>
         </>
       )}
+      {productIconThemes.length > 0 ? (
+        <>
+          <h3
+            className="ttyd-settings__section-label"
+            id="product-icon-theme-label"
+          >
+            Product icon theme
+          </h3>
+          <div
+            className="ttyd-settings__product-icon-themes"
+            role="radiogroup"
+            aria-labelledby="product-icon-theme-label"
+          >
+            <ProductIconThemeCard
+              id={DEFAULT_PRODUCT_ICON_THEME_ID}
+              name="Default"
+            />
+            {productIconThemes.map((theme) => (
+              <ProductIconThemeCard
+                key={theme.id}
+                id={theme.id}
+                name={theme.name}
+                theme={theme}
+              />
+            ))}
+          </div>
+        </>
+      ) : null}
     </div>
   );
 }

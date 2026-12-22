@@ -18,6 +18,8 @@ const root = resolve(__dirname, "..");
 const KIT_AUTHORED: Record<string, string> = {
   "src/index.ts": "the kit's own public entry",
   "src/i18n.tsx": "UiKitProvider seam replacing @/lib/i18n",
+  "src/icon/productIcons.tsx":
+    "product icon theme context and resolver seam, kit-authored over the sprite Icon",
   "src/lib/device.ts": "inlined UA check replacing @/lib/device",
   "src/styles.css": "style entry composing the ported sheets",
   "src/surfaces/hover-action-row.tsx":

@@ -5,12 +5,15 @@ import { act } from "react";
 import { describe, expect, it } from "vitest";
 import { computedColorToHex } from "../src/monaco/color";
 import {
+  __resetEditorThemesForTests,
   __resetKitThemeWatchers,
   currentKitThemeName,
   defineKitThemes,
   ensureKitThemeRuntime,
   KIT_THEME_DARK,
   KIT_THEME_LIGHT,
+  registerEditorTheme,
+  setActiveEditorTheme,
 } from "../src/monaco/themes";
 import { createStubRuntime } from "./monaco-stub";
 
@@ -142,6 +145,66 @@ describe("kit themes", () => {
     expect(currentKitThemeName()).toBe(KIT_THEME_DARK);
     document.documentElement.classList.remove("dark");
     expect(currentKitThemeName()).toBe(KIT_THEME_LIGHT);
+  });
+
+  it("registers a custom theme and activates it on a live runtime", () => {
+    const runtime = createStubRuntime();
+    ensureKitThemeRuntime(runtime);
+    registerEditorTheme("ttyx-ext-acme", {
+      base: "vs-dark",
+      inherit: true,
+      rules: [{ token: "comment", foreground: "#6e7781" }],
+      colors: { "editor.background": "#0d1117" },
+    });
+    setActiveEditorTheme("ttyx-ext-acme");
+
+    expect(runtime.editor.defineTheme).toHaveBeenCalledWith("ttyx-ext-acme", {
+      base: "vs-dark",
+      inherit: true,
+      rules: [{ token: "comment", foreground: "#6e7781" }],
+      colors: { "editor.background": "#0d1117" },
+    });
+    expect(runtime.editor.setTheme).toHaveBeenLastCalledWith("ttyx-ext-acme");
+
+    // A class toggle re-applies the custom theme, not the kit theme.
+    document.documentElement.classList.add("dark");
+    expect(runtime.editor.setTheme).toHaveBeenLastCalledWith("ttyx-ext-acme");
+
+    setActiveEditorTheme(null);
+    expect(runtime.editor.setTheme).toHaveBeenLastCalledWith(KIT_THEME_DARK);
+    document.documentElement.classList.remove("dark");
+    __resetKitThemeWatchers(runtime);
+    __resetEditorThemesForTests();
+  });
+
+  it("applies a custom theme to a runtime themed after registration", () => {
+    registerEditorTheme("ttyx-ext-acme", {
+      base: "vs",
+      inherit: true,
+      rules: [],
+      colors: {},
+    });
+    setActiveEditorTheme("ttyx-ext-acme");
+
+    // A runtime themed later defines the custom theme and activates it.
+    const runtime = createStubRuntime();
+    ensureKitThemeRuntime(runtime);
+    expect(runtime.editor.defineTheme).toHaveBeenCalledWith(
+      "ttyx-ext-acme",
+      expect.anything(),
+    );
+    expect(runtime.editor.setTheme).toHaveBeenLastCalledWith("ttyx-ext-acme");
+    __resetKitThemeWatchers(runtime);
+    __resetEditorThemesForTests();
+  });
+
+  it("ignores an unregistered active theme name", () => {
+    const runtime = createStubRuntime();
+    ensureKitThemeRuntime(runtime);
+    setActiveEditorTheme("github-light");
+    expect(runtime.editor.setTheme).toHaveBeenLastCalledWith(KIT_THEME_LIGHT);
+    __resetKitThemeWatchers(runtime);
+    __resetEditorThemesForTests();
   });
 
   it("mirrors theme variables onto the context view shadow host", async () => {

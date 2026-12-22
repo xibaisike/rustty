@@ -95,6 +95,7 @@ describe("the editor title's contributed actions", () => {
     expect(actions[0].id).toBe("acme.copy");
     expect(actions[0].label).toBe("Copy Absolute Path");
     expect(actions[0].icon).toBe("file-list-3");
+    expect(actions[0].codicon).toBe("files");
     actions[0].onSelect?.();
     await vi.waitFor(() => expect(execute).toHaveBeenCalledWith("acme.copy"));
   });
@@ -130,6 +131,9 @@ describe("the editor title's contributed actions", () => {
     });
 
     expect(actionsOf(hosts).map((action) => action.icon)).toEqual(["file-2"]);
+    expect(actionsOf(hosts).map((action) => action.codicon)).toEqual([
+      "location",
+    ]);
   });
 
   it("answers the document keys an item's clause reads", () => {
@@ -139,7 +143,9 @@ describe("the editor title's contributed actions", () => {
           identifier: { value: "acme.paths" },
           main: "./out/extension.js",
           contributes: {
-            commands: [{ command: "acme.copy", title: "Copy", icon: "$(copy)" }],
+            commands: [
+              { command: "acme.copy", title: "Copy", icon: "$(copy)" },
+            ],
             menus: {
               "editor/title": [
                 {

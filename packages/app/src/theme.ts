@@ -6,20 +6,37 @@ import {
   loadAppearance,
   saveAppearance,
 } from "./appearancePersistence";
+import type { ExtensionColorTheme } from "./extensionHost/colorThemes";
+import {
+  type ExtensionColorThemeSnapshot,
+  extensionColorThemeModel,
+} from "./models/ExtensionColorThemeModel";
+import {
+  type ExtensionIconThemeSnapshot,
+  extensionIconThemeModel,
+} from "./models/ExtensionIconThemeModel";
+import {
+  type ProductIconThemeSnapshot,
+  productIconThemeModel,
+} from "./models/ProductIconThemeModel";
 import {
   type ThemeCatalogSnapshot,
   themeCatalogModel,
 } from "./models/ThemeCatalogModel";
 import {
-  defaultTheme,
   FALLBACK_TERMINAL_PALETTES,
   type ResolvedMode,
-  resolveIconTheme,
-  resolveTheme,
-  resolveVariant,
+  resolveActiveVariant,
+  resolveIconThemeFrom,
+  resolveProductIconThemeFrom,
   terminalPaletteFor,
 } from "./themeResolution";
-import type { CatalogThemeVariant, IconThemeRecord } from "./utils/themeApi";
+import type {
+  CatalogThemeVariant,
+  IconThemeRecord,
+  ProductIconThemeRecord,
+  ThemeRecord,
+} from "./utils/themeApi";
 
 /**
  * The appearance store: the single source of truth for the app's appearance
@@ -46,6 +63,8 @@ export interface AppearanceState {
   theme: string;
   /** Selected catalog icon-theme id (`icon-themes.json`). */
   iconTheme: string;
+  /** Selected extension product-icon-theme id; `default` keeps kit sprites. */
+  productIconTheme: string;
 }
 
 const MEDIA_QUERY = "(prefers-color-scheme: dark)";
@@ -80,12 +99,22 @@ window.matchMedia?.(MEDIA_QUERY)?.addEventListener?.("change", () => {
 themeCatalogModel.subscribe(() => {
   for (const listener of listeners) listener();
 });
+extensionIconThemeModel.subscribe(() => {
+  for (const listener of listeners) listener();
+});
+extensionColorThemeModel.subscribe(() => {
+  for (const listener of listeners) listener();
+});
+productIconThemeModel.subscribe(() => {
+  for (const listener of listeners) listener();
+});
 
 function setState(next: AppearanceState): void {
   if (
     next.mode === state.mode &&
     next.theme === state.theme &&
-    next.iconTheme === state.iconTheme
+    next.iconTheme === state.iconTheme &&
+    next.productIconTheme === state.productIconTheme
   ) {
     return;
   }
@@ -125,16 +154,22 @@ function paletteForVariant(variant: CatalogThemeVariant): ITheme {
 /**
  * The resolved terminal palette for the selected theme and (by default) the
  * derived appearance. An explicit variant argument keeps the historical
- * single-argument call sites working. Until the catalog is ready — and for
- * themes without a variant for the mode — the default resolution of
+ * single-argument call sites working. Resolution spans the built-in catalog
+ * and the installed extensions' color themes; until any theme resolves — and
+ * for themes without a variant for the mode — the default resolution of
  * `themeResolution` applies (the default theme's variant, else the legacy
  * fallback palettes when there is no catalog at all).
  */
 export function getTerminalTheme(mode: AppTheme = activeTheme): ITheme {
   const catalog = themeCatalogModel.getSnapshot().themes;
-  if (!catalog) return FALLBACK_TERMINAL_PALETTES[mode];
-  const theme = resolveTheme(catalog, state.theme);
-  return paletteForVariant(resolveVariant(theme, mode, defaultTheme(catalog)));
+  const active = resolveActiveVariant(
+    catalog,
+    extensionColorThemeRecords(),
+    state.theme,
+    mode,
+  );
+  if (!active) return FALLBACK_TERMINAL_PALETTES[mode];
+  return paletteForVariant(active.variant);
 }
 
 export function setMode(mode: AppearanceMode): void {
@@ -157,6 +192,15 @@ export function setTheme(theme: string): void {
  */
 export function setIconTheme(iconTheme: string): void {
   setState({ ...state, iconTheme });
+}
+
+/**
+ * Selects the product icon theme (an extension product-icon-theme id, or
+ * `default` for the kit's sprite icons). Unknown or withdrawn ids fall back to
+ * the sprites at render time.
+ */
+export function setProductIconTheme(productIconTheme: string): void {
+  setState({ ...state, productIconTheme });
 }
 
 /** Flip-and-pin: writes the explicit mode opposite the rendered appearance. */
@@ -200,15 +244,77 @@ export function useThemeCatalog(): ThemeCatalogSnapshot {
   );
 }
 
+/** The installed extensions' icon themes for React. */
+export function useExtensionIconThemes(): readonly IconThemeRecord[] {
+  return useSyncExternalStore(
+    extensionIconThemeModel.subscribe,
+    getExtensionIconThemes,
+    getExtensionIconThemes,
+  );
+}
+
+function getExtensionIconThemes(): ExtensionIconThemeSnapshot["iconThemes"] {
+  return extensionIconThemeModel.getSnapshot().iconThemes;
+}
+
+/** The installed extensions' color themes (full records) for React. */
+export function useExtensionColorThemes(): readonly ExtensionColorTheme[] {
+  return useSyncExternalStore(
+    extensionColorThemeModel.subscribe,
+    getExtensionColorThemes,
+    getExtensionColorThemes,
+  );
+}
+
+function getExtensionColorThemes(): ExtensionColorThemeSnapshot["themes"] {
+  return extensionColorThemeModel.getSnapshot().themes;
+}
+
+/** The records the resolution helpers key on, derived from the color model. */
+function extensionColorThemeRecords(): readonly ThemeRecord[] {
+  return extensionColorThemeModel
+    .getSnapshot()
+    .themes.map((theme) => theme.record);
+}
+
 /**
- * The active icon theme's catalog record, resolved through the store's
- * selection; `null` while the catalog is unavailable (callers paint the
- * kit's generic sprite glyphs then). Referentially stable between catalog
- * and selection changes.
+ * The active icon theme's record, resolved across the built-in catalog and
+ * installed extensions through the store's selection; `null` while no
+ * available theme matches (callers paint the kit's generic sprite glyphs
+ * then). Referentially stable between catalog, extension and selection
+ * changes.
  */
 export function useResolvedIconTheme(): IconThemeRecord | null {
   const snapshot = useThemeCatalog();
+  const extensionThemes = useExtensionIconThemes();
   const { iconTheme } = useAppearance();
-  if (snapshot.status !== "ready" || !snapshot.iconThemes) return null;
-  return resolveIconTheme(snapshot.iconThemes, iconTheme) ?? null;
+  return resolveIconThemeFrom(
+    snapshot.status === "ready" ? snapshot.iconThemes : null,
+    extensionThemes,
+    iconTheme,
+  );
+}
+
+/** The installed extensions' product icon themes for React. */
+export function useExtensionProductIconThemes(): readonly ProductIconThemeRecord[] {
+  return useSyncExternalStore(
+    productIconThemeModel.subscribe,
+    getExtensionProductIconThemes,
+    getExtensionProductIconThemes,
+  );
+}
+
+function getExtensionProductIconThemes(): ProductIconThemeSnapshot["productIconThemes"] {
+  return productIconThemeModel.getSnapshot().productIconThemes;
+}
+
+/**
+ * The active extension product icon theme, resolved through the store's
+ * selection; `null` for the built-in default or a withdrawn selection.
+ * Referentially stable between extension and selection changes.
+ */
+export function useResolvedProductIconTheme(): ProductIconThemeRecord | null {
+  const extensionThemes = useExtensionProductIconThemes();
+  const { productIconTheme } = useAppearance();
+  return resolveProductIconThemeFrom(extensionThemes, productIconTheme);
 }

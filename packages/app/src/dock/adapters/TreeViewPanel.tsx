@@ -259,7 +259,8 @@ function TreeViewSection({
             </span>
             {icon ? (
               <Icon
-                name={icon.icon}
+                name={icon.icon ?? undefined}
+                codicon={icon.codicon}
                 className={`size-3.5 ${icon.spin ? "animate-spin" : ""}`}
               />
             ) : null}

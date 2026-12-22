@@ -28,21 +28,6 @@ export type {
 // same anatomy around its own message.
 export { EditorHeader } from "./editor-header";
 export type { AmdRequire, MonacoLoader, MonacoRuntime } from "./loader";
-export type {
-  IEditorAction,
-  IEditorDecorationsCollection,
-  IEditorOptions,
-  IMarkdownString,
-  IModelContentChangeEvent,
-  IModelDecorationOptions,
-  IModelDeltaDecoration,
-  IRange,
-  ISelection,
-  IStandaloneCodeEditor,
-  ITextModel,
-  ITextModelUpdateOptions,
-  Uri,
-} from "./monaco-runtime";
 export {
   __resetMonacoLoadSeam,
   defaultMonacoBase,
@@ -63,6 +48,22 @@ export type {
 // socket, creates one `LspClient`, and hands document bindings to CodeEditor's
 // `lsp` prop. The kit never fetches, spawns, or persists anything.
 export { LspClient } from "./lsp";
+export type {
+  IEditorAction,
+  IEditorDecorationsCollection,
+  IEditorOptions,
+  IMarkdownString,
+  IModelContentChangeEvent,
+  IModelDecorationOptions,
+  IModelDeltaDecoration,
+  IRange,
+  ISelection,
+  IStandaloneCodeEditor,
+  ITextModel,
+  ITextModelUpdateOptions,
+  Uri,
+} from "./monaco-runtime";
+export type { EditorThemeData } from "./themes";
 export {
   __resetKitThemeWatchers,
   currentKitThemeName,
@@ -70,4 +71,6 @@ export {
   ensureKitThemeRuntime,
   KIT_THEME_DARK,
   KIT_THEME_LIGHT,
+  registerEditorTheme,
+  setActiveEditorTheme,
 } from "./themes";

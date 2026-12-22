@@ -5,13 +5,8 @@
  * second read of `package.json` is needed (design, open question 1).
  */
 
-import {
-  BUILTIN_ROOT,
-  type ExtensionRoots,
-  GLOBAL_ROOT,
-  rootedPath,
-} from "@ttyx/extension-host";
-
+import type { ExtensionRoots } from "@ttyx/extension-host";
+import { extensionAddress } from "../../../../extensionHost/extensionAddress";
 import { apiUrl } from "../../../../server/endpoint";
 
 export interface ExtensionDisplay {
@@ -44,42 +39,13 @@ function lastSegment(path: string): string {
   return segments[segments.length - 1] ?? "";
 }
 
-/** The path as it reads under a root, or null when the root does not hold it. */
-function under(path: string, root: string | undefined): string | null {
-  if (!root) return null;
-  const prefix = `${root.replace(/\/+$/, "")}/`;
-  return path.startsWith(prefix) ? path.slice(prefix.length) : null;
-}
-
-/**
- * The path the resource route addresses the extension by. A scan addresses an
- * extension under the root it lives in, so the path is used as it reads; a
- * path no root holds keeps its last segment, which is where the route was
- * keyed before the built-in root was admitted.
- */
-function addressedPath(
-  extension: Record<string, unknown>,
-  roots: ExtensionRoots,
-): string {
-  const path = text(record(extension.extensionLocation).path);
-  const named = rootedPath(path);
-  if (named !== null) {
-    return named.rest === "" ? named.marker : `${named.marker}/${named.rest}`;
-  }
-  const builtin = under(path, roots.builtinRoot);
-  if (builtin !== null) return `${BUILTIN_ROOT}/${lastSegment(builtin)}`;
-  const installed = under(path, roots.extensionsRoot);
-  if (installed !== null) return `${GLOBAL_ROOT}/${lastSegment(installed)}`;
-  return lastSegment(path);
-}
-
 export function extensionDisplay(
   description: unknown,
   roots: ExtensionRoots = {},
 ): ExtensionDisplay {
   const extension = record(description);
   const id = text(record(extension.identifier).value) || text(extension.id);
-  const addressed = addressedPath(extension, roots);
+  const addressed = extensionAddress(extension, roots);
   const icon = text(extension.icon);
   const directory = lastSegment(addressed);
   return {

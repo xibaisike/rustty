@@ -14,6 +14,8 @@ import {
   workerExtension,
   workerInitData,
 } from "../../../../vscode/browser/tests/support.js";
+import { extensionIconThemeModel } from "../../models/ExtensionIconThemeModel";
+import { productIconThemeModel } from "../../models/ProductIconThemeModel";
 import { projectsApi } from "../../projects/ProjectsController";
 import { __resetProjectsForTests } from "../../projects/projectsStore";
 import type { VscodeStatus } from "../../utils/vscodeApi";
@@ -63,8 +65,10 @@ interface ServerStub {
   status: VscodeStatus;
   scanStatus: number;
   root: string;
-  /** The root each project reports, keyed by project id. */
+  // The root each project reports, keyed by project id.
   roots: Record<string, string>;
+  /** Extension resource responses, keyed by the full request URL. */
+  files: Record<string, unknown>;
 }
 
 function status(overrides: Partial<VscodeStatus> = {}): VscodeStatus {
@@ -93,6 +97,7 @@ function stubServer(
     scanStatus: 200,
     root: FILE_ROOT,
     roots: {},
+    files: {},
     ...overrides,
   };
   vi.stubGlobal(
@@ -123,6 +128,10 @@ function stubServer(
           "path",
         );
         return json({ path: path ?? "" });
+      }
+      if (url.includes("/api/vscode/ext/")) {
+        const file = stub.files[url];
+        return file === undefined ? json({}, 404) : json(file);
       }
       return json({}, 404);
     }),
@@ -227,9 +236,7 @@ describe("the app's extension hosts", () => {
     expect(factory.nodes).toHaveLength(0);
     expect(
       server.urls.some((url) => routeOf(url).endsWith("/api/files/root")),
-    ).toBe(
-      false,
-    );
+    ).toBe(false);
   });
 
   it("hosts the browser kind over ttyx's ports and its configured file root", async () => {
@@ -270,6 +277,120 @@ describe("the app's extension hosts", () => {
         ),
       ),
     ).toBe(true);
+  });
+
+  it("loads icon themes contributed by the bootstrapped scan", async () => {
+    const extension = {
+      ...workerExtension,
+      extensionLocation: { path: "$GLOBAL/acme.ui-1.0.0" },
+      contributes: {
+        iconThemes: [
+          {
+            id: "acme-icons",
+            label: "Acme Icons",
+            path: "./themes/icons.json",
+          },
+        ],
+      },
+    };
+    const themeUrl = "/api/vscode/ext/$GLOBAL/acme.ui-1.0.0/themes/icons.json";
+    stubServer([extension], {
+      files: {
+        [themeUrl]: {
+          file: "f",
+          iconDefinitions: { f: { iconPath: "./icons/f.svg" } },
+        },
+      },
+    });
+    await loadExtensionHostFlag();
+    const factory = transportFactory(pipeScanOf([extension]));
+    const host = makeHosts({ transports: factory.transports });
+
+    await host.rebootstrap();
+
+    await vi.waitFor(() =>
+      expect(extensionIconThemeModel.getSnapshot().status).toBe("ready"),
+    );
+    const [theme] = extensionIconThemeModel.getSnapshot().iconThemes;
+    expect(theme).toMatchObject({
+      id: "acme-icons",
+      name: "Acme Icons",
+      defaults: { file: "f" },
+      glyphs: {
+        f: {
+          asset: "f.svg",
+          url: "/api/vscode/ext/$GLOBAL/acme.ui-1.0.0/themes/icons/f.svg",
+        },
+      },
+    });
+  });
+
+  it("loads product icon themes contributed by the bootstrapped scan", async () => {
+    const extension = {
+      ...workerExtension,
+      extensionLocation: { path: "$GLOBAL/antfu.icons-carbon-0.1.0" },
+      contributes: {
+        productIconThemes: [
+          {
+            id: "icons-carbon",
+            label: "Carbon Icons",
+            path: "./icons-carbon.json",
+          },
+        ],
+      },
+    };
+    const themeUrl =
+      "/api/vscode/ext/$GLOBAL/antfu.icons-carbon-0.1.0/icons-carbon.json";
+    stubServer([extension], {
+      files: {
+        [themeUrl]: {
+          fonts: [
+            {
+              id: "icons-carbon",
+              src: [{ path: "./icons-carbon.woff", format: "woff" }],
+            },
+          ],
+          iconDefinitions: {
+            files: { fontCharacter: "\\e000" },
+          },
+        },
+      },
+    });
+    await loadExtensionHostFlag();
+    const factory = transportFactory(pipeScanOf([extension]));
+    const host = makeHosts({ transports: factory.transports });
+
+    await host.rebootstrap();
+
+    await vi.waitFor(() =>
+      expect(productIconThemeModel.getSnapshot().status).toBe("ready"),
+    );
+    const [theme] = productIconThemeModel.getSnapshot().productIconThemes;
+    expect(theme).toMatchObject({
+      id: "icons-carbon",
+      name: "Carbon Icons",
+      fonts: [
+        {
+          sources: [
+            {
+              url: "/api/vscode/ext/$GLOBAL/antfu.icons-carbon-0.1.0/icons-carbon.woff",
+              format: "woff",
+            },
+          ],
+          weight: "normal",
+          style: "normal",
+        },
+      ],
+      glyphs: {
+        files: {
+          character: "\ue000",
+          fontWeight: "normal",
+          fontStyle: "normal",
+        },
+      },
+    });
+    expect(theme?.fonts[0]?.family).toMatch(/^ttyx-product-icon-/);
+    expect(theme?.glyphs.files?.fontFamily).toBe(theme?.fonts[0]?.family);
   });
 
   it("hosts the node kind over the same workspace folder", async () => {

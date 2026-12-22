@@ -74,8 +74,11 @@ export interface IconThemeDefaults {
 export interface IconThemeRecord {
   id: string;
   name: string;
-  /** Every glyph the theme defines; the asset filename under its directory. */
-  glyphs: Record<string, { asset: string }>;
+  /**
+   * Every glyph the theme defines; the asset filename under its directory, and
+   * the full resource URL for extension themes.
+   */
+  glyphs: Record<string, { asset: string; url?: string }>;
   defaults: IconThemeDefaults;
   /** Lower-cased exact file names → glyph id. */
   fileNames: Record<string, string>;
@@ -92,6 +95,29 @@ export interface IconThemeCatalog {
   version: CatalogVersion;
   defaultIconThemeId: string;
   iconThemes: IconThemeRecord[];
+}
+
+export interface ProductIconFontFace {
+  /** The generated CSS-safe family name this record's glyphs reference. */
+  family: string;
+  sources: Array<{ url: string; format: string }>;
+  weight: string;
+  style: string;
+}
+
+export interface ProductIconGlyph {
+  character: string;
+  fontFamily: string;
+  fontWeight: string;
+  fontStyle: string;
+}
+
+/** One extension-contributed product icon theme (Codicon replacement set). */
+export interface ProductIconThemeRecord {
+  id: string;
+  name: string;
+  fonts: ProductIconFontFace[];
+  glyphs: Record<string, ProductIconGlyph>;
 }
 
 export interface ThemeCatalogPayload {

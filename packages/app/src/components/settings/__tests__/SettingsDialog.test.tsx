@@ -33,7 +33,15 @@ vi.mock("../../../utils/lspApi", async (importOriginal) => {
   };
 });
 
+import {
+  __installExtensionIconThemesForTests,
+  __resetExtensionIconThemesForTests,
+} from "../../../models/ExtensionIconThemeModel";
 import { __resetLspCatalogForTests } from "../../../models/LspCatalogModel";
+import {
+  __installProductIconThemesForTests,
+  __resetProductIconThemesForTests,
+} from "../../../models/ProductIconThemeModel";
 import {
   __installThemeCatalogForTests,
   __resetThemeCatalogForTests,
@@ -44,7 +52,13 @@ import {
   registerDirtySource,
 } from "../../../settings/dirty";
 import { testThemeCatalog } from "../../../testkit/themeCatalog";
-import { getAppearance, setIconTheme, setMode, setTheme } from "../../../theme";
+import {
+  getAppearance,
+  setIconTheme,
+  setMode,
+  setProductIconTheme,
+  setTheme,
+} from "../../../theme";
 import { SettingsDialog } from "../SettingsDialog";
 
 beforeEach(() => {
@@ -54,16 +68,21 @@ beforeEach(() => {
   h.lspLoader.mockReset();
   h.lspLoader.mockResolvedValue([]);
   __installThemeCatalogForTests(testThemeCatalog());
+  __resetExtensionIconThemesForTests();
+  __resetProductIconThemesForTests();
   // Known selection defaults regardless of test order.
   setMode("system");
   setTheme("terax-default");
   setIconTheme("webstorm");
+  setProductIconTheme("default");
 });
 
 afterEach(() => {
   cleanup();
   __resetDirtySourcesForTests();
   __resetThemeCatalogForTests();
+  __resetExtensionIconThemesForTests();
+  __resetProductIconThemesForTests();
   __resetLspCatalogForTests();
   window.localStorage.clear();
 });
@@ -508,6 +527,167 @@ describe("SettingsDialog icon theme picker", () => {
         name: /save/i,
       }),
     ).toBeNull();
+  });
+
+  it("lists an extension's icon theme with its resource glyphs and selects it", async () => {
+    const base = "/api/vscode/ext/$GLOBAL/catppuccin-icons/dist/mocha/icons";
+    __installExtensionIconThemesForTests([
+      {
+        id: "catppuccin-mocha",
+        name: "Catppuccin Mocha",
+        glyphs: {
+          folder: {
+            asset: "folder.svg",
+            url: `${base}/folder.svg`,
+          },
+          file: { asset: "file.svg", url: `${base}/file.svg` },
+          ts: { asset: "ts.svg", url: `${base}/ts.svg` },
+        },
+        defaults: {
+          file: "file",
+          folder: "folder",
+          folderExpanded: null,
+          rootFolder: null,
+          rootFolderExpanded: null,
+        },
+        fileNames: {},
+        fileExtensions: { ts: "ts" },
+        folderNames: {},
+        folderNamesExpanded: {},
+      },
+    ]);
+
+    await openDialog();
+    const group = iconThemeGroup();
+    const labels = within(group)
+      .getAllByRole("radio")
+      .map((radio) => radio.getAttribute("aria-label"));
+    expect(labels).toEqual([
+      "Webstorm icon theme",
+      "Symbols icon theme",
+      "Catppuccin Mocha icon theme",
+    ]);
+
+    const catppuccin = within(group).getByRole("radio", {
+      name: "Catppuccin Mocha icon theme",
+    });
+    expect(
+      [...catppuccin.querySelectorAll("img")].map((img) =>
+        img.getAttribute("src"),
+      ),
+    ).toEqual([`${base}/folder.svg`, `${base}/file.svg`, `${base}/ts.svg`]);
+
+    fireEvent.click(catppuccin);
+    expect(catppuccin.getAttribute("aria-checked")).toBe("true");
+    expect(getAppearance().iconTheme).toBe("catppuccin-mocha");
+  });
+});
+
+describe("SettingsDialog product icon theme picker", () => {
+  const productTheme = {
+    id: "icons-carbon",
+    name: "Carbon Icons",
+    fonts: [
+      {
+        family: "ttyx-product-icon-carbon-0",
+        sources: [
+          {
+            url: "/api/vscode/ext/$GLOBAL/antfu.icons-carbon-0.1.0/icons-carbon.woff",
+            format: "woff",
+          },
+        ],
+        weight: "normal",
+        style: "normal",
+      },
+    ],
+    glyphs: {
+      files: {
+        character: "\ue000",
+        fontFamily: "ttyx-product-icon-carbon-0",
+        fontWeight: "600",
+        fontStyle: "italic",
+      },
+      account: {
+        character: "\ue001",
+        fontFamily: "ttyx-product-icon-carbon-0",
+        fontWeight: "normal",
+        fontStyle: "normal",
+      },
+      unseen: {
+        character: "\ue002",
+        fontFamily: "ttyx-product-icon-carbon-0",
+        fontWeight: "normal",
+        fontStyle: "normal",
+      },
+    },
+  };
+
+  it("hides the group until an extension contributes a product icon theme", async () => {
+    await openDialog();
+    expect(
+      screen.queryByRole("radiogroup", { name: "Product icon theme" }),
+    ).toBeNull();
+  });
+
+  it("lists the default and extension themes with their glyph samples", async () => {
+    __installProductIconThemesForTests([productTheme]);
+    await openDialog();
+
+    const group = screen.getByRole("radiogroup", {
+      name: "Product icon theme",
+    });
+    const radios = within(group).getAllByRole("radio");
+    expect(radios.map((radio) => radio.getAttribute("aria-label"))).toEqual([
+      "Default product icon theme",
+      "Carbon Icons product icon theme",
+    ]);
+    expect(radios[0]!.getAttribute("aria-checked")).toBe("true");
+    expect(radios[1]!.getAttribute("aria-checked")).toBe("false");
+
+    const defaultUses = [...radios[0]!.querySelectorAll("svg use")].map((use) =>
+      use.getAttribute("href"),
+    );
+    expect(defaultUses).toEqual([
+      "#kit-node-tree",
+      "#kit-search",
+      "#kit-git-branch",
+      "#kit-terminal-box",
+      "#kit-user",
+    ]);
+
+    const glyphs = [
+      ...radios[1]!.querySelectorAll(".ttyd-settings__product-icon-glyph"),
+    ] as HTMLElement[];
+    expect(glyphs.map((glyph) => glyph.textContent)).toEqual([
+      "\ue000",
+      "\ue001",
+    ]);
+    expect(glyphs[0]!.style.fontFamily).toContain("ttyx-product-icon-carbon-0");
+    expect(glyphs[0]!.style.fontWeight).toBe("600");
+    expect(glyphs[0]!.style.fontStyle).toBe("italic");
+  });
+
+  it("applies a product icon theme immediately and switches back to default", async () => {
+    __installProductIconThemesForTests([productTheme]);
+    await openDialog();
+    const group = screen.getByRole("radiogroup", {
+      name: "Product icon theme",
+    });
+    const fallback = within(group).getByRole("radio", {
+      name: "Default product icon theme",
+    });
+    const carbon = within(group).getByRole("radio", {
+      name: "Carbon Icons product icon theme",
+    });
+
+    fireEvent.click(carbon);
+    expect(carbon.getAttribute("aria-checked")).toBe("true");
+    expect(fallback.getAttribute("aria-checked")).toBe("false");
+    expect(getAppearance().productIconTheme).toBe("icons-carbon");
+
+    fireEvent.click(fallback);
+    expect(fallback.getAttribute("aria-checked")).toBe("true");
+    expect(getAppearance().productIconTheme).toBe("default");
   });
 });
 

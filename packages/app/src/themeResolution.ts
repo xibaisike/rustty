@@ -1,10 +1,12 @@
 import type { ITheme } from "@xterm/xterm";
 
+import { DEFAULT_PRODUCT_ICON_THEME_ID } from "./appearancePersistence";
 import { apiUrl } from "./utils/apiUrl";
 import type {
   CatalogThemeVariant,
   IconThemeCatalog,
   IconThemeRecord,
+  ProductIconThemeRecord,
   ThemeCatalog,
   ThemeRecord,
 } from "./utils/themeApi";
@@ -222,5 +224,126 @@ export function resolveFolderGlyph(
 export function iconAssetUrl(themeId: string, glyphId: string): string {
   return apiUrl(
     `/api/appearance/icons/${encodeURIComponent(themeId)}/${encodeURIComponent(glyphId)}`,
+  );
+}
+
+/**
+ * The URL a glyph is fetched from: an extension theme's own resource URL when
+ * it has one, otherwise the built-in catalog asset route.
+ */
+export function iconGlyphUrl(
+  iconTheme: IconThemeRecord,
+  glyphId: string,
+): string | null {
+  const glyph = iconTheme.glyphs[glyphId];
+  if (!glyph) return null;
+  return glyph.url ?? iconAssetUrl(iconTheme.id, glyphId);
+}
+
+/**
+ * The built-in catalog's icon themes followed by the extension themes whose
+ * ids a built-in theme does not already own, so a built-in contribution wins
+ * a collision and the built-in order stays stable.
+ */
+export function mergeIconThemes(
+  catalog: IconThemeCatalog | null,
+  extensionThemes: readonly IconThemeRecord[],
+): readonly IconThemeRecord[] {
+  const merged: IconThemeRecord[] = [];
+  const seen = new Set<string>();
+  for (const theme of [...(catalog?.iconThemes ?? []), ...extensionThemes]) {
+    if (seen.has(theme.id)) continue;
+    seen.add(theme.id);
+    merged.push(theme);
+  }
+  return merged;
+}
+
+/**
+ * The built-in catalog's color themes followed by the extension themes whose
+ * ids a built-in theme does not already own, so a built-in contribution wins
+ * a collision and the built-in order stays stable.
+ */
+export function mergeThemes(
+  catalog: ThemeCatalog | null,
+  extensionThemes: readonly ThemeRecord[],
+): readonly ThemeRecord[] {
+  const merged: ThemeRecord[] = [];
+  const seen = new Set<string>();
+  for (const theme of [...(catalog?.themes ?? []), ...extensionThemes]) {
+    if (seen.has(theme.id)) continue;
+    seen.add(theme.id);
+    merged.push(theme);
+  }
+  return merged;
+}
+
+/**
+ * The color theme for an id across built-in and extension themes. Unknown ids
+ * resolve to the built-in default, and a selection with no catalog at all and
+ * no matching extension theme resolves to `null`.
+ */
+export function resolveThemeFrom(
+  catalog: ThemeCatalog | null,
+  extensionThemes: readonly ThemeRecord[],
+  themeId: string,
+): ThemeRecord | null {
+  const selected = mergeThemes(catalog, extensionThemes).find(
+    (theme) => theme.id === themeId,
+  );
+  if (selected) return selected;
+  if (!catalog) return null;
+  return defaultTheme(catalog);
+}
+
+/**
+ * The resolved theme and the variant it renders for a mode, across the
+ * built-in catalog and installed extensions. `null` when no catalog is loaded
+ * and no extension theme matches the selection (callers paint the legacy
+ * fallback then).
+ */
+export function resolveActiveVariant(
+  catalog: ThemeCatalog | null,
+  extensionThemes: readonly ThemeRecord[],
+  themeId: string,
+  mode: ResolvedMode,
+): { theme: ThemeRecord; variant: CatalogThemeVariant } | null {
+  const theme = resolveThemeFrom(catalog, extensionThemes, themeId);
+  if (!theme) return null;
+  const fallback = catalog ? defaultTheme(catalog) : theme;
+  return { theme, variant: resolveVariant(theme, mode, fallback) };
+}
+
+/**
+ * Resolves the selected icon theme across built-in and extension themes. An
+ * explicit extension selection works before the built-in catalog is ready;
+ * any unknown or withdrawn selection falls back to the built-in default once
+ * the catalog is available.
+ */
+export function resolveIconThemeFrom(
+  catalog: IconThemeCatalog | null,
+  extensionThemes: readonly IconThemeRecord[],
+  iconThemeId: string,
+): IconThemeRecord | null {
+  const selected = mergeIconThemes(catalog, extensionThemes).find(
+    (theme) => theme.id === iconThemeId,
+  );
+  if (selected) return selected;
+  if (!catalog) return null;
+  return resolveIconTheme(catalog, iconThemeId) ?? null;
+}
+
+/**
+ * Resolves the selected extension product icon theme. The built-in default
+ * and any unknown or withdrawn extension selection resolve to `null`, so
+ * callers paint the kit's sprite icons.
+ */
+export function resolveProductIconThemeFrom(
+  extensionThemes: readonly ProductIconThemeRecord[],
+  productIconThemeId: string,
+): ProductIconThemeRecord | null {
+  if (productIconThemeId === DEFAULT_PRODUCT_ICON_THEME_ID) return null;
+  return (
+    extensionThemes.find((theme) => theme.id === productIconThemeId) ?? null
   );
 }
