@@ -1,5 +1,7 @@
 use super::logs::Logs;
 use crate::lsp::toolchain::augmented_path;
+#[cfg(windows)]
+use std::collections::BTreeMap;
 use std::{
     collections::BTreeSet,
     ffi::{OsStr, OsString},
@@ -13,6 +15,24 @@ use tokio::{
     process::{Child, Command},
     task::JoinHandle,
 };
+#[cfg(windows)]
+use windows_sys::Win32::{
+    Foundation::{CloseHandle, HANDLE, INVALID_HANDLE_VALUE},
+    System::{
+        Diagnostics::ToolHelp::{
+            CreateToolhelp32Snapshot, Thread32First, Thread32Next, TH32CS_SNAPTHREAD, THREADENTRY32,
+        },
+        JobObjects::{
+            AssignProcessToJobObject, CreateJobObjectW, JobObjectExtendedLimitInformation,
+            SetInformationJobObject, TerminateJobObject, JOBOBJECT_EXTENDED_LIMIT_INFORMATION,
+            JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE,
+        },
+        Threading::{
+            OpenProcess, OpenThread, ResumeThread, CREATE_SUSPENDED, PROCESS_SET_QUOTA,
+            PROCESS_TERMINATE, THREAD_SUSPEND_RESUME,
+        },
+    },
+};
 
 pub(super) const OUTPUT_LIMIT: usize = 64 * 1024;
 
@@ -20,22 +40,154 @@ pub(super) const OUTPUT_LIMIT: usize = 64 * 1024;
 pub(super) struct Groups {
     closed: bool,
     pub(super) pids: BTreeSet<u32>,
+    #[cfg(windows)]
+    jobs: BTreeMap<u32, Arc<WindowsJob>>,
 }
 
 impl Groups {
     pub fn close(&mut self) {
         self.closed = true;
+        #[cfg(unix)]
         for &pid in &self.pids {
             kill_group(pid);
+        }
+        #[cfg(windows)]
+        for job in self.jobs.values() {
+            job.terminate();
         }
     }
 }
 
+#[cfg(unix)]
 fn kill_group(pid: u32) {
-    #[cfg(unix)]
     unsafe {
         libc::kill(-(pid as i32), libc::SIGKILL);
     }
+}
+
+#[cfg(windows)]
+struct WindowsJob {
+    handle: HANDLE,
+}
+
+#[cfg(windows)]
+// The handle is owned by this value and the Win32 job APIs are thread-safe.
+unsafe impl Send for WindowsJob {}
+#[cfg(windows)]
+unsafe impl Sync for WindowsJob {}
+
+#[cfg(windows)]
+impl WindowsJob {
+    fn create() -> Result<Self, String> {
+        let handle = unsafe { CreateJobObjectW(std::ptr::null(), std::ptr::null()) };
+        if handle.is_null() {
+            return Err(format!(
+                "CreateJobObject failed: {}",
+                std::io::Error::last_os_error()
+            ));
+        }
+        let job = Self { handle };
+        let mut info = JOBOBJECT_EXTENDED_LIMIT_INFORMATION::default();
+        info.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
+        let configured = unsafe {
+            SetInformationJobObject(
+                job.handle,
+                JobObjectExtendedLimitInformation,
+                std::ptr::from_ref(&info).cast(),
+                std::mem::size_of_val(&info) as u32,
+            )
+        };
+        if configured == 0 {
+            return Err(format!(
+                "SetInformationJobObject failed: {}",
+                std::io::Error::last_os_error()
+            ));
+        }
+        Ok(job)
+    }
+
+    fn assign(&self, pid: u32) -> Result<(), String> {
+        let process = unsafe { OpenProcess(PROCESS_SET_QUOTA | PROCESS_TERMINATE, 0, pid) };
+        if process.is_null() {
+            return Err(format!(
+                "OpenProcess({pid}) failed: {}",
+                std::io::Error::last_os_error()
+            ));
+        }
+        let assigned = unsafe { AssignProcessToJobObject(self.handle, process) };
+        let error = (assigned == 0).then(std::io::Error::last_os_error);
+        unsafe {
+            CloseHandle(process);
+        }
+        error.map_or(Ok(()), |error| {
+            Err(format!("AssignProcessToJobObject({pid}) failed: {error}"))
+        })
+    }
+
+    fn terminate(&self) {
+        unsafe {
+            TerminateJobObject(self.handle, 1);
+        }
+    }
+}
+
+#[cfg(windows)]
+impl Drop for WindowsJob {
+    fn drop(&mut self) {
+        unsafe {
+            CloseHandle(self.handle);
+        }
+    }
+}
+
+#[cfg(windows)]
+fn resume_process(pid: u32) -> Result<(), String> {
+    let snapshot = unsafe { CreateToolhelp32Snapshot(TH32CS_SNAPTHREAD, 0) };
+    if snapshot.is_null() || snapshot == INVALID_HANDLE_VALUE {
+        return Err(format!(
+            "CreateToolhelp32Snapshot failed: {}",
+            std::io::Error::last_os_error()
+        ));
+    }
+    let mut entry = THREADENTRY32 {
+        dwSize: std::mem::size_of::<THREADENTRY32>() as u32,
+        ..Default::default()
+    };
+    let mut resumed = false;
+    let mut failure = None;
+    let mut current = unsafe { Thread32First(snapshot, &mut entry) } != 0;
+    while current {
+        if entry.th32OwnerProcessID == pid {
+            let thread = unsafe { OpenThread(THREAD_SUSPEND_RESUME, 0, entry.th32ThreadID) };
+            if !thread.is_null() {
+                if unsafe { ResumeThread(thread) } == u32::MAX {
+                    failure = Some(format!(
+                        "ResumeThread({pid}) failed: {}",
+                        std::io::Error::last_os_error()
+                    ));
+                    unsafe {
+                        CloseHandle(thread);
+                    }
+                    break;
+                }
+                unsafe {
+                    CloseHandle(thread);
+                }
+                resumed = true;
+            }
+        }
+        current = unsafe { Thread32Next(snapshot, &mut entry) } != 0;
+    }
+    unsafe {
+        CloseHandle(snapshot);
+    }
+    if let Some(failure) = failure {
+        return Err(failure);
+    }
+    if !resumed {
+        return Err(format!("VS Code child {pid} has no resumable thread"));
+    }
+    Ok(())
 }
 
 /// The directory the child runs in: the package root, which is the launcher's
@@ -53,13 +205,26 @@ pub(super) fn working_directory(launcher: &Path) -> &Path {
 struct Group {
     pid: u32,
     groups: Arc<Mutex<Groups>>,
+    #[cfg(windows)]
+    job: Arc<WindowsJob>,
+}
+
+impl Group {
+    fn kill(&self) {
+        #[cfg(unix)]
+        kill_group(self.pid);
+        #[cfg(windows)]
+        self.job.terminate();
+    }
 }
 
 impl Drop for Group {
     fn drop(&mut self) {
         let mut groups = self.groups.lock().unwrap();
-        kill_group(self.pid);
+        self.kill();
         groups.pids.remove(&self.pid);
+        #[cfg(windows)]
+        groups.jobs.remove(&self.pid);
     }
 }
 
@@ -125,6 +290,14 @@ impl Process {
                 Ok(())
             });
         }
+        #[cfg(windows)]
+        {
+            // The child stays suspended until it belongs to a job object, so no
+            // descendant can escape the tree before cleanup can terminate it.
+            command.creation_flags(CREATE_SUSPENDED);
+        }
+        #[cfg(windows)]
+        let job = Arc::new(WindowsJob::create()?);
         let mut child = command.spawn().map_err(|e| {
             format!(
                 "cannot spawn VS Code Node executable {}: {e}",
@@ -132,6 +305,15 @@ impl Process {
             )
         })?;
         let pid = child.id().ok_or("VS Code child has no pid")?;
+        #[cfg(windows)]
+        {
+            if let Err(error) = job.assign(pid).and_then(|()| resume_process(pid)) {
+                let _ = child.start_kill();
+                job.terminate();
+                return Err(error);
+            }
+            locked.jobs.insert(pid, job.clone());
+        }
         locked.pids.insert(pid);
         let stdout = tokio::spawn(capture(
             child.stdout.take().unwrap(),
@@ -148,6 +330,8 @@ impl Process {
             group: Some(Group {
                 pid,
                 groups: groups.clone(),
+                #[cfg(windows)]
+                job,
             }),
             stdout: Some(stdout),
             stderr: Some(stderr),
@@ -156,7 +340,7 @@ impl Process {
 
     pub async fn cleanup(&mut self) -> Vec<u8> {
         if let Some(group) = &self.group {
-            kill_group(group.pid);
+            group.kill();
         }
         let _ = self.child.start_kill();
         let _ = self.child.wait().await;

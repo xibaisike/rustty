@@ -16,7 +16,7 @@ import {
 import type { ReactElement } from "react";
 import { useExtStatusBar } from "../../controller/ExtStatusBarController";
 import { useLspStatus } from "../../controller/LspStatusController";
-import type { LspStatusBarEntry } from "../../lsp/sessionManager";
+import type { ExtStatusBarEntry } from "../../models/ExtStatusBarModel";
 import type {
   LspStatusSnapshot,
   LspStatusState,
@@ -174,7 +174,7 @@ function LspStatusMenu({ status }: { status: LspStatusApi }): ReactElement {
   );
 }
 
-function extTone(entry: LspStatusBarEntry): DockStatusBarTone {
+function extTone(entry: ExtStatusBarEntry): DockStatusBarTone {
   if (entry.backgroundColor === "statusBarItem.errorBackground")
     return "danger";
   if (entry.backgroundColor === "statusBarItem.warningBackground")
@@ -183,14 +183,14 @@ function extTone(entry: LspStatusBarEntry): DockStatusBarTone {
 }
 
 function extItem(
-  entry: LspStatusBarEntry,
+  entry: ExtStatusBarEntry,
   runCommand: (command: { id: string; arguments?: readonly unknown[] }) => void,
 ): DockStatusBarItem {
   const tooltip = entry.tooltip ? (
     <ExtStatusBarTooltip tooltip={entry.tooltip} onCommand={runCommand} />
   ) : null;
   return {
-    key: `${EXT_ITEM_PREFIX}${entry.entryId}`,
+    key: `${EXT_ITEM_PREFIX}${entry.key}`,
     label: labelText(entry.text) || entry.name || "Extension",
     icon: leadingIcons(entry.text),
     tone: extTone(entry),
@@ -221,20 +221,22 @@ export function StatusBar(): ReactElement | null {
 
   const extLeft = ext.entries
     .filter((entry) => entry.alignment === "left")
-    .map((entry) => extItem(entry, ext.runCommand));
+    .map((entry) =>
+      extItem(entry, (command) => ext.runCommand(entry.source, command)),
+    );
   const extRight = ext.entries
     .filter((entry) => entry.alignment === "right")
-    .map((entry) => extItem(entry, ext.runCommand));
+    .map((entry) =>
+      extItem(entry, (command) => ext.runCommand(entry.source, command)),
+    );
 
   const leading = lspItem ? [lspItem, ...extLeft] : extLeft;
   if (leading.length === 0 && extRight.length === 0) return null;
 
   const onActivate = (key: string): void => {
     if (!key.startsWith(EXT_ITEM_PREFIX)) return;
-    const entryId = key.slice(EXT_ITEM_PREFIX.length);
-    const entry = ext.entries.find(
-      (candidate) => String(candidate.entryId) === entryId,
-    );
+    const entryKey = key.slice(EXT_ITEM_PREFIX.length);
+    const entry = ext.entries.find((candidate) => candidate.key === entryKey);
     if (entry) ext.activate(entry);
   };
 

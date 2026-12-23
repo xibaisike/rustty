@@ -126,6 +126,7 @@ export type {
   StatusBarCommand,
   StatusBarEntry,
   StatusBarPort,
+  StatusBarTooltip,
 } from "./services/status-bar/port.js";
 export type {
   StorageServices,

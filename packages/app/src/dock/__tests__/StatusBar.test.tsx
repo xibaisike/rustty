@@ -5,6 +5,10 @@
 import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  __resetAppExtensionHostsForTests,
+  appExtensionHosts,
+} from "../../extensionHost/appHosts";
 import { FakeClient, flush, MockSocket } from "../../lsp/__tests__/testSupport";
 import { LspSessionManager } from "../../lsp/sessionManager";
 import { __resetExtStatusBarForTests } from "../../models/ExtStatusBarModel";
@@ -82,6 +86,7 @@ beforeEach(() => {
   __resetLspEnablementForTests();
   __resetLspStatusForTests();
   __resetExtStatusBarForTests();
+  __resetAppExtensionHostsForTests();
   __installLspCatalogForTests([RUST_SERVER]);
   harness.activateSidebarPanel.mockClear();
   sockets = [];
@@ -107,6 +112,7 @@ afterEach(() => {
   cleanup();
   __resetLspStatusForTests();
   __resetExtStatusBarForTests();
+  __resetAppExtensionHostsForTests();
   harness.manager.dispose();
   __resetLspCatalogForTests();
   __resetLspEnablementForTests();
@@ -581,5 +587,101 @@ describe("StatusBar extension items", () => {
       await flush();
     });
     expect(extItem(5)).toBeNull();
+  });
+});
+
+describe("StatusBar extension-host items", () => {
+  const hostItem = (entryId: string) =>
+    document.querySelector(
+      `[data-status-bar-item='ext:host:${entryId}']`,
+    ) as HTMLElement | null;
+
+  async function publishHost(entry: {
+    entryId: string;
+    text: string;
+    tooltip?: {
+      markdown: string;
+      trusted: boolean;
+      trustedCommands: readonly string[] | null;
+    };
+    command?: { id: string; arguments: readonly unknown[] } | null;
+    alignLeft?: boolean;
+    priority?: number | null;
+    backgroundColor?: { kind: "theme"; id: string } | null;
+  }) {
+    await act(async () => {
+      appExtensionHosts().statusBar.port.setEntry({
+        entryId: entry.entryId,
+        extensionId: "odangoo.otak-monitor",
+        name: "otak-monitor (Extension)",
+        text: entry.text,
+        tooltip: entry.tooltip ?? null,
+        command: entry.command ?? null,
+        color: null,
+        backgroundColor: entry.backgroundColor ?? null,
+        alignLeft: entry.alignLeft ?? false,
+        priority: entry.priority ?? null,
+        accessibilityLabel: null,
+      });
+    });
+  }
+
+  it("renders a host item without a followed editor and runs its command", async () => {
+    const execute = vi
+      .spyOn(appExtensionHosts(), "executeCommand")
+      .mockResolvedValue(undefined);
+    render(<StatusBar />);
+
+    await publishHost({
+      entryId: "odangoo.otak-monitor",
+      text: "CPU: 04%",
+      command: { id: "otak-monitor.cycleStatusBarView", arguments: [] },
+      priority: 100,
+      backgroundColor: { kind: "theme", id: "statusBarItem.warningBackground" },
+    });
+
+    const node = hostItem("odangoo.otak-monitor");
+    expect(node).not.toBeNull();
+    expect(node?.textContent).toContain("CPU: 04%");
+    expect(node?.getAttribute("data-tone")).toBe("warning");
+    expect(node?.closest("[data-status-bar-group='trailing']")).not.toBeNull();
+
+    await user.click(node as HTMLElement);
+    expect(execute).toHaveBeenCalledWith("otak-monitor.cycleStatusBarView", []);
+  });
+
+  it("runs a trusted tooltip's command link in the extension host", async () => {
+    const execute = vi
+      .spyOn(appExtensionHosts(), "executeCommand")
+      .mockResolvedValue(undefined);
+    render(<StatusBar />);
+
+    await publishHost({
+      entryId: "odangoo.otak-monitor",
+      text: "CPU: 04%",
+      tooltip: {
+        markdown:
+          '[Settings](command:workbench.action.openSettings?%5B%22otakMonitor%22%5D "Open settings")',
+        trusted: true,
+        trustedCommands: null,
+      },
+    });
+
+    await user.hover(hostItem("odangoo.otak-monitor") as HTMLElement);
+    const popover = await waitFor(() => {
+      const node = document.querySelector(
+        "[data-status-bar-hover='ext:host:odangoo.otak-monitor']",
+      );
+      if (node === null) throw new Error("the tooltip popover never opened");
+      return node as HTMLElement;
+    });
+    await user.click(
+      Array.from(popover.querySelectorAll("button")).find(
+        (button) => button.textContent === "Settings",
+      ) as HTMLButtonElement,
+    );
+    expect(execute).toHaveBeenCalledWith("workbench.action.openSettings", [
+      "otakMonitor",
+    ]);
   });
 });

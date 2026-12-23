@@ -1,7 +1,7 @@
 # @ttyx/extension-host
 
 The browser side of ttyx's VS Code extension host: it answers the
-`MainThread*` calls the shipped runtime (`@rustty/vscode-server-worker`) makes,
+`MainThread*` calls the shipped runtime (`@rustty/vscode-server-worker-<platform>-<arch>`) makes,
 for both the web-worker and the node extension-host kinds.
 
 ## The service table
@@ -16,8 +16,8 @@ Regenerate it from the two shipped bundles after a runtime bump:
 
 ```
 node scripts/extract-main-thread-methods.mjs --write \
-  ../vscode/node_modules/@rustty/vscode-server-worker/out/vs/workbench/api/worker/extensionHostWorkerMain.js \
-  ../vscode/node_modules/@rustty/vscode-server-worker/out/vs/workbench/api/node/extensionHostProcess.js
+  ../vscode/node_modules/@rustty/vscode-server-worker-linux-x64/out/vs/workbench/api/worker/extensionHostWorkerMain.js \
+  ../vscode/node_modules/@rustty/vscode-server-worker-linux-x64/out/vs/workbench/api/node/extensionHostProcess.js
 ```
 
 The numeric identifiers those services resolve through come from

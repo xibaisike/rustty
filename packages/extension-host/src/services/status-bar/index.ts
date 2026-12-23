@@ -6,6 +6,7 @@ import type {
   StatusBarCommand,
   StatusBarEntry,
   StatusBarPort,
+  StatusBarTooltip,
 } from "./port.js";
 
 export interface StatusBarServicesOptions {
@@ -34,10 +35,24 @@ function commandOf(value: unknown): StatusBarCommand | null {
   return { id: record.id, arguments: listOf(record.arguments) };
 }
 
-function tooltipOf(value: unknown): string | null {
-  if (typeof value === "string") return value;
+function tooltipOf(value: unknown): StatusBarTooltip | null {
+  if (typeof value === "string") {
+    return { markdown: value, trusted: false, trustedCommands: null };
+  }
   const record = asObject(value);
-  return typeof record?.value === "string" ? record.value : null;
+  if (typeof record?.value !== "string") return null;
+  const isTrusted = record.isTrusted;
+  const enabled =
+    isTrusted && typeof isTrusted === "object"
+      ? asObject(isTrusted)?.enabledCommands
+      : undefined;
+  return {
+    markdown: record.value,
+    trusted: isTrusted === true,
+    trustedCommands: Array.isArray(enabled)
+      ? enabled.filter((id): id is string => typeof id === "string")
+      : null,
+  };
 }
 
 function entryIdOf(value: unknown): string {

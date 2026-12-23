@@ -6,7 +6,7 @@ import { createRequire, isBuiltin } from "node:module";
 import { tmpdir } from "node:os";
 import { dirname, join, sep } from "node:path";
 import test from "node:test";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { promisify } from "node:util";
 
 const root = fileURLToPath(new URL("../../", import.meta.url));
@@ -16,10 +16,23 @@ const manifest = JSON.parse(
 );
 const pkg = JSON.parse(await readFile(join(root, "package.json")));
 // Dependencies resolve from the store path behind the symlinked package.
-const workerRoot = await realpath(
-  join(root, "node_modules", "@rustty", "vscode-server-worker"),
-);
-const worker = JSON.parse(await readFile(join(workerRoot, "package.json")));
+async function findWorkerRoot() {
+  for (const name of [
+    "vscode-server-worker",
+    `vscode-server-worker-${process.platform}-${process.arch}`,
+  ]) {
+    const candidate = join(root, "node_modules", "@rustty", name);
+    try {
+      await lstat(join(candidate, "package.json"));
+      return await realpath(candidate);
+    } catch {}
+  }
+  return undefined;
+}
+const workerRoot = await findWorkerRoot();
+const worker = workerRoot
+  ? JSON.parse(await readFile(join(workerRoot, "package.json")))
+  : undefined;
 
 const NODE_ENTRIES = [
   "out/bootstrap-fork.js",
@@ -30,11 +43,14 @@ const NODE_ENTRIES = [
   "out/vs/platform/terminal/node/ptyHostMain.js",
 ];
 
+const WORKER_TARGETS = ["darwin-arm64", "darwin-x64", "linux-x64", "win32-x64"];
+
 // Loaded lazily and absent from the published worker: Windows-only modules, the
-// optional signing module, the Electron branch and the encoding guesser.
+// optional signing modules, the Electron branch and the encoding guesser.
 const LAZY_MODULES = new Set([
   "@vscode/windows-process-tree",
   "@vscode/windows-registry",
+  "@vscode/vsce-sign",
   "electron",
   "jschardet",
   "vsda",
@@ -51,23 +67,23 @@ test("shipped files retain their recorded hashes", async () => {
   }
 });
 
-test("package metadata and the pinned worker describe one runtime", async () => {
+test("package metadata describes one runtime", async () => {
   assert.equal(pkg.type, "module");
   assert.equal(pkg.version, manifest.runtimeVersion);
   assert.equal(pkg.distro, manifest.runtimeDistro);
   assert.match(manifest.sourceRevision, /^[0-9a-f]{40}$/);
-  assert.equal(
-    pkg.dependencies["@rustty/vscode-server-worker"],
-    manifest.runtimeVersion,
-  );
-  assert.equal(worker.name, "@rustty/vscode-server-worker");
-  assert.equal(worker.version, manifest.runtimeVersion);
+  for (const target of WORKER_TARGETS) {
+    const name = `@rustty/vscode-server-worker-${target}`;
+    assert.equal(
+      pkg.optionalDependencies?.[name],
+      `${manifest.workerPackageVersion}-${target}`,
+      name,
+    );
+  }
   assert.equal(
     JSON.parse(await readFile(join(root, "product.json"))).licenseName,
     "MIT",
   );
-  for (const entry of NODE_ENTRIES)
-    assert.ok((await lstat(join(workerRoot, entry))).isFile(), entry);
   for (const file of [
     "product.json",
     "LICENSE.txt",
@@ -77,7 +93,25 @@ test("package metadata and the pinned worker describe one runtime", async () => 
     assert.ok(manifest.files[file], file);
 });
 
-test("modules the node bundles load are declared and resolve inside ttyx", async () => {
+test("the installed worker describes the same runtime", {
+  skip: !workerRoot,
+}, async () => {
+  const target = `${process.platform}-${process.arch}`;
+  const name = `@rustty/vscode-server-worker-${target}`;
+  assert.equal(worker.name, name);
+  assert.equal(worker.version, pkg.optionalDependencies?.[name]);
+  const product = JSON.parse(
+    await readFile(join(workerRoot, "product.json"), "utf8"),
+  );
+  assert.equal(product.version, manifest.runtimeVersion);
+  assert.equal(product.commit, manifest.sourceRevision);
+  for (const entry of NODE_ENTRIES)
+    assert.ok((await lstat(join(workerRoot, entry))).isFile(), entry);
+});
+
+test("modules the node bundles load are declared and resolve inside ttyx", {
+  skip: !workerRoot,
+}, async () => {
   const declared = { ...worker.dependencies, ...worker.optionalDependencies };
   const expressions = [
     /^import\s+[^\n]*?\sfrom\s+["']([^"']+)["']/gm,
@@ -105,7 +139,9 @@ test("modules the node bundles load are declared and resolve inside ttyx", async
   }
 });
 
-test("host-native dependencies load and ripgrep is executable", async () => {
+test("host-native dependencies load and ripgrep is executable", {
+  skip: !workerRoot,
+}, async () => {
   const require = createRequire(join(workerRoot, "package.json"));
   for (const name of [
     "@vscode/spdlog",
@@ -124,13 +160,12 @@ test("host-native dependencies load and ripgrep is executable", async () => {
   assert.match(stdout, /ripgrep/);
 });
 
-test("real loader imports away from the source checkout", async (t) => {
+test("real loader imports away from the source checkout", {
+  skip: !workerRoot,
+}, async (t) => {
   const data = await mkdtemp(join(tmpdir(), "ttyx-runtime-loader-"));
   t.after(() => rm(data, { recursive: true, force: true }));
-  const entry = new URL(
-    "../../node_modules/@rustty/vscode-server-worker/out/server-main.js",
-    import.meta.url,
-  ).href;
+  const entry = pathToFileURL(join(workerRoot, "out/server-main.js")).href;
   const code = `process.argv = [process.execPath, "server-main.js", "--server-data-dir", ${JSON.stringify(data)}, "--user-data-dir", ${JSON.stringify(join(data, "user"))}, "--extensions-dir", ${JSON.stringify(join(data, "extensions"))}]; const mod = await import(${JSON.stringify(entry)}); const api = await mod.loadCodeWithNls(); if (typeof api.createServer !== 'function' || typeof api.spawnCli !== 'function') process.exit(1); process.exit(0);`;
   const env = { ...process.env };
   delete env.NODE_PATH;

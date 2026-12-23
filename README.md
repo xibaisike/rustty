@@ -116,9 +116,11 @@ Common server flags (see `rustty --help` for the full list):
 
 The optional backend uses the copied runtime in `packages/vscode`, not the
 external Hermes checkout. Install workspace dependencies with `pnpm install`
-first. **Node.js 22 or newer must be provided by the host**, available on
+first. **Node.js 24 or newer must be provided by the host**, available on
 `PATH`, and compatible with the runtime dependencies and their native-module
-ABI; it is not bundled into Docker or the desktop app. Rebuild native
+ABI; development checkouts are not bundled into Docker or the desktop app.
+Packaged desktop builds instead ship the pinned Node.js runtime staged by
+`pnpm artifact:vscode` (see "Desktop artifact" below). Rebuild native
 dependencies for the Node version you actually use.
 
 From the repository root, let ttyx launch and supervise the backend:
@@ -129,10 +131,12 @@ cargo run --bin rustty -- --interface 127.0.0.1 --port 7681 \
 ```
 
 `--vscode-node` selects the host executable (default: `node` on `PATH`).
-The extensions, user-data, and VSIX directories default to
-`$HOME/.local/share/rustty/{extensions,data,vsix}`; override them with
-`--vscode-extensions-dir`, `--vscode-user-data-dir`, and
-`--vscode-vsix-dir`. The VSIX directory supplies direct regular `.vsix`
+The extensions, user-data, snapshots, agent logs, and VSIX directories default
+to `rustty/<leaf>` under the platform data directory (`$XDG_DATA_HOME` or
+`~/.local/share` on Linux, `~/Library/Application Support` on macOS, `%APPDATA%`
+on Windows); override them with `--vscode-extensions-dir`,
+`--vscode-user-data-dir`, `--vscode-vsix-dir`, `--snapshot-dir`, and
+`--agent-log-dir`. The VSIX directory supplies direct regular `.vsix`
 files; a missing or empty directory is a no-op, and individual install
 failures are reported without blocking the remaining files.
 `--vscode-server-port` defaults to `0`.
@@ -186,7 +190,9 @@ node --test packages/vscode/server/tests/launcher.test.mjs
 ```
 
 `--install-extension` is repeatable. When omitted, the launcher's data and
-extension directories default to `$HOME/.local/share/rustty/{data,extensions}`
+extension directories default to `rustty/{data,extensions}` under the platform
+data directory (`$XDG_DATA_HOME` or `~/.local/share` on Linux,
+`~/Library/Application Support` on macOS, `%APPDATA%` on Windows)
 and can be overridden with `--user-data-dir` / `--extensions-dir`; both modes
 use the same canonical directories. Telemetry and update checks are disabled. An
 explicit empty built-in-extension directory is created under user data, with
@@ -247,21 +253,50 @@ dependency at all. Stage a self-contained copy instead:
 pnpm artifact:vscode
 ```
 
-The script deploys the package with production dependencies and a hoisted
-`node_modules` into `vscode-artifact/` (gitignored, about 97 MB, no linked
-directories) and refuses to stage an artifact Tauri could not bundle. The
-artifact is platform- and ABI-specific: produce it on the target platform with
-the host Node, so the native modules (`node-pty`, `@parcel/watcher`,
-`@vscode/spdlog`, `native-watchdog`, `kerberos`) match the Node that will run
-them. Node itself is never bundled — the host still provides Node 22 or newer
-on `PATH`.
+The script builds the launcher and deploys its production dependencies with a
+hoisted `node_modules` into `vscode-artifact/` (gitignored, no linked
+directories), then stages the canonical package layout Tauri bundles as its
+`vscode` resource:
+
+```
+vscode-artifact/
+  package.json
+  product.json
+  server/{server,relay,pipe,gallery}.mjs
+  scripts/facade-package.js
+  extensions/ttyx-language-facade/...
+  node_modules/@rustty/vscode-server-worker/...
+  runtime/node/node[.exe]
+```
+
+The four platform packages
+`@rustty/vscode-server-worker-{darwin-arm64,darwin-x64,linux-x64,win32-x64}`
+are declared as optional dependencies of `packages/vscode`. The artifact
+selects the one matching its target (`linux-x64`, `darwin-x64`, `darwin-arm64`,
+`win32-x64`) and normalizes it to the canonical path shown above; a canonical
+package is still accepted in a development checkout. Set
+`TTYX_VSCODE_WORKER_DIR` to stage a locally built cross-platform worker
+directory instead. The artifact is platform- and
+ABI-specific; build it on the target platform (and pass that host target
+through `TTYX_VSCODE_TARGET` if it is not detected), so the native modules
+(`node-pty`, `@parcel/watcher`, `@vscode/spdlog`, `kerberos`,
+`@vscode/deviceid`) match the bundled runtime. Cross-target staging is
+rejected.
+
+Node.js is bundled with the artifact: the script downloads the worker's
+pinned Node version (24.22.3) from nodejs.org, verifies its archive checksum,
+and places the `node`/`node.exe` binary under `runtime/node/`. Set
+`TTYX_NODE_BINARY` to use an already installed binary of that version. Both
+the worker's native modules and ripgrep are smoke-tested with the bundled
+Node before the artifact replaces the previous one.
 
 The artifact stays read-only: the launcher writes the facade `.vsix` and the
 empty built-in extension directory under the user-data directory, never inside
 the package. A build without a staged artifact still compiles and runs, and so
-does one whose host has no Node 22 on `PATH` — the shell reports the VS Code
+does one whose host has no Node on `PATH` — the shell reports the VS Code
 backend as unavailable and everything else keeps working. A development build
-falls back to the repository checkout in `packages/vscode`.
+falls back to the repository checkout in `packages/vscode` and uses `node` from
+`PATH`.
 
 ## Appearance catalog
 
@@ -315,12 +350,29 @@ to the offline state. Server-backed HTTP calls go cross-origin to the loopback
 server, which answers with a CORS allow-list for the Tauri asset origin
 (`tauri://localhost`); WebSockets are unchanged.
 
+The desktop shell pins explicit `--user-data-dir` and `--extensions-dir` paths
+under the platform app data directory, so its state does not depend on `HOME`
+or `XDG_DATA_HOME`. Its server log goes to the platform app log directory
+(`desktop.log`).
+
 The shell bundles the generated appearance catalog (`catalog/`) and the
-repository `config.json` as Tauri resources, so a packaged desktop build
-serves themes and the `lsp` preset registry without extra flags. An
-unpackaged `cargo run` falls back to the repository copies. The staged
-`vscode-artifact/` is bundled the same way as the `vscode` resource; without it
-the optional VS Code backend stays unavailable.
+repository `config.json` as Tauri resources, so a packaged desktop build serves
+themes and the `lsp` preset registry without extra flags. An unpackaged
+`cargo run` falls back to the repository copies. The staged `vscode-artifact/`
+is bundled the same way as the `vscode` resource, including the pinned Node.js
+binary under `runtime/node/`; without it the optional VS Code backend stays
+unavailable.
+
+macOS release builds are signed with the hardened runtime and notarized.
+`node scripts/sign-vscode-artifact.mjs` pre-signs the Mach-O helpers in
+`vscode-artifact/` (bundled Node, native modules, ripgrep) before Tauri copies
+them into `Contents/Resources`, since Tauri itself only signs the app binary and
+bundle. Set `APPLE_SIGNING_IDENTITY` (plus `APPLE_ID`, `APPLE_PASSWORD`, and
+`APPLE_TEAM_ID`, or `APPLE_API_KEY`, `APPLE_API_ISSUER`, and
+`APPLE_API_KEY_P8`) to sign and notarize locally. The release workflow imports
+an `APPLE_CERTIFICATE`/`APPLE_CERTIFICATE_PASSWORD` pair into a temporary
+keychain and publishes macOS arm64/x64 DMGs, a Linux x64 deb, and a Windows x64
+NSIS installer.
 
 Build the UI first — the window serves `out-artifacts/web` — then run the
 shell:
@@ -395,6 +447,7 @@ for the full choreography.
 - `deps/` — vendored submodules: `xterm.js` and `monaco-editor`.
 - `config.json` — sample engine/LSP registry for `--engines-config` and
   `--lsp-config` (also bundled into desktop builds).
-- `scripts/` — catalog and app-icon generators, plus the VS Code artifact
+- `scripts/` — catalog and app-icon generators, the VS Code artifact stager,
+  and its macOS pre-signing helper.
   staging script.
 - `openspec/` — change specs driving the feature work.

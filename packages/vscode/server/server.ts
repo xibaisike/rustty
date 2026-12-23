@@ -27,6 +27,8 @@ const runtimeEntryUrl = () =>
   entryUrl(
     "node_modules/@rustty/vscode-server-worker/out/server-main.js",
     "../node_modules/@rustty/vscode-server-worker/out/server-main.js",
+    `node_modules/@rustty/vscode-server-worker-${process.platform}-${process.arch}/out/server-main.js`,
+    `../node_modules/@rustty/vscode-server-worker-${process.platform}-${process.arch}/out/server-main.js`,
   );
 const relayEntryUrl = () => entryUrl("./relay.js", "./relay/index.js");
 const pipeEntryUrl = () => entryUrl("./pipe.js", "./pipe/index.js");
@@ -70,10 +72,14 @@ Options:
   --gallery-url <url>        The extension registry the gallery routes read,
                             as an http(s) URL. Without it every gallery route
                             reports that no registry is configured.
-  --user-data-dir <dir>      Default: $HOME/.local/share/rustty/data.
+  --user-data-dir <dir>      Default: the platform data dir under rustty/,
+                            e.g. $HOME/.local/share/rustty/data on Linux,
+                            ~/Library/Application Support/rustty/data on
+                            macOS, %APPDATA%\\rustty\\data on Windows.
                             Created and resolved to a canonical path.
-  --extensions-dir <dir>     Default: $HOME/.local/share/rustty/extensions.
-                            Created and resolved to a canonical path.
+  --extensions-dir <dir>     Default: the matching platform data dir under
+                            rustty/extensions. Created and resolved to a
+                            canonical path.
   --install-extension <vsix> Install a local .vsix file; repeatable.
   --force                   Replace an already installed extension (install only).
   --list-extensions         List installed extensions, not active extensions.
@@ -317,7 +323,22 @@ function parseLoopback(flag: string, value: string): LoopbackListener {
 }
 
 function defaultDirectory(leaf: string): string {
-  return join(homedir(), ".local", "share", "rustty", leaf);
+  const home = homedir();
+  if (process.platform === "win32") {
+    return join(
+      process.env.APPDATA || join(home, "AppData", "Roaming"),
+      "rustty",
+      leaf,
+    );
+  }
+  if (process.platform === "darwin") {
+    return join(home, "Library", "Application Support", "rustty", leaf);
+  }
+  return join(
+    process.env.XDG_DATA_HOME || join(home, ".local", "share"),
+    "rustty",
+    leaf,
+  );
 }
 
 type RuntimeDirectories = Record<"user-data-dir" | "extensions-dir", string>;

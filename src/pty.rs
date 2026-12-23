@@ -34,7 +34,14 @@ impl PtyHandle {
 
     /// Foreground process-group leader PID of the PTY (unix only).
     pub fn process_group_leader(&self) -> Option<i32> {
-        self.pty_master.lock().unwrap().process_group_leader()
+        #[cfg(unix)]
+        {
+            self.pty_master.lock().unwrap().process_group_leader()
+        }
+        #[cfg(not(unix))]
+        {
+            None
+        }
     }
 }
 
