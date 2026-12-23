@@ -10,13 +10,7 @@
 export const FILE_EDITORS = ["monaco", "vim", "notebook"] as const;
 export type FileEditor = (typeof FILE_EDITORS)[number];
 
-export const OPEN_AREAS = [
-  "center",
-  "right",
-  "left",
-  "bottom",
-  "float",
-] as const;
+export const OPEN_AREAS = ["center", "right", "bottom", "float"] as const;
 export type OpenArea = (typeof OPEN_AREAS)[number];
 
 export const DEFAULT_OPEN_AREA: OpenArea = "center";

@@ -27,14 +27,14 @@ import { resetZoneHostsForTests } from "../zone/zoneHosts";
 
 /**
  * Reload restores the dock's floating presentation: the float zone card's
- * rect and minimized flag, a zone's popped-out card (left included), and a
+ * rect and minimized flag, a zone's popped-out card, and a
  * popped-out panel's own card — beside the docked layout the zone store
  * already persists.
  */
 
 const makePanel = (
   id: string,
-  defaultZone?: "left" | "right" | "bottom",
+  defaultZone?: "right" | "bottom",
 ): SidebarPanelDef => ({
   id,
   icon: null,
@@ -46,7 +46,7 @@ const makePanel = (
 
 const registerWorld = () => {
   registerSidebarPanel(makePanel("info"));
-  registerSidebarPanel(makePanel("lefty", "left"));
+  registerSidebarPanel(makePanel("bottomy", "bottom"));
   registerPaneContent(EDITOR_SURFACE_ID, (id) => (
     <span data-testid="editor-instance">{id}</span>
   ));
@@ -193,36 +193,36 @@ describe("reload restores the floating layout", () => {
     );
   });
 
-  test("the left zone reloads docked on its surface", async () => {
+  test("the bottom zone reloads docked on its surface", async () => {
     render(<DockShell />);
-    act(() => activateSurface("lefty"));
-    await waitFor(() => expect(dockedCardOf("left")).not.toBeNull());
+    act(() => activateSurface("bottomy"));
+    await waitFor(() => expect(dockedCardOf("bottom")).not.toBeNull());
 
     reload();
-    await waitFor(() => expect(dockedCardOf("left")).not.toBeNull());
+    await waitFor(() => expect(dockedCardOf("bottom")).not.toBeNull());
     expect(
-      document.querySelector('[data-testid="panel-lefty"]'),
+      document.querySelector('[data-testid="panel-bottomy"]'),
     ).not.toBeNull();
   });
 
-  test("a left zone pop-out reloads as a floating card", async () => {
+  test("a bottom zone pop-out reloads as a floating card", async () => {
     render(<DockShell />);
-    act(() => activateSurface("lefty"));
-    await waitFor(() => expect(dockedCardOf("left")).not.toBeNull());
+    act(() => activateSurface("bottomy"));
+    await waitFor(() => expect(dockedCardOf("bottom")).not.toBeNull());
     fireEvent.click(
-      within(dockedCardOf("left") as HTMLElement).getByRole("button", {
+      within(dockedCardOf("bottom") as HTMLElement).getByRole("button", {
         name: "Float panel",
       }),
     );
-    await waitForFloatingCard("left");
+    await waitForFloatingCard("bottom");
 
     reload();
-    const restored = await waitForFloatingCard("left");
-    expect(restored.textContent).toContain("lefty");
+    const restored = await waitForFloatingCard("bottom");
+    expect(restored.textContent).toContain("bottomy");
     expect(
-      document.querySelector('[data-testid="panel-lefty"]'),
+      document.querySelector('[data-testid="panel-bottomy"]'),
     ).not.toBeNull();
-    expect(pillOf("surface:lefty")).not.toBeNull();
+    expect(pillOf("surface:bottomy")).not.toBeNull();
   });
 
   test("a popped-out panel reloads minimized at its dragged rect", async () => {

@@ -5,12 +5,9 @@ RUN corepack enable && corepack prepare pnpm@12.15.0 --activate
 COPY . .
 
 RUN npm ci --prefix deps/monaco-editor --foreground-scripts
-RUN pnpm --dir packages/ui-kit install --frozen-lockfile
-RUN pnpm --dir packages/ui-kit run build:monaco
-RUN pnpm --dir packages/xterm-kit install --prod --frozen-lockfile
-RUN pnpm --dir packages/app install --frozen-lockfile
-RUN pnpm --dir packages/app run build:fresh
-RUN find packages/app/dist -name '*.map' -delete
+RUN pnpm install --frozen-lockfile
+RUN pnpm run build
+RUN find out-artifacts/web -name '*.map' -delete
 
 FROM scratch
-COPY --from=build /work/packages/app/dist /dist
+COPY --from=build /work/out-artifacts/web /dist

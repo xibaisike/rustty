@@ -29,8 +29,8 @@ const meta = {
   argTypes: {
     zone: {
       control: "select",
-      options: ["left", "right", "bottom"],
-      description: "Which of the three edges this card belongs to.",
+      options: ["right", "bottom"],
+      description: "Which edge this card belongs to.",
     },
     surfaceId: {
       control: "text",

@@ -29,7 +29,7 @@ const meta = {
   component: DockShell,
   tags: ["autodocs"],
   parameters: docs(
-    "The dock layout itself: session sidebar, left zone, workspace column (the center host's tabs above the center, the bottom zone beneath it), and the right column, where the shell composes the context rail by default — its props pass through the shell, and the shell's children (the right zone and its peek card) dock beside the strip so the panel and the icon strip join as one surface. A caller-built right column overrides the default. On a narrow viewport the zones collapse into a hamburger drawer hosting one surface at a time — the panes keep their live mounts elsewhere while their hosts are gone — and the same rail rests along the shell's bottom edge, horizontal. Every remaining region is a controlled slot: the caller renders elements and the shell composes the row, reserves the rail's gutter, and gates which chrome exists in each mode. The rail surfaces are live — clicking an icon toggles that surface's panel: Terminal is the bottom zone, Changes and Chat alternate in the right zone's frame.",
+    "The dock layout itself: session sidebar, workspace column (the center host's tabs above the center, the bottom zone beneath it), and the right column, where the shell composes the context rail by default — its props pass through the shell, and the shell's children (the right zone and its peek card) dock beside the strip so the panel and the icon strip join as one surface. A caller-built right column overrides the default. On a narrow viewport the zones collapse into a hamburger drawer hosting one surface at a time — the panes keep their live mounts elsewhere while their hosts are gone — and the same rail rests along the shell's bottom edge, horizontal. Every remaining region is a controlled slot: the caller renders elements and the shell composes the row, reserves the rail's gutter, and gates which chrome exists in each mode. The rail surfaces are live — clicking an icon toggles that surface's panel: Terminal is the bottom zone, Changes and Chat alternate in the right zone's frame.",
     `import { DockShell } from "@ttyx/ui-kit";
 
 <DockShell
@@ -40,10 +40,8 @@ const meta = {
   centerHeader={<HostTabsRow host="center" />}
   centerHostRef={registerCenterHost}
   centerWelcome={centerHasTab ? null : <WelcomePage />}
-  leftZone={<DockZoneFrame zone="left" open={sessionsOpen}>...</DockZoneFrame>}
   bottomZone={<DockZoneFrame zone="bottom" open={terminalOpen}>...</DockZoneFrame>}
   bottomPeek={<DockRailPeek zone="bottom" peek={railPeek} />}
-  leftPeek={<DockRailPeek zone="left" peek={railPeek} />}
   // The context rail lives in the right column by default: its props pass
   // through the shell, and the shell's children dock beside the strip.
   items={surfaces}
@@ -89,7 +87,7 @@ function ZoneStub({
   open,
   onToggleOpen,
 }: {
-  zone: "left" | "right" | "bottom";
+  zone: DockZone;
   label: string;
   size?: number;
   /** The caller-owned open state; the stub toggles its own when omitted. */
@@ -182,10 +180,9 @@ function startStoryZoneGesture({
   const left = rowRect.left - shellRect.left;
   const top = rowRect.top - shellRect.top;
   const sideWidth = rowRect.width / 4;
-  const middleWidth = rowRect.width - sideWidth * 2;
+  const middleWidth = rowRect.width - sideWidth;
   const halfHeight = rowRect.height / 2;
   const targets: StoryZoneDrag["targets"] = {
-    left: { left, top, width: sideWidth, height: rowRect.height },
     right: {
       left: left + rowRect.width - sideWidth,
       top,
@@ -193,7 +190,7 @@ function startStoryZoneGesture({
       height: rowRect.height,
     },
     bottom: {
-      left: left + sideWidth,
+      left,
       top: top + halfHeight,
       width: middleWidth,
       height: rowRect.height - halfHeight,
@@ -274,9 +271,7 @@ function PanelToZoneDragExample() {
         }
       }
       if (!wasOpen) {
-        next[
-          id === "terminal" ? "bottom" : id === "sessions" ? "left" : "right"
-        ] = id;
+        next[id === "terminal" ? "bottom" : "right"] = id;
       }
       return next;
     });
@@ -324,7 +319,7 @@ function PanelToZoneDragExample() {
       <ZoneStub
         zone={zone}
         label={label}
-        size={zone === "bottom" ? 140 : zone === "left" ? 220 : 280}
+        size={zone === "bottom" ? 140 : 280}
         open={id != null}
         onToggleOpen={() => id && toggle(id)}
       />
@@ -350,10 +345,10 @@ function PanelToZoneDragExample() {
         }
         centerWelcome={
           <div className="flex h-full items-center justify-center text-sm text-muted-foreground">
-            Drag Changes left, or drag any rail panel to another zone.
+            Drag Changes to the bottom zone, or drag any rail panel to another
+            zone.
           </div>
         }
-        leftZone={zoneFrame("left")}
         bottomZone={zoneFrame("bottom")}
         items={items}
         litIds={litIds}
@@ -441,15 +436,6 @@ export const ShellWide: Story = {
             <div className="flex h-full items-center justify-center text-center text-sm text-muted-foreground">
               No open tab — panes portal into this host.
             </div>
-          }
-          leftZone={
-            <ZoneStub
-              zone="left"
-              label="Sessions"
-              size={220}
-              open={lit.has("sessions")}
-              onToggleOpen={() => toggle("sessions")}
-            />
           }
           bottomZone={
             <ZoneStub
@@ -549,7 +535,6 @@ export const ShellWide: Story = {
     `<DockShell
   sidebar={<SessionSidebar ... />}
   centerHeader={<HostTabsRow host="center" />}
-  leftZone={<DockZoneFrame zone="left" ... />}
   bottomZone={
     <DockZoneFrame zone="bottom" open={lit.has("terminal")} onClose={() => toggle("terminal")} ... />
   }
@@ -564,7 +549,7 @@ export const ShellWide: Story = {
     onClose={() => toggle(activeRight)}
   />
 </DockShell>`,
-    "The whole dock: sidebar on the left edge, Sessions zone beside it, the work area's tabs and center host, the Terminal zone beneath, and — composed by the shell's default right column — the context rail whose icons toggle their panels: clicking a rail surface opens or closes its pane (Terminal is the bottom zone; Changes and Chat alternate in the right zone's frame, the just-touched one showing), and the pane's close control unlights the same icon. The row reserves the strip's 44px as its end margin and every zone is independently controlled.",
+    "The whole dock: sidebar on the left edge, the work area's tabs and center host, the Terminal zone beneath, and — composed by the shell's default right column — the context rail whose icons toggle their panels: clicking a rail surface opens or closes its pane (Terminal is the bottom zone; Changes and Chat alternate in the right zone's frame, the just-touched one showing), and the pane's close control unlights the same icon. The row reserves the strip's 44px as its end margin and every zone is independently controlled.",
   ),
 };
 
@@ -597,23 +582,22 @@ export const PanelToZoneDrag: Story = {
     });
 
     // Icon drags offer zones only, never the center tab host.
-    const leftLabel = await canvas.findByText("Left zone");
-    await expect(canvas.getByText("Bottom zone")).toBeVisible();
+    const bottomLabel = await canvas.findByText("Bottom zone");
     await expect(canvas.getByText("Right zone")).toBeVisible();
-    const leftTarget = leftLabel.parentElement;
-    if (!leftTarget) throw new Error("Expected the left drop target");
-    const leftRect = leftTarget.getBoundingClientRect();
-    const dropX = leftRect.left + leftRect.width / 2;
-    const dropY = leftRect.top + leftRect.height / 2;
+    const bottomTarget = bottomLabel.parentElement;
+    if (!bottomTarget) throw new Error("Expected the bottom drop target");
+    const bottomRect = bottomTarget.getBoundingClientRect();
+    const dropX = bottomRect.left + bottomRect.width / 2;
+    const dropY = bottomRect.top + bottomRect.height / 2;
     fireEvent.pointerMove(window, { clientX: dropX, clientY: dropY });
-    await expect(leftTarget).toHaveClass("ttyd-zone-drop__target--active");
+    await expect(bottomTarget).toHaveClass("ttyd-zone-drop__target--active");
 
     fireEvent.mouseUp(document, { clientX: dropX, clientY: dropY });
 
     const movedPane = await canvas.findByRole("complementary", {
       name: "Changes zone",
     });
-    await expect(movedPane).toHaveAttribute("data-context-zone", "left");
+    await expect(movedPane).toHaveAttribute("data-context-zone", "bottom");
     await expect(movedPane).toHaveAttribute("data-context-panel-open", "true");
     await expect(
       canvas.getByRole("complementary", { name: "Right zone" }),
@@ -634,12 +618,11 @@ export const PanelToZoneDrag: Story = {
   rowSiblings={
     <DockZoneDropOverlay drag={zoneDrag} hovered={hoveredZone} />
   }
-  leftZone={<DockZoneFrame zone="left" ... />}
   bottomZone={<DockZoneFrame zone="bottom" ... />}
 >
   <DockZoneFrame zone="right" ... />
 </DockShell>`,
-    "Drag a panel icon more than 16px past the rail's inner edge: the shell forwards the controlled drag lifecycle, the story adapter supplies the live overlay, and the drop moves Changes from the right zone to the left. Escape cancels. Returning inside the rail restores ordinary icon reordering; a consumed drag-out never also reorders. The play function performs the complete drag and asserts the new zone and idle overlay.",
+    "Drag a panel icon more than 16px past the rail's inner edge: the shell forwards the controlled drag lifecycle, the story adapter supplies the live overlay, and the drop moves Changes from the right zone to the bottom. Escape cancels. Returning inside the rail restores ordinary icon reordering; a consumed drag-out never also reorders. The play function performs the complete drag and asserts the new zone and idle overlay.",
   ),
 };
 

@@ -125,7 +125,7 @@ pub async fn content_search_handler(
     State(state): State<AppState>,
     Query(query): Query<ContentSearchQuery>,
 ) -> Response {
-    let service = match service(&state) {
+    let service = match service(&state, query.project.as_deref()) {
         Ok(value) => value,
         Err(response) => return response,
     };
@@ -187,7 +187,7 @@ pub async fn content_replace_handler(
     State(state): State<AppState>,
     Json(body): Json<ReplaceBody>,
 ) -> Response {
-    let service = match service(&state) {
+    let service = match service(&state, body.project.as_deref()) {
         Ok(value) => value,
         Err(response) => return response,
     };

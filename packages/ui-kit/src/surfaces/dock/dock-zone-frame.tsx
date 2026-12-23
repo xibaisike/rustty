@@ -103,11 +103,6 @@ const ZONE_GEOMETRY: Record<DockZone, ZoneGeometry> = {
     sizeVariable: "--ttyd-zone-width",
     gutterSize: 0,
   },
-  left: {
-    axis: "x",
-    sizeVariable: "--ttyd-zone-width",
-    gutterSize: 4,
-  },
   bottom: {
     axis: "y",
     sizeVariable: "--ttyd-zone-height",
@@ -349,9 +344,9 @@ function DockedZoneFrame({
   // What the zone shares with the work area: the row less the other side.
   const areaSize =
     measuredArea !== null ? measuredArea - otherSideReserved : null;
-  // Expanded, the left zone covers the whole row; the right one covers the
-  // work area beside the left zone; the bottom one covers its column.
-  const expandedArea = zone === "left" ? measuredArea : areaSize;
+  // Expanded, the side zone covers the work area beside the other side; the
+  // bottom one covers its column.
+  const expandedArea = areaSize;
   const size = clampToArea(desiredSize, areaSize);
 
   // Take focus when the zone opens (and again when it returns from the
@@ -510,10 +505,7 @@ function DockedZoneFrame({
       }
       const pointer = isVertical ? event.clientY : event.clientX;
       // The zone grows away from its window edge, toward the work area.
-      const towardWorkArea =
-        zone === "left"
-          ? pointer - startPointerRef.current
-          : startPointerRef.current - pointer;
+      const towardWorkArea = startPointerRef.current - pointer;
       const rawSize = startSizeRef.current + towardWorkArea;
       rawResizeSizeRef.current = rawSize;
       const nextSize = clampSizeForDrag(rawSize);

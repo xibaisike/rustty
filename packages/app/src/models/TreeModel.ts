@@ -1,3 +1,4 @@
+import { activeProjectId } from "../projects/projectsStore";
 import {
   type FileTreeEntry,
   type FileTreePage,
@@ -25,6 +26,14 @@ export type TreeLoader = (
   opts?: { cursor?: string; signal?: AbortSignal },
 ) => Promise<FileTreePage>;
 
+/**
+ * The default loader: the workspace file API, addressed at the project the
+ * user made active. The project is read per request, so a switch takes
+ * effect on the next load without the model being rebuilt.
+ */
+const defaultLoader: TreeLoader = (path, opts) =>
+  fetchFileTree(activeProjectId(), path, opts);
+
 const rootState = (): DirectoryState => ({
   entries: [],
   stale: false,
@@ -48,7 +57,7 @@ export class TreeModel {
   private selected: string | null = null;
   private snapshot: TreeSnapshot;
 
-  constructor(private readonly loader: TreeLoader = fetchFileTree) {
+  constructor(private readonly loader: TreeLoader = defaultLoader) {
     this.snapshot = this.makeSnapshot();
   }
 

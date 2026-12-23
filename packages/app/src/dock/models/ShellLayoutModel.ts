@@ -31,6 +31,8 @@ export interface ShellLayoutSnapshot {
   /** The session sidebar (left column) is open, at this committed width. */
   sidebarOpen: boolean;
   sidebarWidth: number;
+  /** The left-rail panel the sidebar hosts; null until one is chosen. */
+  leftPanel: string | null;
   /** The right rail's user composition: saved order + hidden panel ids. */
   railOrder: string[];
   railHidden: string[];
@@ -85,6 +87,7 @@ export class ShellLayoutModel {
     this.store = createStore<ShellLayoutSnapshot>(() => ({
       sidebarOpen: sidebar.open,
       sidebarWidth: sidebar.width,
+      leftPanel: saved.leftPanel ?? null,
       railOrder: [...(saved.rightOrder ?? [])],
       railHidden: [...(saved.rightHidden ?? [])],
       railPeekEnabled: saved.railPeek ?? true,
@@ -112,6 +115,7 @@ export class ShellLayoutModel {
     this.#source.save({
       leftOpen: state.sidebarOpen,
       leftWidth: state.sidebarWidth,
+      leftPanel: state.leftPanel ?? undefined,
       rightOrder: state.railOrder,
       rightHidden: state.railHidden,
       railPeek: state.railPeekEnabled,
@@ -133,6 +137,13 @@ export class ShellLayoutModel {
 
   toggleSidebar = (): void => {
     this.#emit({ sidebarOpen: !this.store.getState().sidebarOpen });
+    this.#persist();
+  };
+
+  /** The left rail's active panel (the switcher, a panel request). */
+  setLeftPanel = (id: string): void => {
+    if (this.store.getState().leftPanel === id) return;
+    this.#emit({ leftPanel: id });
     this.#persist();
   };
 

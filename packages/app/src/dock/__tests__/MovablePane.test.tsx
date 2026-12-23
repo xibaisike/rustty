@@ -44,7 +44,6 @@ function Probe({
 
 function hosts(): Record<PaneHost, HTMLDivElement> {
   return {
-    left: document.createElement("div"),
     right: document.createElement("div"),
     bottom: document.createElement("div"),
     center: document.createElement("div"),
@@ -95,7 +94,7 @@ describe("MovablePane", () => {
 
   test("moves the same DOM subtree when the host changes, keeping state", () => {
     setZoneBody("right", frames.right);
-    setZoneBody("left", frames.left);
+    setZoneBody("bottom", frames.bottom);
     const { rerender } = render(
       <MovablePane host="right">
         <Probe {...track} />
@@ -114,7 +113,7 @@ describe("MovablePane", () => {
     expect(document.activeElement).toBe(firstInput);
 
     rerender(
-      <MovablePane host="left">
+      <MovablePane host="bottom">
         <Probe {...track} />
       </MovablePane>,
     );
@@ -122,7 +121,7 @@ describe("MovablePane", () => {
     // Same nodes, now in the other host; the old host is left empty.
     expect(input).toBe(firstInput);
     expect(scroller).toBe(firstScroller);
-    expect(frames.left.contains(firstInput)).toBe(true);
+    expect(frames.bottom.contains(firstInput)).toBe(true);
     expect(frames.right.contains(firstInput)).toBe(false);
     // Same component instance: state kept, no second mount render.
     expect(firstInput!.value).toBe("edited");

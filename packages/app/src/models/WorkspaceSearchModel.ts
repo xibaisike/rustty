@@ -38,6 +38,7 @@ import {
   consumePendingSearchScope,
   subscribeSearchScope,
 } from "../files/searchScope";
+import { activeProjectId } from "../projects/projectsStore";
 import {
   type ContentSearchFile,
   type ContentSearchMatch,
@@ -836,8 +837,16 @@ export class WorkspaceSearchModel {
   }
 }
 
+/**
+ * The default fetchers: the workspace file API, addressed at the project the
+ * user made active. The project is read per request, so a switch takes
+ * effect on the next search without the model being rebuilt.
+ */
 const defaultDeps = (): WorkspaceSearchDeps => ({
-  contentSearcher: searchWorkspaceContent,
-  replacer: replaceWorkspaceContent,
-  filenameSearcher: searchWorkspaceFiles,
+  contentSearcher: (query, opts) =>
+    searchWorkspaceContent(activeProjectId(), query, opts),
+  replacer: (files, opts) =>
+    replaceWorkspaceContent(activeProjectId(), files, opts),
+  filenameSearcher: (name, path, opts) =>
+    searchWorkspaceFiles(activeProjectId(), name, path, opts),
 });

@@ -52,6 +52,7 @@ import {
 import { getAppConfig } from "../../dock/appConfig";
 import { activeSessionApi } from "../../dock/controller/ActiveSessionController";
 import { enabledSkillIds } from "../../skills/store";
+import { activeProjectId } from "../../projects/projectsStore";
 import { resolveFileNavigation } from "../../utils/fileApi";
 
 // ---------------------------------------------------------------------------
@@ -163,7 +164,9 @@ async function absoluteWorkspaceRoot(
     sessionId !== null ? activeSessionApi.cwdBySession.get(sessionId) : undefined;
   if (sessionCwd === undefined || !isAbsolutePath(sessionCwd)) return undefined;
   const root = withoutTrailingSlash(sessionCwd);
-  const navigation = await resolveFileNavigation(root).catch(() => undefined);
+  const navigation = await resolveFileNavigation(activeProjectId(), root).catch(
+    () => undefined,
+  );
   if (navigation === undefined || navigation.state === "outsideWorkspace")
     return undefined;
   if (navigation.path === "") return root;

@@ -1,51 +1,90 @@
-import { test, expect } from '@playwright/test';
-import { waitForTerminal, typeInTerminal } from '../helpers';
+import { expect, test } from "@playwright/test";
+import { typeInTerminal, waitForTerminal } from "../helpers";
 
-test.describe('ink_agent', () => {
-  const FIXTURE_1 = 'e2e/fixtures/ink-agent';
+const LOADING = "Loading";
+const READY = "> ready";
+
+test.describe("ink_agent", () => {
+  const FIXTURE_1 = "e2e/fixtures/ink-agent";
 
   test.beforeEach(async ({ page }) => {
-    await page.goto('/?mode=solo&rendererType=dom');
+    await page.goto("/?mode=solo&rendererType=dom");
     await waitForTerminal(page);
-    const tasks = [page.waitForTimeout(500), page.setViewportSize({ width: 400, height: 250 })];
+    const tasks = [
+      page.waitForTimeout(500),
+      page.setViewportSize({ width: 400, height: 250 }),
+    ];
     await Promise.all(tasks);
   });
 
-  test('solo resizes', async ({ page }) => {
-    await typeInTerminal(page, 'ls -l \n');
-    await typeInTerminal(page, `node ${FIXTURE_1}/dist/index.js\n`);
-    await page.waitForTimeout(3000);
+  // The fixture shows a spinner, then swaps it for content taller than the
+  // screen, which makes ink clear the terminal and redraw everything. A clear
+  // that lands in a frame of its own shows as a blank screen, and a partially
+  // applied redraw shows as a viewport that differs from the settled one.
+  // Only the viewport is compared: scrolled-off lines live in lazily loaded
+  // scrollback and are not part of what the screen shows.
+  test("solo: no flicker after loading animation", async ({ page }) => {
+    test.setTimeout(20000);
+    await typeInTerminal(page, "ls -l \n");
 
-    for (let i = 0; i < 6; i++) {
-      const [base_w, base_h] = i % 2 ? [500, 400] : [200, 400];
-      const width = base_w + Math.floor(Math.random() * 500);
-      const height = base_h + Math.floor(Math.random() * 600);
-      await page.setViewportSize({ width, height });
-      await page.waitForTimeout(500);
-    }
-
-    // Retry reading scrollback until ink's re-render after the last erase has settled.
-    // Between erase (OSC 133;R) and ink's re-render there's a brief gap where ghost text is absent.
-    let scrollbackContent = '', _buffer = [] as string[];
-    for (let attempt = 0; attempt < 5; attempt++) {
-      if (attempt > 0) await page.waitForTimeout(500);
-      const lines = await page.evaluate<string[]>(() => (window as any).term.printScrollbakBuffer());
-      if (lines?.some(line => line.includes('用户惊恐地发现'))) {
-        scrollbackContent = lines.join('\n');
-        _buffer = lines;
-        break;
+    await page.evaluate(() => {
+      const term = (window as any).term;
+      const frames: string[] = [];
+      const capture = () => {
+        const buffer = term.buffer.active;
+        const rows: string[] = [];
+        for (
+          let row = Math.max(0, buffer.length - term.rows);
+          row < buffer.length;
+          row++
+        ) {
+          rows.push(buffer.getLine(row)?.translateToString(true) ?? "");
+        }
+        frames.push(rows.join("\n"));
+        if (frames.length < 1500) requestAnimationFrame(capture);
       };
+      requestAnimationFrame(capture);
+      (window as any).__inkFrames = frames;
+    });
+
+    await typeInTerminal(page, `node ${FIXTURE_1}/dist/index.js\n`);
+
+    await expect
+      .poll(
+        async () =>
+          page.evaluate(() =>
+            ((window as any).__inkFrames as string[]).some((f) =>
+              f.includes("> ready"),
+            ),
+          ),
+        { timeout: 8000 },
+      )
+      .toBe(true);
+    await page.waitForTimeout(1500);
+
+    const frames = await page.evaluate<string[]>(
+      () => (window as any).__inkFrames,
+    );
+    const readyIdx = frames.findIndex((f) => f.includes(READY));
+    let lastLoadingIdx = -1;
+    frames.forEach((f, i) => {
+      if (f.includes(LOADING)) lastLoadingIdx = i;
+    });
+    expect(readyIdx, "ready line never appeared").toBeGreaterThan(-1);
+
+    for (const [i, frame] of frames
+      .slice(lastLoadingIdx + 1, readyIdx)
+      .entries()) {
+      expect(frame.trim(), `frame ${lastLoadingIdx + 1 + i}`).not.toBe("");
     }
 
-    expect(scrollbackContent).toContain('package.json');
-    expect(scrollbackContent).toContain('tsconfig.json');
-    expect(scrollbackContent).toContain('vite.config.ts');
-    expect(scrollbackContent).toContain('src');
-
-    expect(scrollbackContent.split('用户惊恐地发现').length - 1).toBe(1);
-
-    const fixtureIdx = _buffer.findIndex((i) => i.includes(FIXTURE_1));
-    const ghostIdx = _buffer.findIndex((i) => i.includes('用户惊恐地发现'));
-    expect(ghostIdx).toEqual(fixtureIdx + 1);
+    const after = frames.slice(readyIdx);
+    expect(after.length).toBeGreaterThan(10);
+    const settled = after[after.length - 1];
+    expect(settled).toContain(READY);
+    expect(settled).not.toContain(LOADING);
+    for (const [i, frame] of after.entries()) {
+      expect(frame, `frame ${readyIdx + i}`).toBe(settled);
+    }
   });
 });

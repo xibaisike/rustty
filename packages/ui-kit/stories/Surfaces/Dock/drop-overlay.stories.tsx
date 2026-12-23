@@ -9,7 +9,7 @@ const meta = {
   component: DockZoneDropOverlay,
   tags: ["autodocs"],
   parameters: docs(
-    "The drop targets while a surface or tab is dragged: a scrim over the workspace, one dashed target per drop host (the hovered one accented), a raised card in the middle that floats the dragged surface, and a chip with the dragged item's name under the pointer. Pointer-transparent — the drag source keeps the gesture — and the chip follows the pointer by writing its own transform, so a drag re-renders React only when the hovered target changes.",
+    "The drop targets while a surface or tab is dragged: a scrim over the workspace, one dashed target per destination (the hovered one accented), a raised card in the middle that floats the dragged surface, and a chip with the dragged item's name under the pointer. Pointer-transparent — the drag source keeps the gesture — and the chip follows the pointer by writing its own transform, so a drag re-renders React only when the hovered target changes.",
     `import { DockZoneDropOverlay } from "@ttyx/ui-kit";
 
 <DockZoneDropOverlay
@@ -25,7 +25,7 @@ const meta = {
     },
     hovered: {
       control: "select",
-      options: ["left", "bottom", "right", "center", "float"],
+      options: ["left-rail", "bottom", "right", "center", "float"],
       description: "The target the pointer is over.",
     },
     container: {
@@ -37,7 +37,7 @@ const meta = {
     drag: {
       label: "Terminal",
       targets: {
-        left: { left: 12, top: 24, width: 220, height: 380 },
+        "left-rail": { left: 12, top: 24, width: 220, height: 380 },
         right: { left: 540, top: 24, width: 220, height: 380 },
         bottom: { left: 240, top: 300, width: 290, height: 100 },
         center: { left: 240, top: 24, width: 290, height: 268 },
@@ -67,6 +67,6 @@ export const DropTargets: Story = {
   drag={{ label: zoneDragLabel, targets: zoneDragTargets }}
   hovered={zoneDragHoveredHost}
 />`,
-    "While a surface is dragged: a scrim, one dashed target per drop host, the hovered one accented, and the surface's name as a chip under the pointer.",
+    "While a surface is dragged: a scrim, one dashed target per destination, the hovered one accented, and the surface's name as a chip under the pointer.",
   ),
 };

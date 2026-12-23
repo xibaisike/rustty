@@ -33,7 +33,7 @@ import type { DockZone } from "./types";
 const PEEK_SIZE_VARIABLE: string = "--ttyd-rail-peek-size";
 
 export interface DockRailPeekProps {
-  /** Which of the three edges this card belongs to. */
+  /** Which edge this card belongs to. */
   zone: DockZone;
   /** The previewed surface, for the card's data hooks. */
   surfaceId: string;

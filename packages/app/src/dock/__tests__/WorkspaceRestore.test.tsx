@@ -57,7 +57,7 @@ const makePanel = (
 });
 
 function registerPanels() {
-  registerSidebarPanel(makePanel("sessions", "left"));
+  registerSidebarPanel(makePanel("workspace", "left"));
   for (const id of [
     "info",
     "files",
@@ -221,7 +221,6 @@ describe("workspace persistence", () => {
     const state = getSurfaceZonesState();
     // Nothing restores from the hash; the fresh arrangement applies.
     expect(state.tabs).toEqual({
-      left: [],
       right: [],
       bottom: [],
       center: [],

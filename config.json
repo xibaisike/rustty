@@ -6,7 +6,8 @@
     "--themes-dir",
     "./build-in/catalog",
     "-D",
-    "./packages/app/dist",
+    "out-artifacts/web",
+    "--browser-extension-host",
     "--writable"
   ],
   "engines": {

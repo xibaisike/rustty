@@ -82,7 +82,7 @@ pub async fn search_handler(
     State(state): State<AppState>,
     Query(query): Query<FileQuery>,
 ) -> Response {
-    let service = match service(&state) {
+    let service = match service(&state, query.project.as_deref()) {
         Ok(value) => value,
         Err(response) => return response,
     };

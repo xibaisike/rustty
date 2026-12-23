@@ -1,0 +1,7 @@
+# esbuild output for server/server.ts, server/relay/*.ts, server/pipe/*.ts and common/*.ts
+server/server.mjs
+server/relay/*.js
+server/pipe/*.js
+common/*.js
+# esbuild output for extensions/*/src/*.mts
+extensions/*/out/

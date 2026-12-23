@@ -5,6 +5,12 @@ import {
   type SurfaceZonesState,
   type TabRef,
 } from "../controller/SurfaceZonesController";
+import { loadActivePanels } from "../sidebarPersistence";
+import {
+  getLeftRailMembers,
+  hydrateLeftRailMembers,
+  resetLeftRailMembers,
+} from "../surface/leftRailMembership";
 import {
   registerSidebarPanel,
   resetSidebarRegistry,
@@ -38,7 +44,7 @@ function registerPanels() {
 }
 
 const metas = (): SurfaceZoneMetas => {
-  const known = new Map<string, "left" | "right" | "bottom">();
+  const known = new Map<string, "right" | "bottom">();
   for (const id of ["info", "files", "search", "git"]) known.set(id, "right");
   return known;
 };
@@ -54,14 +60,12 @@ const ref = (surfaceId: string, id: string): TabRef => ({
 });
 
 const emptyTabs = (): Record<PaneHost, HostTab[]> => ({
-  left: [],
   right: [],
   bottom: [],
   center: [],
   float: [],
 });
 const emptyActiveTab = (): Record<PaneHost, TabRef | null> => ({
-  left: null,
   right: null,
   bottom: null,
   center: null,
@@ -71,7 +75,6 @@ const emptyActiveTab = (): Record<PaneHost, TabRef | null> => ({
 const state = (overrides?: Partial<SurfaceZonesState>): SurfaceZonesState => ({
   placement: {},
   zones: {
-    left: { ...CLOSED_ZONE_VIEW },
     right: { ...CLOSED_ZONE_VIEW },
     bottom: { ...CLOSED_ZONE_VIEW },
   },
@@ -105,14 +108,13 @@ describe("surface zone persistence: seeding", () => {
       expanded: false,
       activeSurface: "git",
     });
-    expect(loaded.zones.left).toEqual(CLOSED_ZONE_VIEW);
     // The seed is one-way: the legacy key is left untouched for old builds…
     expect(JSON.parse(localStorage.getItem("ttyd-sidebar-active")!).right).toBe(
       "git",
     );
     // …and it writes through at once, in the versioned shape.
     expect(JSON.parse(localStorage.getItem("ttyd-surface-zones")!)).toEqual({
-      version: 2,
+      version: 3,
       placement: {},
       zones: loaded.zones,
       sizes: {},
@@ -130,7 +132,6 @@ describe("surface zone persistence: seeding", () => {
     saveSurfaceZones(
       state({
         zones: {
-          left: { ...CLOSED_ZONE_VIEW },
           right: { ...CLOSED_ZONE_VIEW, isOpen: true, activeSurface: "files" },
           bottom: { ...CLOSED_ZONE_VIEW },
         },
@@ -141,7 +142,6 @@ describe("surface zone persistence: seeding", () => {
       defaultSurfaceId: "info",
     });
     expect(loaded.zones.right.activeSurface).toBe("files");
-    expect(loaded.zones.left).toEqual(CLOSED_ZONE_VIEW);
   });
 
   test("a persisted collapsed right side seeds a closed right zone", () => {
@@ -192,29 +192,28 @@ describe("surface zone persistence: seeding", () => {
 describe("surface zone persistence: hygiene", () => {
   test("stale placement ids are dropped, live ones survive", () => {
     const dirty = state({
-      placement: { ghost: "left", files: "left" },
+      placement: { ghost: "bottom", files: "bottom" },
     });
     const clean = sanitizeSurfaceZonesState(dirty, metas());
-    expect(clean.placement).toEqual({ files: "left" });
+    expect(clean.placement).toEqual({ files: "bottom" });
   });
 
   test("placement equal to the default zone is not stored", () => {
-    const dirty = state({ placement: { info: "right", files: "left" } });
+    const dirty = state({ placement: { info: "right", files: "bottom" } });
     const clean = sanitizeSurfaceZonesState(dirty, metas());
-    expect(clean.placement).toEqual({ files: "left" });
+    expect(clean.placement).toEqual({ files: "bottom" });
   });
 
   test("an open zone whose active surface is stale falls forward to its next surface", () => {
     const dirty = state({
-      placement: { files: "left" },
+      placement: { files: "bottom" },
       zones: {
-        left: { isOpen: true, expanded: false, activeSurface: "files" },
         right: { isOpen: true, expanded: false, activeSurface: "gone-panel" },
-        bottom: { ...CLOSED_ZONE_VIEW },
+        bottom: { isOpen: true, expanded: false, activeSurface: "files" },
       },
     });
     const clean = sanitizeSurfaceZonesState(dirty, metas());
-    expect(clean.zones.left.activeSurface).toBe("files");
+    expect(clean.zones.bottom.activeSurface).toBe("files");
     expect(clean.zones.right.activeSurface).toBe("info");
     expect(clean.zones.right.isOpen).toBe(true);
   });
@@ -222,20 +221,18 @@ describe("surface zone persistence: hygiene", () => {
   test("an open zone with no surface left closes", () => {
     const dirty = state({
       zones: {
-        left: { isOpen: true, expanded: true, activeSurface: "gone-panel" },
         right: { ...CLOSED_ZONE_VIEW },
-        bottom: { ...CLOSED_ZONE_VIEW },
+        bottom: { isOpen: true, expanded: true, activeSurface: "gone-panel" },
       },
     });
     const clean = sanitizeSurfaceZonesState(dirty, metas());
-    expect(clean.zones.left).toEqual(CLOSED_ZONE_VIEW);
+    expect(clean.zones.bottom).toEqual(CLOSED_ZONE_VIEW);
   });
 
   test("a closed zone drops a stale memory but keeps a moved one for restore", () => {
     const dirty = state({
-      placement: { info: "left" },
+      placement: { info: "bottom" },
       zones: {
-        left: { isOpen: true, expanded: false, activeSurface: "info" },
         right: { isOpen: false, expanded: false, activeSurface: "stale" },
         bottom: { isOpen: false, expanded: false, activeSurface: "info" },
       },
@@ -256,7 +253,6 @@ describe("surface zone persistence: hygiene", () => {
   test("an expanded closed zone loses its expanded flag", () => {
     const dirty = state({
       zones: {
-        left: { ...CLOSED_ZONE_VIEW },
         right: { isOpen: false, expanded: true, activeSurface: "info" },
         bottom: { ...CLOSED_ZONE_VIEW },
       },
@@ -330,9 +326,8 @@ describe("surface zone persistence: hygiene", () => {
     const clean = sanitizeSurfaceZonesState(
       state({
         zones: {
-          left: { isOpen: true, expanded: false, activeSurface: "editor" },
           right: { isOpen: true, expanded: false, activeSurface: "terminal" },
-          bottom: { ...CLOSED_ZONE_VIEW },
+          bottom: { isOpen: true, expanded: false, activeSurface: "editor" },
         },
         tabs: emptyTabs(),
       }),
@@ -344,8 +339,8 @@ describe("surface zone persistence: hygiene", () => {
       expanded: false,
       activeSurface: "info",
     });
-    // The left zone has no panel placed there: it closes.
-    expect(clean.zones.left).toEqual(CLOSED_ZONE_VIEW);
+    // The bottom zone has no panel placed there: it closes.
+    expect(clean.zones.bottom).toEqual(CLOSED_ZONE_VIEW);
   });
 
   test("a closed zone keeps its remembered panel while tabs wait behind a panel", () => {
@@ -370,9 +365,8 @@ describe("surface zone persistence: round trip", () => {
   test("save then load restores the arrangement unchanged", () => {
     registerPanels();
     const arrangement = state({
-      placement: { files: "left", git: "bottom" },
+      placement: { files: "bottom", git: "bottom" },
       zones: {
-        left: { isOpen: true, expanded: false, activeSurface: "files" },
         right: { isOpen: true, expanded: true, activeSurface: "info" },
         bottom: { isOpen: true, expanded: false, activeSurface: "git" },
       },
@@ -390,7 +384,6 @@ describe("surface zone persistence: round trip", () => {
         float: [tab("terminal", "s3", 11)],
       },
       activeTab: {
-        left: null,
         right: ref("terminal", "s1"),
         bottom: ref("diff", "d1"),
         center: ref("editor", "b.ts"),
@@ -426,12 +419,11 @@ describe("surface zone persistence: round trip", () => {
     localStorage.setItem(
       "ttyd-surface-zones",
       JSON.stringify({
-        version: 2,
-        placement: { ghost: "left", files: "left" },
+        version: 3,
+        placement: { ghost: "bottom", files: "bottom" },
         zones: {
-          left: { isOpen: true, expanded: false, activeSurface: "ghost" },
           right: { isOpen: false, expanded: false, activeSurface: null },
-          bottom: { isOpen: false, expanded: false, activeSurface: null },
+          bottom: { isOpen: true, expanded: false, activeSurface: "ghost" },
         },
         sizes: { ghost: { width: 500 } },
         hostSizes: {},
@@ -443,13 +435,13 @@ describe("surface zone persistence: round trip", () => {
       knownSurfaces: metas(),
       defaultSurfaceId: "info",
     });
-    // In memory: the left zone fell forward to its next surface.
-    expect(loaded.zones.left.activeSurface).toBe("files");
+    // In memory: the bottom zone fell forward to its next surface.
+    expect(loaded.zones.bottom.activeSurface).toBe("files");
     // And the stored key no longer carries the stale id.
     const stored = JSON.parse(localStorage.getItem("ttyd-surface-zones")!);
     expect(stored.placement.ghost).toBeUndefined();
     expect(stored.sizes.ghost).toBeUndefined();
-    expect(stored.zones.left.activeSurface).toBe("files");
+    expect(stored.zones.bottom.activeSurface).toBe("files");
   });
 });
 
@@ -460,7 +452,6 @@ describe("surface zone persistence: legacy derivation", () => {
       JSON.stringify({
         placement: {},
         zones: {
-          left: { isOpen: false, expanded: false, activeSurface: null },
           right: { isOpen: true, expanded: false, activeSurface: "editor" },
           bottom: { isOpen: true, expanded: false, activeSurface: "terminal" },
         },
@@ -511,7 +502,7 @@ describe("surface zone persistence: legacy derivation", () => {
     // The derivation persists through in the versioned shape.
     expect(
       JSON.parse(localStorage.getItem("ttyd-surface-zones")!).version,
-    ).toBe(2);
+    ).toBe(3);
   });
 
   test("legacy junk instances are repaired before deriving", () => {
@@ -520,7 +511,6 @@ describe("surface zone persistence: legacy derivation", () => {
       JSON.stringify({
         placement: {},
         zones: {
-          left: { isOpen: false, expanded: false, activeSurface: null },
           right: { ...CLOSED_ZONE_VIEW },
           bottom: { ...CLOSED_ZONE_VIEW },
         },
@@ -528,7 +518,7 @@ describe("surface zone persistence: legacy derivation", () => {
         instances: {
           terminal: [
             { id: "a", home: "center", lastActive: 5 },
-            { id: "a", home: "left", lastActive: 9 }, // duplicate: first wins
+            { id: "a", home: "bottom", lastActive: 9 }, // duplicate: first wins
             { id: "b", home: "nowhere", lastActive: "x" }, // home repaired to center
             { id: "", home: "center", lastActive: 1 }, // dropped
             "junk",
@@ -543,5 +533,200 @@ describe("surface zone persistence: legacy derivation", () => {
     });
     expect(tabIds(loaded, "center")).toEqual(["terminal::a", "terminal::b"]);
     expect(loaded.activeTab.center).toEqual(ref("terminal", "a"));
+  });
+});
+
+describe("surface zone persistence: left-zone migration", () => {
+  /** A profile whose registration still declared a left default zone. */
+  const metasWithLeftDefault = (): SurfaceZoneMetas => {
+    const known = new Map<string, "right" | "bottom" | "left">(metas());
+    known.set("search", "left");
+    return known;
+  };
+
+  test("a version 2 payload's left zone becomes membership and right-zone tabs", () => {
+    registerPanels();
+    localStorage.setItem(
+      "ttyd-surface-zones",
+      JSON.stringify({
+        version: 2,
+        placement: { info: "left", terminal: "left", files: "bottom" },
+        zones: {
+          left: { isOpen: true, expanded: false, activeSurface: "terminal" },
+          right: { isOpen: true, expanded: false, activeSurface: "git" },
+          bottom: { isOpen: false, expanded: false, activeSurface: null },
+        },
+        sizes: { info: { width: 320 } },
+        hostSizes: { left: { width: 400 }, right: { width: 520 } },
+        tabs: {
+          left: [tab("editor", "a.ts", 5), tab("terminal", "s1", 9)],
+          right: [tab("terminal", "s2", 3)],
+          bottom: [],
+          center: [],
+          float: [],
+        },
+        activeTab: {
+          left: ref("terminal", "s1"),
+          right: ref("terminal", "s2"),
+          bottom: null,
+          center: null,
+          float: null,
+        },
+      }),
+    );
+
+    const loaded = loadSurfaceZones({
+      knownSurfaces: metas(),
+      defaultSurfaceId: "info",
+    });
+
+    // The left-placed panel joins the rail, in the store and in the key.
+    expect(getLeftRailMembers()).toEqual(["info"]);
+    expect(loadActivePanels().leftMembers).toEqual(["info"]);
+    // An instance surface's left placement becomes right; the panel's is gone.
+    expect(loaded.placement).toEqual({ terminal: "right", files: "bottom" });
+
+    // The left zone's tabs re-home at the end of the right zone's list, with
+    // their order and stamps intact.
+    expect(tabIds(loaded, "right")).toEqual([
+      "terminal::s2",
+      "editor::a.ts",
+      "terminal::s1",
+    ]);
+    expect(loaded.tabs.right.map((entry) => entry.lastActive)).toEqual([
+      3, 5, 9,
+    ]);
+
+    // The right zone opens on the instance surface the left zone showed.
+    expect(loaded.zones.right).toEqual({
+      isOpen: true,
+      expanded: false,
+      activeSurface: "terminal",
+    });
+    expect(loaded.activeTab.right).toEqual(ref("terminal", "s1"));
+
+    // The left host size is dropped; the right one survives.
+    expect(Object.keys(loaded.hostSizes)).toEqual(["right"]);
+    expect(loaded.hostSizes.right).toEqual({ width: 520 });
+
+    // The rewritten payload is version 3 and holds no left trace.
+    const stored = JSON.parse(localStorage.getItem("ttyd-surface-zones")!);
+    expect(stored.version).toBe(3);
+    expect(stored.tabs.left).toBeUndefined();
+    expect(stored.zones.left).toBeUndefined();
+    expect(stored.hostSizes.left).toBeUndefined();
+  });
+
+  test("a panel whose registered default was the left zone joins the rail", () => {
+    registerPanels();
+    localStorage.setItem(
+      "ttyd-surface-zones",
+      JSON.stringify({
+        version: 2,
+        placement: {},
+        zones: {},
+        sizes: { search: { width: 300 } },
+        tabs: {},
+        activeTab: {},
+      }),
+    );
+
+    const loaded = loadSurfaceZones({
+      knownSurfaces: metasWithLeftDefault(),
+      defaultSurfaceId: "info",
+    });
+
+    expect(getLeftRailMembers()).toEqual(["search"]);
+    expect(loaded.placement).toEqual({});
+    // It is no longer a surface, so no zone shows it — and its size rides
+    // along for the zone it returns to.
+    expect(loaded.zones.right).toEqual(CLOSED_ZONE_VIEW);
+    expect(loaded.sizes.search).toEqual({ width: 300 });
+  });
+
+  test("a version-less payload's left homes migrate the same way", () => {
+    registerPanels();
+    localStorage.setItem(
+      "ttyd-surface-zones",
+      JSON.stringify({
+        placement: { files: "left" },
+        zones: {
+          left: { isOpen: true, expanded: false, activeSurface: "terminal" },
+          right: { isOpen: false, expanded: false, activeSurface: null },
+          bottom: { isOpen: false, expanded: false, activeSurface: null },
+        },
+        sizes: {},
+        instances: {
+          terminal: [
+            { id: "s1", home: "left", lastActive: 7 },
+            { id: "s2", home: "right", lastActive: 2 },
+          ],
+        },
+      }),
+    );
+
+    const loaded = loadSurfaceZones({
+      knownSurfaces: metas(),
+      defaultSurfaceId: "info",
+    });
+
+    expect(getLeftRailMembers()).toEqual(["files"]);
+    expect(tabIds(loaded, "right")).toEqual(["terminal::s2", "terminal::s1"]);
+    expect(loaded.zones.right).toEqual({
+      isOpen: true,
+      expanded: false,
+      activeSurface: "terminal",
+    });
+    expect(loaded.activeTab.right).toEqual(ref("terminal", "s1"));
+    expect(
+      JSON.parse(localStorage.getItem("ttyd-surface-zones")!).version,
+    ).toBe(3);
+  });
+
+  test("a second load keeps the migrated profile and does not migrate again", () => {
+    registerPanels();
+    localStorage.setItem(
+      "ttyd-surface-zones",
+      JSON.stringify({
+        version: 2,
+        placement: { info: "left" },
+        zones: {
+          left: { isOpen: true, expanded: false, activeSurface: "terminal" },
+          right: { isOpen: false, expanded: false, activeSurface: null },
+          bottom: { isOpen: false, expanded: false, activeSurface: null },
+        },
+        sizes: {},
+        tabs: {
+          left: [tab("terminal", "s1", 9)],
+          right: [],
+          bottom: [],
+          center: [],
+          float: [],
+        },
+        activeTab: { left: ref("terminal", "s1") },
+      }),
+    );
+
+    const first = loadSurfaceZones({
+      knownSurfaces: metas(),
+      defaultSurfaceId: "info",
+    });
+
+    // A fresh boot hydrates membership from the sidebar key…
+    resetLeftRailMembers();
+    hydrateLeftRailMembers(loadActivePanels().leftMembers ?? []);
+    // …and loads the payload the migration already rewrote.
+    const second = loadSurfaceZones({
+      knownSurfaces: metas(),
+      defaultSurfaceId: "info",
+    });
+
+    expect(second).toEqual(first);
+    expect(getLeftRailMembers()).toEqual(["info"]);
+    // The left zone's tab was re-homed once, not twice.
+    expect(tabIds(second, "right")).toEqual(["terminal::s1"]);
+    expect(
+      JSON.parse(localStorage.getItem("ttyd-surface-zones")!).version,
+    ).toBe(3);
   });
 });

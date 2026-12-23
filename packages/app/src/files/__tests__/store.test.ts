@@ -104,7 +104,8 @@ describe("file routing store", () => {
         { suffix: "py", editor: "vim" },
         { suffix: "md", editor: "notebook" },
       ],
-      defaultArea: "left",
+      // A saved left area reads as the right zone.
+      defaultArea: "right",
     });
   });
 

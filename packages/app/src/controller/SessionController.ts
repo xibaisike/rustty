@@ -1,10 +1,4 @@
-import {
-  useCallback,
-  useEffect,
-  useMemo,
-  useState,
-  useSyncExternalStore,
-} from "react";
+import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import type { Session } from "../models/SessionModel";
 import { SessionModel } from "../models/SessionModel";
 import { apiUrl } from "../utils/apiUrl";
@@ -23,15 +17,37 @@ const fetchSessions = async (): Promise<Session[]> => {
   return data.sessions || [];
 };
 
-const createSessionApi = async (name: string): Promise<void> => {
+/** What a session creation names beyond its own name. */
+export interface CreateSessionRequest {
+  /** The project the session belongs to; the server validates its cwd. */
+  project?: string;
+  /** Directory inside the project the shell starts in; "" is its root. */
+  cwd?: string;
+}
+
+/** The server's sentence for a refused creation, or a status fallback. */
+async function refusalOf(res: Response): Promise<string> {
+  try {
+    const body = (await res.json()) as { message?: unknown };
+    if (typeof body.message === "string" && body.message !== "") {
+      return body.message;
+    }
+  } catch {
+    // A proxy may answer with a non-JSON body; the status still carries.
+  }
+  return `Failed to create session: ${res.status}`;
+}
+
+const createSessionApi = async (
+  name: string,
+  request?: CreateSessionRequest,
+): Promise<void> => {
   const res = await fetch(apiUrl("/api/sessions"), {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ name }),
+    body: JSON.stringify({ name, ...request }),
   });
-  if (!res.ok && res.status !== 409) {
-    throw new Error(`Failed to create session: ${res.status}`);
-  }
+  if (!res.ok) throw new Error(await refusalOf(res));
 };
 
 const deleteSessionApi = async (name: string): Promise<void> => {
@@ -59,8 +75,10 @@ export function useSessionController() {
   const actions = useMemo(
     () => ({
       refresh: () => void model.refresh(),
-      createSession: (name: string) =>
-        void model.createSession(name, createSessionApi),
+      createSession: (name: string, request?: CreateSessionRequest) =>
+        model.createSession(name, (sessionName) =>
+          createSessionApi(sessionName, request),
+        ),
       deleteSession: (name: string) =>
         void model.deleteSession(name, deleteSessionApi),
     }),

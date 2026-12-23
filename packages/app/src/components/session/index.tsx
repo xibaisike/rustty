@@ -1,9 +1,12 @@
 import type { ITerminalOptions } from "@xterm/xterm";
 import { useEffect, useRef } from "react";
+import { VscFiles } from "react-icons/vsc";
 import { installActiveSessionSync } from "../../dock/activeSessionSync";
 import { setAppConfig } from "../../dock/appConfig";
 import { DockShell } from "../../dock/components/shell/DockShell";
 import { registerPaneContentFactories } from "../../dock/components/surface/paneContent";
+import { loadActivePanels } from "../../dock/sidebarPersistence";
+import { hydrateLeftRailMembers } from "../../dock/surface/leftRailMembership";
 import { registerSidebarPanel } from "../../dock/surface/SidebarRegistry";
 import {
   DIFF_SURFACE_ID,
@@ -16,24 +19,24 @@ import {
   restoreWorkspace,
 } from "../../dock/surface/workspaceRestore";
 import { installGlobalChords } from "../../hotkeys/globalChords";
+import { syncProjectsFromServer } from "../../projects/projectsSync";
 import { FileExplorerPanel } from "../filesystem/FileExplorerPanel";
 import { FileSearchPanel } from "../filesystem/FileSearchPanel";
 import { registerGitPanel } from "../git/registerGitPanel";
 import {
   DiffSurfaceIcon,
   EditorSurfaceIcon,
-  FileExplorerIcon,
   FileSearchIcon,
   NotebookSurfaceIcon,
-  SessionsIcon,
+  ProjectsIcon,
   TerminalSurfaceIcon,
 } from "../icons";
 import { registerInfoPanel } from "../info/registerInfoPanel";
 import { registerProcessPortSections } from "../info/registerProcessPortSections";
 import { registerSnapshotsSection } from "../info/registerSnapshotsSection";
 import type { ClientOptions, FlowControl } from "../terminal/xterm";
-import { SessionListPanel } from "./SessionListPanel";
-import { VscFiles } from "react-icons/vsc";
+import { registerExtPanels } from "../vscode/registerExtPanels";
+import { WorkspacePanel } from "../workspace/WorkspacePanel";
 
 interface Props {
   wsBase: string;
@@ -43,23 +46,17 @@ interface Props {
   flowControl: FlowControl;
 }
 
-/** Register the shell's default panels with their placement: navigation
- * (`sessions`) in the session sidebar, inspection surfaces (`info`, `files`,
- * `search`, `git`) defaulting to the right zone — info first, so it is the
- * right zone's default surface. Safe to call again — the registry's
- * duplicate-id guard ignores repeats. */
-export function registerDefaultSidebarPanels(config: {
-  wsBase: string;
-  tokenUrl: string;
-  clientOptions: ClientOptions;
-  termOptions: ITerminalOptions;
-  flowControl: FlowControl;
-}): void {
+/** Register the shell's default panels with their placement: the workspace
+ * panel (projects and the sessions they own) in the session sidebar,
+ * inspection surfaces (`info`, `files`, `search`, `git`) defaulting to the
+ * right zone — info first, so it is the right zone's default surface. Safe
+ * to call again — the registry's duplicate-id guard ignores repeats. */
+export function registerDefaultSidebarPanels(): void {
   registerSidebarPanel({
-    id: "sessions",
-    icon: <SessionsIcon />,
-    label: "Sessions",
-    content: () => <SessionListPanel config={config} />,
+    id: "workspace",
+    icon: <ProjectsIcon />,
+    label: "Workspace",
+    content: () => <WorkspacePanel />,
     position: "left",
   });
 
@@ -82,6 +79,7 @@ export function registerDefaultSidebarPanels(config: {
     content: () => <FileSearchPanel />,
   });
   registerGitPanel();
+  registerExtPanels();
 
   // The multi-instance surfaces (stage 3): registered so zones can title
   // them and the rail can list them, but their content is content-driven —
@@ -132,7 +130,10 @@ export function SessionLayout({
     bootstrapped.current = true;
     setAppConfig(config);
     registerPaneContentFactories(config);
-    registerDefaultSidebarPanels(config);
+    registerDefaultSidebarPanels();
+    // The panels the user parked on the left rail, resolved against the
+    // registrations above — a stale id drops here, once per boot.
+    hydrateLeftRailMembers(loadActivePanels().leftMembers ?? []);
     // The active session follows the terminal tab the user activates, from
     // whatever control activated it (a center tab, a zone tab, the rail, a
     // restore) — the rail panels read the same identity.
@@ -148,6 +149,11 @@ export function SessionLayout({
     if (restored.current) return;
     restored.current = true;
     void restoreWorkspace(fetchSessionNames);
+    // The project list is device-local, so the first run holds none and a
+    // project that left the server must leave the list: reconcile both once
+    // per boot. A server without the project operations reports the default
+    // project alone.
+    void syncProjectsFromServer().catch(() => undefined);
   }, []);
 
   return <DockShell />;

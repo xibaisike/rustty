@@ -116,7 +116,6 @@ function stubApis() {
         return asRect(700, 50, 600, 30) as DOMRect;
       }
       const zone = this.getAttribute("data-context-zone");
-      if (zone === "left") return asRect(300, 50, 400, 800) as DOMRect;
       if (zone === "right") return asRect(1300, 50, 400, 800) as DOMRect;
       if (zone === "bottom") return asRect(700, 650, 600, 200) as DOMRect;
       return asRect(0, 0, 0, 0) as DOMRect;
@@ -391,9 +390,11 @@ describe("tab moves across hosts", () => {
       return el;
     });
 
-    await openMoveMenu(railIcon, "Move to left zone");
-    await waitFor(() => expect(homeOf(TERMINAL_SURFACE_ID, "s1")).toBe("left"));
-    expect(paneOf("s1")!.closest('[data-context-zone="left"]')).not.toBeNull();
+    await openMoveMenu(railIcon, "Move to right zone");
+    await waitFor(() =>
+      expect(homeOf(TERMINAL_SURFACE_ID, "s1")).toBe("right"),
+    );
+    expect(paneOf("s1")!.closest('[data-context-zone="right"]')).not.toBeNull();
     expect(mounts).toBe(1);
   });
 

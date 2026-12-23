@@ -9,7 +9,6 @@ import {
   moveSurfaceToZone,
   openSurface,
   resetSurfaceZonesStoreForTests,
-  zoneOfSurface,
 } from "../controller/SurfaceZonesController";
 import {
   registerSidebarPanel,
@@ -126,105 +125,98 @@ afterEach(() => {
 
 describe("ZoneFitArbiter against a resizing container", () => {
   test("an opening side zone that starves the work area folds the sessions bar first", () => {
-    rowWidth = 1000; // right (360) + left (360) leaves 280 < 400 for the dock
+    rowWidth = 700; // the zone's 360 leaves 340 < 400 for the dock
     renderArbiter({ sessionsOpen: true });
+    act(() => closeZone("right"));
     expect(folds).toHaveLength(0);
 
-    // files opens in the left zone while info holds the right.
-    act(() => moveSurfaceToZone("files", "left"));
+    // files opens in the side zone.
+    act(() => moveSurfaceToZone("files", "right"));
 
     expect(folds).toHaveLength(1);
     const state = getSurfaceZonesState();
-    expect(isZoneOpen(state, "left")).toBe(true);
     expect(isZoneOpen(state, "right")).toBe(true); // folding was enough
   });
 
-  test("the sessions bar returns when the zone that took its room closes", () => {
-    rowWidth = 1000;
+  test("with the sessions bar already folded, the side zone gives way", () => {
+    rowWidth = 600; // 600 - 360 = 240 < 400, with nothing left to fold
+    renderArbiter({ sessionsOpen: false });
+    act(() => closeZone("right"));
+
+    act(() => moveSurfaceToZone("files", "right"));
+
+    expect(folds).toHaveLength(0);
+    expect(isZoneOpen(getSurfaceZonesState(), "right")).toBe(false);
+  });
+
+  test("the sessions bar returns when the zone that folded it closes", () => {
+    rowWidth = 700;
     renderArbiter({ sessionsOpen: true });
-    act(() => moveSurfaceToZone("files", "left"));
+    act(() => closeZone("right"));
+    act(() => moveSurfaceToZone("files", "right"));
     expect(folds).toHaveLength(1);
     expect(unfolds).toHaveLength(0);
 
-    act(() => closeZone("left"));
+    act(() => closeZone("right"));
 
     expect(unfolds).toHaveLength(1);
-    expect(isZoneOpen(getSurfaceZonesState(), "right")).toBe(true);
-  });
-
-  test("with the sessions bar already folded, the opposite zone gives way", () => {
-    rowWidth = 1000;
-    renderArbiter({ sessionsOpen: false });
-
-    act(() => moveSurfaceToZone("files", "left"));
-
-    // Both zones wanted room and there was no sessions bar to fold: the
-    // zone opposite the opening one (right) closed.
-    expect(folds).toHaveLength(0);
-    const state = getSurfaceZonesState();
-    expect(isZoneOpen(state, "left")).toBe(true);
-    expect(isZoneOpen(state, "right")).toBe(false);
-  });
-
-  test("the displaced zone reopens when the displacing zone closes", () => {
-    rowWidth = 1000;
-    renderArbiter({ sessionsOpen: false });
-    act(() => moveSurfaceToZone("files", "left"));
-    expect(isZoneOpen(getSurfaceZonesState(), "right")).toBe(false);
-
-    // The left zone closes: the room returns to the right zone it displaced.
-    act(() => closeZone("left"));
-
-    const state = getSurfaceZonesState();
-    expect(isZoneOpen(state, "right")).toBe(true);
-    // Its remembered surface (info) is what reopens.
-    expect(state.zones.right.activeSurface).toBe("info");
   });
 
   test("a user's own sessions toggle is theirs to keep", () => {
-    rowWidth = 1000;
+    rowWidth = 700;
     renderArbiter({ sessionsOpen: true });
-    act(() => moveSurfaceToZone("files", "left"));
+    act(() => closeZone("right"));
+    act(() => moveSurfaceToZone("files", "right"));
     expect(folds).toHaveLength(1);
 
     // The user reopens the sessions bar through their own path.
     act(() => userToggleSessions?.(true));
 
     // The zone closes; the arbiter no longer touches the sessions bar.
-    act(() => closeZone("left"));
+    act(() => closeZone("right"));
     expect(unfolds).toHaveLength(0);
   });
 
-  test("narrowing below what fits both closes the later-opened zone; widening reopens it", () => {
-    rowWidth = 1400; // both zones fit: 1400 - 720 = 680 ≥ 400
+  test("narrowing closes the side zone; widening reopens it", () => {
+    rowWidth = 1000; // 1000 - 360 = 640 ≥ 400
     renderArbiter({ sessionsOpen: false });
+    expect(isZoneOpen(getSurfaceZonesState(), "right")).toBe(true);
 
-    // right (info) opens first at hydration; files opens in the left zone
-    // second — the later-opened side.
-    act(() => moveSurfaceToZone("files", "left"));
-    const before = getSurfaceZonesState();
-    expect(isZoneOpen(before, "left")).toBe(true);
-    expect(isZoneOpen(before, "right")).toBe(true);
-
-    // The window narrows below what fits both: the later-opened zone gives way.
-    resizeTo(1000);
+    resizeTo(600);
 
     const narrowed = getSurfaceZonesState();
-    expect(isZoneOpen(narrowed, "left")).toBe(false);
-    expect(isZoneOpen(narrowed, "right")).toBe(true);
-    expect(zoneOfSurface(narrowed, "files")).toBe("left"); // placement intact
+    expect(isZoneOpen(narrowed, "right")).toBe(false);
 
     // Room returns: the displaced zone reopens on its remembered surface.
-    resizeTo(1400);
+    resizeTo(1000);
 
     const widened = getSurfaceZonesState();
-    expect(isZoneOpen(widened, "left")).toBe(true);
-    expect(widened.zones.left.activeSurface).toBe("files");
     expect(isZoneOpen(widened, "right")).toBe(true);
+    expect(widened.zones.right.activeSurface).toBe("info");
+  });
+
+  test("pieces return in order: the sessions bar first, then the displaced zone", () => {
+    rowWidth = 1000;
+    renderArbiter({ sessionsOpen: true });
+
+    // 500px: the bar must fold AND the zone must give way.
+    resizeTo(500);
+    expect(folds).toHaveLength(1);
+    expect(isZoneOpen(getSurfaceZonesState(), "right")).toBe(false);
+
+    // 700px: the bar fits back (700 - 240 ≥ 400), the zone does not yet
+    // (700 - 360 < 400).
+    resizeTo(700);
+    expect(unfolds).toHaveLength(1);
+    expect(isZoneOpen(getSurfaceZonesState(), "right")).toBe(false);
+
+    // 800px: the displaced zone fits back.
+    resizeTo(800);
+    expect(isZoneOpen(getSurfaceZonesState(), "right")).toBe(true);
   });
 
   test("narrowing with one zone open folds the sessions bar; widening returns it", () => {
-    rowWidth = 800; // right (360) leaves 440 ≥ 400
+    rowWidth = 800; // the zone's 360 leaves 440 ≥ 400
     renderArbiter({ sessionsOpen: true });
 
     resizeTo(700); // 340 < 400: the sessions bar folds (240 → 580 ≥ 400)
@@ -244,20 +236,17 @@ describe("ZoneFitArbiter against a resizing container", () => {
     expect(unfolds).toHaveLength(1);
   });
 
-  test("a floating editor in the right zone asks the row for no room", () => {
-    rowWidth = 1000;
+  test("a floating editor in the side zone asks the row for no room", () => {
+    rowWidth = 700;
     renderArbiter({ sessionsOpen: true });
+    act(() => closeZone("right"));
 
-    // Opening a file swaps the right zone to the editor, which floats as a
-    // card over the row instead of taking a docked seat.
+    // Opening a file swaps the zone to the editor, which floats as a card
+    // over the row instead of taking a docked seat: 700 of 700 leaves the
+    // work area its minimum, so the sessions bar stays.
     act(() => openSurface(EDITOR_SURFACE_ID, "src/a.ts", { home: "right" }));
-    expect(isZoneOpen(getSurfaceZonesState(), "right")).toBe(true);
-
-    // Files opens in the left zone: 360 of 1000 leaves 640 ≥ 400, so the
-    // sessions bar stays open only if the floating right card costs nothing.
-    act(() => moveSurfaceToZone("files", "left"));
 
     expect(folds).toHaveLength(0);
-    expect(isZoneOpen(getSurfaceZonesState(), "left")).toBe(true);
+    expect(isZoneOpen(getSurfaceZonesState(), "right")).toBe(true);
   });
 });

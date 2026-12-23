@@ -48,7 +48,6 @@ export function DockFloatingBar({
   if (items.length === 0) return null;
 
   const zoneLabels: Record<DockZone, string> = {
-    left: strings.dock.zoneLeft,
     right: strings.dock.zoneRight,
     bottom: strings.dock.zoneBottom,
   };

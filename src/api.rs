@@ -8,8 +8,10 @@ use std::sync::Arc;
 
 use crate::{
     editor,
+    file_service::FileService,
     matcher::NameMatcher,
     processes::{collect_snapshot, ProcessSnapshot},
+    projects::Project,
     session::SessionManager,
     AppState,
 };
@@ -53,7 +55,7 @@ pub async fn list_sessions(
     let page_size = q.page_size.unwrap_or(20).max(1);
     let page_number = q.page_number.unwrap_or(1).max(1);
 
-    let mut all = sessions.list_info();
+    let mut all = sessions.list_info_with_projects().await;
     if let Some(ref filter) = q.name {
         all.retain(|s| matches_name_filter(&s.name, filter));
     }
@@ -187,21 +189,26 @@ mod tests {
                 )),
                 sessions,
                 hostname: "test".to_string(),
-                file_service: None,
-                git_service: None,
+                projects: None,
                 theme_catalog: None,
                 agents: Arc::new(AgentManager::new(
                     EngineRegistry::from_config_value(&json!({})).unwrap(),
                     root.join("logs"),
                 )),
                 lsp: Arc::new(crate::lsp::LspRegistry::default()),
+                vscode: Arc::new(crate::vscode::Manager::new(&Config::test_default())),
                 watch_registry: Arc::new(crate::WatchRegistry::new()),
             };
             if with_files {
-                state.file_service = Some(Arc::new(
-                    FileService::new(&root, 1024 * 1024, 1024 * 1024)
-                        .await
-                        .unwrap(),
+                state.projects = Some(Arc::new(
+                    crate::projects::ProjectRegistry::new(
+                        &root,
+                        std::path::Path::new("/"),
+                        1024 * 1024,
+                        1024 * 1024,
+                    )
+                    .await
+                    .unwrap(),
                 ));
             }
             Fixture {
@@ -434,6 +441,80 @@ mod tests {
             cleanup(fixture).await;
         }
 
+        /// Register a project and return its identifier.
+        async fn register_project(app: &Router, path: &Path) -> String {
+            let request = Request::builder()
+                .method("POST")
+                .uri("/api/projects")
+                .header("content-type", "application/json")
+                .body(Body::from(format!("{{\"path\":\"{}\"}}", path.display())))
+                .unwrap();
+            let response = app.clone().oneshot(request).await.unwrap();
+            assert_eq!(response.status(), StatusCode::CREATED);
+            let bytes = axum::body::to_bytes(response.into_body(), usize::MAX)
+                .await
+                .unwrap();
+            let value: Value = serde_json::from_slice(&bytes).unwrap();
+            value["id"].as_str().unwrap().to_string()
+        }
+
+        #[tokio::test]
+        async fn a_session_created_in_a_project_uses_that_projects_root() {
+            let fixture = fixture(true, true).await;
+            let second = std::env::temp_dir().join(format!(
+                "ttyx-session-project-{}-{}",
+                std::process::id(),
+                std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .unwrap()
+                    .as_nanos()
+            ));
+            tokio::fs::create_dir_all(second.join("work"))
+                .await
+                .unwrap();
+            let project = register_project(&fixture.app, &second).await;
+
+            // The working directory is validated against the named project.
+            let (status, body) = post(
+                &fixture.app,
+                json!({ "name": "proj-1", "cwd": "work", "project": project }),
+            )
+            .await;
+            assert_eq!(status, StatusCode::CREATED, "{body}");
+            let expected = std::fs::canonicalize(second.join("work"))
+                .unwrap()
+                .to_string_lossy()
+                .into_owned();
+            assert_eq!(cwd_of(&fixture, "proj-1"), Some(expected));
+            // The session records the project it was created in.
+            assert_eq!(
+                fixture.sessions.project_of("proj-1").as_deref(),
+                Some(project.as_str())
+            );
+
+            // The same working directory does not exist in the default
+            // project: the request is refused and leaves no session behind.
+            let (status, _body) = post(
+                &fixture.app,
+                json!({ "name": "proj-2", "cwd": "work", "project": "default" }),
+            )
+            .await;
+            assert_eq!(status, StatusCode::NOT_FOUND);
+            assert!(!fixture.sessions.exists("proj-2"));
+
+            // An unknown project is refused as well.
+            let (status, _body) = post(
+                &fixture.app,
+                json!({ "name": "proj-3", "cwd": "work", "project": "nope" }),
+            )
+            .await;
+            assert_eq!(status, StatusCode::NOT_FOUND);
+            assert!(!fixture.sessions.exists("proj-3"));
+
+            let _ = tokio::fs::remove_dir_all(&second).await;
+            cleanup(fixture).await;
+        }
+
         #[tokio::test]
         async fn cwd_rejections_leave_no_session_behind() {
             let fixture = fixture(true, true).await;
@@ -475,6 +556,156 @@ mod tests {
             assert_eq!(body["error"], "file_editing_unavailable");
             assert!(!fixture.sessions.exists("cwd-off"));
             cleanup(fixture).await;
+        }
+    }
+
+    /// Route-level coverage for `GET /api/sessions`: every listed session
+    /// carries the project that owns it — the deepest root containing its
+    /// working directory, the project it was created in when it has
+    /// reported none, and `null` when neither applies.
+    mod list_sessions_route {
+        use crate::agent::AgentManager;
+        use crate::config::{Config, EngineRegistry};
+        use crate::projects::ProjectRegistry;
+        use crate::session::SessionManager;
+        use crate::AppState;
+        use axum::body::Body;
+        use axum::http::{Request, StatusCode};
+        use axum::Router;
+        use serde_json::{json, Value};
+        use std::path::{Path, PathBuf};
+        use std::sync::Arc;
+        use tower::util::ServiceExt;
+
+        struct Fixture {
+            app: Router,
+            root: PathBuf,
+            outside: PathBuf,
+            inner_id: String,
+        }
+
+        async fn fixture() -> Fixture {
+            let stamp = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos();
+            let root = std::env::temp_dir()
+                .join(format!("ttyx-list-sessions-{}-{stamp}", std::process::id()));
+            let _ = tokio::fs::remove_dir_all(&root).await;
+            tokio::fs::create_dir_all(root.join("notes")).await.unwrap();
+            tokio::fs::create_dir_all(root.join("inner/deep"))
+                .await
+                .unwrap();
+            // The registry pins canonical roots, so compare canonical paths.
+            let root = tokio::fs::canonicalize(&root).await.unwrap();
+            let outside = std::env::temp_dir().join(format!(
+                "ttyx-list-sessions-outside-{}-{stamp}",
+                std::process::id()
+            ));
+            let _ = tokio::fs::remove_dir_all(&outside).await;
+            tokio::fs::create_dir_all(&outside).await.unwrap();
+            let outside = tokio::fs::canonicalize(&outside).await.unwrap();
+
+            let registry = Arc::new(
+                ProjectRegistry::new(&root, Path::new("/"), 1024 * 1024, 1024 * 1024)
+                    .await
+                    .unwrap(),
+            );
+            let inner = registry.register(&root.join("inner")).await.unwrap();
+
+            let mut config = Config::test_default();
+            config.file_root = Some(root.clone());
+            let sessions = SessionManager::new(1000, None, Some(registry.clone()));
+            let state = AppState {
+                snapshot_dir: root.join("snapshots"),
+                config: Arc::new(config.clone()),
+                captures: Arc::new(crate::snapshot::capture::state::CaptureManager::new(
+                    sessions.clone(),
+                )),
+                sessions: sessions.clone(),
+                hostname: "test".to_string(),
+                projects: Some(registry),
+                theme_catalog: None,
+                agents: Arc::new(AgentManager::new(
+                    EngineRegistry::from_config_value(&json!({})).unwrap(),
+                    root.join("logs"),
+                )),
+                lsp: Arc::new(crate::lsp::LspRegistry::default()),
+                vscode: Arc::new(crate::vscode::Manager::new(&Config::test_default())),
+                watch_registry: Arc::new(crate::WatchRegistry::new()),
+            };
+
+            // Sessions are created without a spawn cwd — which also skips
+            // the Git probe the enricher schedules — and their working
+            // directory is then set directly, the way an OSC 7 report does.
+            let set_cwd = |name: &str, cwd: &Path| {
+                sessions.with(name, |session| {
+                    session.session_metadata.cwd = Some(cwd.to_string_lossy().into_owned());
+                });
+            };
+
+            // A working directory inside the default project only.
+            sessions.create_with_argv_cwd_and_project("in-default", 80, 24, None, None, None);
+            set_cwd("in-default", &root.join("notes"));
+            // A working directory inside both roots: the deepest one owns it.
+            sessions.create_with_argv_cwd_and_project("in-inner", 80, 24, None, None, None);
+            set_cwd("in-inner", &root.join("inner/deep"));
+            // No working directory, created in the second project.
+            sessions.create_with_argv_cwd_and_project(
+                "no-cwd",
+                80,
+                24,
+                None,
+                None,
+                Some(inner.id.clone()),
+            );
+            // A working directory outside every registered project.
+            sessions.create_with_argv_cwd_and_project("outside", 80, 24, None, None, None);
+            set_cwd("outside", &outside);
+
+            Fixture {
+                app: crate::app_router(Arc::new(config), state),
+                root,
+                outside,
+                inner_id: inner.id.clone(),
+            }
+        }
+
+        async fn list(app: &Router) -> Vec<Value> {
+            let request = Request::builder()
+                .method("GET")
+                .uri("/api/sessions?pageSize=100&pageNumber=1")
+                .body(Body::empty())
+                .unwrap();
+            let response = app.clone().oneshot(request).await.unwrap();
+            assert_eq!(response.status(), StatusCode::OK);
+            let bytes = axum::body::to_bytes(response.into_body(), usize::MAX)
+                .await
+                .unwrap();
+            let body: Value = serde_json::from_slice(&bytes).unwrap();
+            body["sessions"].as_array().unwrap().clone()
+        }
+
+        fn project_of(sessions: &[Value], name: &str) -> Value {
+            sessions
+                .iter()
+                .find(|session| session["name"] == name)
+                .unwrap_or_else(|| panic!("no session named {name}"))["project"]
+                .clone()
+        }
+
+        #[tokio::test]
+        async fn every_listed_session_reports_the_project_that_owns_it() {
+            let fixture = fixture().await;
+            let sessions = list(&fixture.app).await;
+
+            assert_eq!(project_of(&sessions, "in-default"), json!("default"));
+            assert_eq!(project_of(&sessions, "in-inner"), json!(fixture.inner_id));
+            assert_eq!(project_of(&sessions, "no-cwd"), json!(fixture.inner_id));
+            assert_eq!(project_of(&sessions, "outside"), Value::Null);
+
+            let _ = tokio::fs::remove_dir_all(&fixture.root).await;
+            let _ = tokio::fs::remove_dir_all(&fixture.outside).await;
         }
     }
 
@@ -535,21 +766,26 @@ mod tests {
                 )),
                 sessions,
                 hostname: "test".to_string(),
-                file_service: None,
-                git_service: None,
+                projects: None,
                 theme_catalog: None,
                 agents: Arc::new(AgentManager::new(
                     EngineRegistry::from_config_value(&json!({})).unwrap(),
                     root.join("logs"),
                 )),
                 lsp: Arc::new(crate::lsp::LspRegistry::default()),
+                vscode: Arc::new(crate::vscode::Manager::new(&Config::test_default())),
                 watch_registry: Arc::new(crate::WatchRegistry::new()),
             };
             if with_files {
-                state.file_service = Some(Arc::new(
-                    FileService::new(&root, 1024 * 1024, 1024 * 1024)
-                        .await
-                        .unwrap(),
+                state.projects = Some(Arc::new(
+                    crate::projects::ProjectRegistry::new(
+                        &root,
+                        std::path::Path::new("/"),
+                        1024 * 1024,
+                        1024 * 1024,
+                    )
+                    .await
+                    .unwrap(),
                 ));
             }
             Fixture {
@@ -986,6 +1222,10 @@ pub struct CreateBody {
     /// discipline before any session exists; absent keeps the server's
     /// configured spawn directory.
     pub cwd: Option<String>,
+    /// The project the request applies to; the working directory is
+    /// validated against that project's root. Absent names the default
+    /// project.
+    pub project: Option<String>,
 }
 
 #[derive(Serialize)]
@@ -1005,12 +1245,50 @@ pub struct ErrorBody {
 #[derive(Serialize)]
 pub struct CreateErrorBody {
     error: &'static str,
-    message: &'static str,
+    message: String,
 }
 
 impl CreateErrorBody {
-    fn new(error: &'static str, message: &'static str) -> Self {
-        Self { error, message }
+    fn new(error: &'static str, message: impl Into<String>) -> Self {
+        Self {
+            error,
+            message: message.into(),
+        }
+    }
+}
+
+/// The file service of the project the request names. An absent project
+/// names the default one; an unknown one is refused.
+fn project_of(
+    state: &AppState,
+    project: Option<&str>,
+) -> Result<Option<Arc<Project>>, (StatusCode, Json<CreateErrorBody>)> {
+    let Some(registry) = state.projects.clone() else {
+        return Ok(None);
+    };
+    registry.get(project).map(Some).map_err(|error| {
+        (
+            StatusCode::NOT_FOUND,
+            Json(CreateErrorBody::new("unknown_project", error.message)),
+        )
+    })
+}
+
+/// The file service of the project the request names, when the workspace
+/// file API is enabled at all.
+fn project_files(
+    state: &AppState,
+    project: Option<&str>,
+) -> Result<Arc<FileService>, (StatusCode, Json<CreateErrorBody>)> {
+    match project_of(state, project)? {
+        Some(project) => Ok(project.files.clone()),
+        None => Err((
+            StatusCode::CONFLICT,
+            Json(CreateErrorBody::new(
+                "file_editing_unavailable",
+                "The workspace file API is disabled on this server.",
+            )),
+        )),
     }
 }
 
@@ -1037,17 +1315,25 @@ pub async fn create_session(
         ));
     }
 
+    // The project the request applies to: the editor path and the
+    // working directory are validated against that project's root, and the
+    // session records the project it was created in.
+    let project = project_of(&state, body.project.as_deref())?;
+
     // Everything about the editor request is validated before a session
     // exists, so a rejected request never leaves an empty session behind.
     let spawn_argv = match (body.editor.as_deref(), body.path.as_deref()) {
         (None, None) => None,
         (Some("vim"), Some(path)) => {
-            let Some(files) = state.file_service.as_ref() else {
-                return Err(fail(
-                    StatusCode::CONFLICT,
-                    "file_editing_unavailable",
-                    "File editing is disabled on this server.",
-                ));
+            let files = match project.as_ref() {
+                Some(project) => project.files.clone(),
+                None => {
+                    return Err(fail(
+                        StatusCode::CONFLICT,
+                        "file_editing_unavailable",
+                        "File editing is disabled on this server.",
+                    ));
+                }
             };
             let (absolute, _relative) = files
                 .resolve_openable_file(path)
@@ -1102,12 +1388,15 @@ pub async fn create_session(
     // and are byte-identical to the pre-cwd behavior.
     let spawn_cwd = match body.cwd.as_deref() {
         Some(cwd) => {
-            let Some(files) = state.file_service.as_ref() else {
-                return Err(fail(
-                    StatusCode::CONFLICT,
-                    "file_editing_unavailable",
-                    "The workspace file API is disabled on this server.",
-                ));
+            let files = match project.as_ref() {
+                Some(project) => project.files.clone(),
+                None => {
+                    return Err(fail(
+                        StatusCode::CONFLICT,
+                        "file_editing_unavailable",
+                        "The workspace file API is disabled on this server.",
+                    ));
+                }
             };
             let (absolute, _relative) = files
                 .resolve_openable_directory(cwd)
@@ -1118,11 +1407,15 @@ pub async fn create_session(
         None => None,
     };
 
+    // The project the request named; a session created without a working
+    // directory still belongs to it.
+    let project_id = project.as_ref().map(|project| project.id.clone());
+
     let cols = body.columns.unwrap_or(80);
     let rows = body.rows.unwrap_or(24);
-    state
-        .sessions
-        .create_with_argv_and_cwd(&body.name, cols, rows, spawn_argv, spawn_cwd);
+    state.sessions.create_with_argv_cwd_and_project(
+        &body.name, cols, rows, spawn_argv, spawn_cwd, project_id,
+    );
 
     let created_at = state
         .sessions

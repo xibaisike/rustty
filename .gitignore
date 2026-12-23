@@ -7,9 +7,19 @@ test-results
 # frontend
 node_modules
 dist
+.turbo
 .DS_Store
 *.local
 .yarnt
 storybook-static
 playwright-report
 .*-review
+*.js.map
+out
+out-artifacts
+.ttyx
+
+# staged desktop artifact for the VS Code backend
+/vscode-artifact/*
+!/vscode-artifact/.gitkeep
+/vscode-artifact.staging

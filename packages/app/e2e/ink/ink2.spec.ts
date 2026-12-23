@@ -1,52 +1,97 @@
-import { test, expect } from '@playwright/test';
-import { waitForTerminal, typeInTerminal, createSession } from '../helpers';
+import { expect, test } from "@playwright/test";
+import { typeInTerminal, waitForTerminal } from "../helpers";
 
-test.describe('ink_agent', () => {
-  const FIXTURE_1 = 'e2e/fixtures/ink-agent';
-
+test.describe("ink_agent", () => {
   test.beforeEach(async ({ page }) => {
-    await page.goto('/?rendererType=dom');
-    await createSession(page, 'test');
+    await page.goto("/?mode=solo&rendererType=dom");
     await waitForTerminal(page);
-    const tasks = [page.waitForTimeout(500), page.setViewportSize({ width: 400, height: 250 })];
+    const tasks = [
+      page.waitForTimeout(500),
+      page.setViewportSize({ width: 400, height: 250 }),
+    ];
     await Promise.all(tasks);
   });
 
-  test('ink2 resizes', async ({ page }) => {
-    await typeInTerminal(page, 'ls -l \n');
-    await typeInTerminal(page, `node ${FIXTURE_1}/dist/index.js\n`);
-    await page.waitForTimeout(3000);
+  /**
+   * The server owns the scrollback: it grows while output is produced and
+   * shrinks again when a program clears the screen. The client mirrors those
+   * changes by removing the rows the server no longer keeps.
+   *
+   * Capping xterm's `lines.maxLength` below `lines.length` breaks the
+   * CircularList invariant: the backing array is rebuilt with fewer slots
+   * than the list holds, and the following splice cascades until every slot
+   * points at the same BufferLine. The screen frame addon then writes that
+   * one line in place, so the same row is painted on every screen row.
+   */
+  test("solo: screen rows stay intact when the server drops its scrollback", async ({
+    page,
+  }) => {
+    test.setTimeout(30000);
 
-    for (let i = 0; i < 12; i++) {
-      const [base_w, base_h] = i % 2 ? [500, 400] : [200, 400];
-      const width = base_w + Math.floor(Math.random() * 500);
-      const height = base_h + Math.floor(Math.random() * 600);
-      await page.setViewportSize({ width, height });
-      await page.waitForTimeout(500);
+    const readState = async () =>
+      page.evaluate(() => {
+        const term = (window as any).term;
+        const buffer = term.buffer.active;
+        const rows: string[] = [];
+        for (let y = 0; y < term.rows; y++) {
+          const line = buffer.getLine(buffer.viewportY + y);
+          rows.push(line ? line.translateToString(true) : "");
+        }
+        const lines = term._core._bufferService.buffers.normal.lines;
+        return {
+          rows,
+          termRows: term.rows,
+          length: lines.length,
+          maxLength: lines.maxLength,
+        };
+      });
+
+    // Grow the scrollback well past the viewport ...
+    await typeInTerminal(page, "seq 1 100\n");
+    await page.waitForTimeout(500);
+    const grown = await readState();
+    expect(grown.length, "the scrollback did not grow").toBeGreaterThan(
+      grown.termRows,
+    );
+
+    // ... then drop it again, so the client has to remove rows.
+    await typeInTerminal(page, "clear\n");
+    await expect
+      .poll(async () => (await readState()).length, { timeout: 10000 })
+      .toBeLessThan(grown.length);
+
+    // Unique markers, so a repeated screen row shows up in the output.
+    await typeInTerminal(page, "seq -f 'line-%g' 1 8\n");
+    await expect
+      .poll(
+        async () =>
+          (await readState()).rows.some((row) => row.includes("line-8")),
+        { timeout: 10000 },
+      )
+      .toBe(true);
+
+    const state = await readState();
+
+    // xterm's CircularList requires length <= maxLength.
+    expect(
+      state.length,
+      `buffer length ${state.length} exceeds maxLength ${state.maxLength}`,
+    ).toBeLessThanOrEqual(state.maxLength);
+
+    // Every visible row carries its own content: the screen must not repeat.
+    const filled = state.rows.filter((row) => row.trim() !== "");
+    expect(
+      new Set(filled).size,
+      `duplicated screen rows: ${JSON.stringify(filled)}`,
+    ).toBe(filled.length);
+
+    // Each marker is on the screen exactly once.
+    for (let index = 1; index <= 8; index++) {
+      const marker = `line-${index}`;
+      expect(
+        state.rows.filter((row) => row.includes(marker)).length,
+        `marker ${marker} repeated`,
+      ).toBe(1);
     }
-
-    // Retry reading scrollback until ink's re-render after the last erase has settled.
-    // Between erase (OSC 133;R) and ink's re-render there's a brief gap where ghost text is absent.
-    let scrollbackContent = '', _buffer = [] as string[];
-    for (let attempt = 0; attempt < 5; attempt++) {
-      if (attempt > 0) await page.waitForTimeout(500);
-      const lines = await page.evaluate<string[]>(() => (window as any).term.printScrollbakBuffer());
-      if (lines?.some(line => line.includes('用户惊恐地发现'))) {
-        scrollbackContent = lines.join('\n');
-        _buffer = lines;
-        break;
-      };
-    }
-
-    expect(scrollbackContent).toContain('package.json');
-    expect(scrollbackContent).toContain('tsconfig.json');
-    expect(scrollbackContent).toContain('vite.config.ts');
-    expect(scrollbackContent).toContain('src');
-
-    expect(scrollbackContent.split('用户惊恐地发现').length - 1).toBe(1);
-
-    const fixtureIdx = _buffer.findIndex((i) => i.includes(FIXTURE_1));
-    const ghostIdx = _buffer.findIndex((i) => i.includes('用户惊恐地发现'));
-    expect(ghostIdx).toEqual(fixtureIdx + 1);
   });
 });

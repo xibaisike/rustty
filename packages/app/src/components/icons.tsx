@@ -24,6 +24,9 @@ function glyph(name: IconName, defaultSize: number) {
 /** Sessions panel icon for the Activity Bar (24×24 default). */
 export const SessionsIcon = glyph("file-list-3", 24);
 
+/** Projects panel icon for the left rail (24×24 default). */
+export const ProjectsIcon = glyph("folder-2", 24);
+
 /** Content-driven rail icons for the multi-instance surfaces (stage 3). */
 export const TerminalSurfaceIcon = glyph("terminal-box", 24);
 export const EditorSurfaceIcon = glyph("file-edit", 24);

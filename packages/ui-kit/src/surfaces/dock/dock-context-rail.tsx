@@ -67,6 +67,11 @@ export interface DockRailItemDescriptor {
   icon: ReactNode;
   /** The zone the surface currently shows in (never offered as a move). */
   currentZone?: DockZone | null;
+  /**
+   * The move destinations the caller offers for this item, one menu entry
+   * each (the item's current zone is never offered). Omitted: no moves.
+   */
+  moveDestinations?: readonly DockRailMoveDestination[];
   /** A positive count badges the icon; the aria label and description cover it. */
   badge?: {
     count: number;
@@ -75,45 +80,49 @@ export interface DockRailItemDescriptor {
   } | null;
 }
 
+/** A destination an item's context menu offers: a zone, or the left rail. */
+export type DockRailMoveDestination = DockZone | "left-rail";
+
 /** "Move to …" for a surface: the menu form of the drag-out gesture. */
 function DockRailMoveMenuItems({
   item,
   onMoveToZone,
+  onMoveToLeftRail,
 }: {
   item: DockRailItemDescriptor;
-  onMoveToZone: (id: string, zone: DockZone) => void;
+  onMoveToZone?: (id: string, zone: DockZone) => void;
+  onMoveToLeftRail?: (id: string) => void;
 }) {
   const strings = useUiKitStrings();
-  const moves: Array<{
-    zone: DockZone;
-    label: string;
-    glyph: "layout-left" | "layout-bottom" | "layout-right";
-  }> = [
-    { zone: "left", label: strings.dock.moveToLeftZone, glyph: "layout-left" },
-    {
-      zone: "bottom",
-      label: strings.dock.moveToBottomZone,
-      glyph: "layout-bottom",
-    },
-    {
-      zone: "right",
-      label: strings.dock.moveToRightZone,
-      glyph: "layout-right",
-    },
-  ];
   return (
     <>
-      {moves
-        .filter((move) => move.zone !== item.currentZone)
-        .map((move) => (
-          <ContextMenuItem
-            key={move.zone}
-            onClick={() => onMoveToZone(item.id, move.zone)}
-          >
-            <Icon name={move.glyph} />
-            {move.label}
-          </ContextMenuItem>
-        ))}
+      {(item.moveDestinations ?? [])
+        .filter((destination) => destination !== item.currentZone)
+        .map((destination) =>
+          destination === "left-rail" ? (
+            <ContextMenuItem
+              key={destination}
+              onClick={() => onMoveToLeftRail?.(item.id)}
+            >
+              <Icon name="layout-left" />
+              {strings.dock.moveToLeftRail}
+            </ContextMenuItem>
+          ) : (
+            <ContextMenuItem
+              key={destination}
+              onClick={() => onMoveToZone?.(item.id, destination)}
+            >
+              <Icon
+                name={
+                  destination === "bottom" ? "layout-bottom" : "layout-right"
+                }
+              />
+              {destination === "bottom"
+                ? strings.dock.moveToBottomZone
+                : strings.dock.moveToRightZone}
+            </ContextMenuItem>
+          ),
+        )}
     </>
   );
 }
@@ -140,8 +149,10 @@ export interface DockContextRailItemProps {
   suppressHover?: boolean;
   /** This surface's preview card is on screen. */
   isPeeking?: boolean;
-  /** Right-click offers the zone moves. */
+  /** Right-click offers the item's listed moves. */
   onMoveToZone?: (id: string, zone: DockZone) => void;
+  /** Right-click's left-rail move, for the items that list it. */
+  onMoveToLeftRail?: (id: string) => void;
   /** 1-based digit position, revealed while the chord modifier is held. */
   orderNumber?: number | null;
   showOrderNumber?: boolean;
@@ -163,6 +174,7 @@ export function DockContextRailItem({
   suppressHover = false,
   isPeeking = false,
   onMoveToZone,
+  onMoveToLeftRail,
   orderNumber = null,
   showOrderNumber = false,
   tooltipSide = "left",
@@ -270,8 +282,12 @@ export function DockContextRailItem({
         </Tooltip>
       </ContextMenuTrigger>
       <ContextMenuContent>
-        {onMoveToZone ? (
-          <DockRailMoveMenuItems item={item} onMoveToZone={onMoveToZone} />
+        {item.moveDestinations?.length ? (
+          <DockRailMoveMenuItems
+            item={item}
+            onMoveToZone={onMoveToZone}
+            onMoveToLeftRail={onMoveToLeftRail}
+          />
         ) : null}
       </ContextMenuContent>
     </ContextMenu>
@@ -310,6 +326,8 @@ export interface DockContextRailProps {
   // (Hover intents are suppressed rail-wide while any drag is in flight.)
   /** Menu form of the drag-out gesture, per surface. */
   onMoveToZone?: (id: string, zone: DockZone) => void;
+  /** The left-rail move, for the items that list it as a destination. */
+  onMoveToLeftRail?: (id: string) => void;
   /** The rail's foot (the caller's configure affordance). */
   footer?: ReactNode;
   /** Reveal each icon's digit position (while Ctrl/Cmd is held). */
@@ -353,6 +371,7 @@ export function DockContextRail({
   onZoneDragEnd,
   onZoneDragCancel,
   onMoveToZone,
+  onMoveToLeftRail,
   footer,
   showOrderNumbers = false,
   onHoverItem,
@@ -495,6 +514,7 @@ export function DockContextRail({
                     suppressHover={dragInFlight}
                     isPeeking={peekedId === item.id}
                     onMoveToZone={onMoveToZone}
+                    onMoveToLeftRail={onMoveToLeftRail}
                     orderNumber={i + 1}
                     showOrderNumber={showOrderNumbers}
                     tooltipSide={narrow ? "top" : "left"}

@@ -57,9 +57,14 @@ const store = createPersistedStore<FileRoutingState>({
     }
     return {
       rules,
-      defaultArea: isOpenArea(raw.defaultArea)
-        ? raw.defaultArea
-        : DEFAULT_OPEN_AREA,
+      // A profile saved while the left zone existed: files now open in the
+      // right zone, where a left-homed surface migrates to.
+      defaultArea:
+        raw.defaultArea === "left"
+          ? "right"
+          : isOpenArea(raw.defaultArea)
+            ? raw.defaultArea
+            : DEFAULT_OPEN_AREA,
     };
   },
 });

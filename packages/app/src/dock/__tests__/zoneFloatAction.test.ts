@@ -22,7 +22,7 @@ import { TERMINAL_SURFACE_ID } from "../surface/surfaceInstances";
 
 const panel = (
   id: string,
-  defaultZone?: "left" | "right" | "bottom",
+  defaultZone?: "right" | "bottom",
 ): SidebarPanelDef => ({
   id,
   icon: null,
@@ -36,13 +36,13 @@ beforeEach(() => {
   resetSurfaceZonesStoreForTests();
   localStorage.clear();
   registerSidebarPanel(panel("info"));
-  registerSidebarPanel(panel("lefty", "left"));
+  registerSidebarPanel(panel("bottomy", "bottom"));
 });
 
 describe("float drop actions", () => {
   test("floatZoneOf resolves a panel's own zone", () => {
     expect(floatZoneOf("info")).toBe("right");
-    expect(floatZoneOf("lefty")).toBe("left");
+    expect(floatZoneOf("bottomy")).toBe("bottom");
   });
 
   test("a panel floats in its zone and hands the pair to the shell", () => {
@@ -57,7 +57,7 @@ describe("float drop actions", () => {
   });
 
   test("an instance surface moves its most recently active tab to the float host", () => {
-    openSurface(TERMINAL_SURFACE_ID, "s1", { home: "left" });
+    openSurface(TERMINAL_SURFACE_ID, "s1", { home: "bottom" });
     openSurface(TERMINAL_SURFACE_ID, "s2", { home: "right" });
     const setFloated = vi.fn();
 
@@ -88,13 +88,13 @@ describe("float drop actions", () => {
   });
 
   test("floating a zoned tab leaves the zone to its next surface", () => {
-    openSurface(TERMINAL_SURFACE_ID, "s1", { home: "left" });
+    openSurface(TERMINAL_SURFACE_ID, "s1", { home: "bottom" });
     activateInstance(TERMINAL_SURFACE_ID, "s1");
 
     floatTab(TERMINAL_SURFACE_ID, "s1");
 
     const state = getSurfaceZonesState();
-    expect(isZoneOpen(state, "left")).toBe(true);
-    expect(state.zones.left.activeSurface).toBe("lefty");
+    expect(isZoneOpen(state, "bottom")).toBe(true);
+    expect(state.zones.bottom.activeSurface).toBe("bottomy");
   });
 });

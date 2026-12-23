@@ -207,6 +207,7 @@ describe("filename fallback (5.4)", () => {
     });
     expect(h.searchWorkspaceFiles).toHaveBeenCalledTimes(1);
     expect(h.searchWorkspaceFiles).toHaveBeenCalledWith(
+      "default",
       "config",
       "",
       expect.objectContaining({ limit: 50 }),

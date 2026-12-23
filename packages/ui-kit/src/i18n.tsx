@@ -145,17 +145,25 @@ export interface UiKitDockStrings {
   restorePanel: string;
   renamePanel: string;
   /** The names a minimized docked zone's pill carries, one per zone. */
-  zoneLeft: string;
   zoneRight: string;
   zoneBottom: string;
   /** The zone resize handle's accessible name. */
   resizePanel: string;
   /** The bottom bar that lists minimized floating zones. */
   minimizedPanels: string;
+  /** The shell's bottom status strip. */
+  statusBarLabel: string;
+  /** The state words a status item's tone folds into its accessible name. */
+  statusBarTone: {
+    neutral: string;
+    success: string;
+    warning: string;
+    danger: string;
+  };
   /** The region name of the rail icon strip. */
   railLabel: string;
-  /** The rail context-menu zone moves. */
-  moveToLeftZone: string;
+  /** The rail context-menu moves. */
+  moveToLeftRail: string;
   moveToBottomZone: string;
   moveToRightZone: string;
   /** The host-tab context-menu move to the center. */
@@ -165,7 +173,7 @@ export interface UiKitDockStrings {
   /** The hover preview card's close action. */
   closePreview: string;
   /** The drop targets shown while a surface is dragged. */
-  dropTargetLeft: string;
+  dropTargetLeftRail: string;
   dropTargetBottom: string;
   dropTargetRight: string;
   dropTargetCenter: string;
@@ -194,6 +202,23 @@ export interface UiKitEmptyStateStrings {
   idleTitle: string;
   idleDescription: string;
   /** Copy for the empty mode shown after a query returns no results. */
+  emptyTitle: string;
+  emptyDescription: string;
+}
+
+export interface UiKitOutputStrings {
+  /** Accessible name of the channel strip. */
+  channelsLabel: string;
+  /** Accessible name of the content region while no channel is active. */
+  contentLabel: string;
+  /** The action that empties the active channel. */
+  clear: string;
+  /** The toggle that wraps long lines. */
+  wrap: string;
+  /** Shown while no channel exists. */
+  noChannelsTitle: string;
+  noChannelsDescription: string;
+  /** Shown while the active channel has written nothing yet. */
   emptyTitle: string;
   emptyDescription: string;
 }
@@ -232,6 +257,8 @@ export interface UiKitStrings {
   dock: UiKitDockStrings;
   /** The empty-state surface's idle/empty placeholder copy. */
   emptyState: UiKitEmptyStateStrings;
+  /** The output panel's copy. */
+  output: UiKitOutputStrings;
 }
 
 export const DEFAULT_STRINGS: UiKitStrings = {
@@ -345,19 +372,25 @@ export const DEFAULT_STRINGS: UiKitStrings = {
     maximizePanel: "Maximize panel",
     restorePanel: "Restore panel",
     renamePanel: "Rename panel",
-    zoneLeft: "Left",
     zoneRight: "Right",
     zoneBottom: "Bottom",
     resizePanel: "Resize panel",
     minimizedPanels: "Minimized panels",
+    statusBarLabel: "Status bar",
+    statusBarTone: {
+      neutral: "Normal",
+      success: "OK",
+      warning: "Warning",
+      danger: "Error",
+    },
     railLabel: "Panel surfaces",
-    moveToLeftZone: "Move to left zone",
+    moveToLeftRail: "Move to left rail",
     moveToBottomZone: "Move to bottom zone",
     moveToRightZone: "Move to right zone",
     moveToCenter: "Move to center",
     moveToFloatZone: "Move to floating zone",
     closePreview: "Close preview",
-    dropTargetLeft: "Left zone",
+    dropTargetLeftRail: "Left rail",
     dropTargetBottom: "Bottom zone",
     dropTargetRight: "Right zone",
     dropTargetCenter: "Center",
@@ -377,6 +410,16 @@ export const DEFAULT_STRINGS: UiKitStrings = {
     idleDescription: "Results appear here once you search.",
     emptyTitle: "No results",
     emptyDescription: "Nothing matches your search.",
+  },
+  output: {
+    channelsLabel: "Output channels",
+    contentLabel: "Output",
+    clear: "Clear output",
+    wrap: "Wrap lines",
+    noChannelsTitle: "No output channels",
+    noChannelsDescription: "Output an extension writes appears here.",
+    emptyTitle: "Nothing written yet",
+    emptyDescription: "This channel has no output.",
   },
 };
 
@@ -404,6 +447,7 @@ export type UiKitStringOverrides = Partial<
     | "editor"
     | "dock"
     | "emptyState"
+    | "output"
   >
 > & {
   tabs?: Partial<UiKitTabsStrings>;
@@ -413,6 +457,7 @@ export type UiKitStringOverrides = Partial<
   editor?: Partial<UiKitEditorStrings>;
   dock?: Partial<UiKitDockStrings>;
   emptyState?: Partial<UiKitEmptyStateStrings>;
+  output?: Partial<UiKitOutputStrings>;
 };
 
 export interface UiKitProviderProps {
@@ -450,6 +495,7 @@ export function UiKitProvider({
         editor: { ...DEFAULT_STRINGS.editor, ...strings?.editor },
         dock: { ...DEFAULT_STRINGS.dock, ...strings?.dock },
         emptyState: { ...DEFAULT_STRINGS.emptyState, ...strings?.emptyState },
+        output: { ...DEFAULT_STRINGS.output, ...strings?.output },
       },
       direction: direction ?? "ltr",
       alwaysShowScrollbars: alwaysShowScrollbars ?? false,

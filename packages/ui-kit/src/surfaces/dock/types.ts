@@ -5,19 +5,18 @@
 //
 // provenance: extract-dock-layout-into-ui-kit (openspec)
 
-/** The three zones around the work area. */
-export type DockZone = "left" | "right" | "bottom";
+/** The zones around the work area. */
+export type DockZone = "right" | "bottom";
 
-export const DOCK_ZONES: readonly DockZone[] = ["left", "right", "bottom"];
+export const DOCK_ZONES: readonly DockZone[] = ["right", "bottom"];
 
 /**
- * Where a dragging surface can drop: one of the three dock zones, the
- * center, or the floating zone card.
+ * Where a dragging surface can drop: one of the dock zones, the center, or
+ * the floating zone card.
  */
 export type DockDropHost = DockZone | "center" | "float";
 
 export const DOCK_DROP_HOSTS: readonly DockDropHost[] = [
-  "left",
   "right",
   "bottom",
   "center",
@@ -27,10 +26,16 @@ export const DOCK_DROP_HOSTS: readonly DockDropHost[] = [
 /** The floating-zone card: a host, but not a docked seat. */
 export type DockFloatDropTarget = "float";
 
-/** Every target the drop overlay can paint. */
-export type DockDropTarget = DockDropHost;
+/** The left rail: a panel's destination, never a host for tabs. */
+export type DockRailDropTarget = "left-rail";
 
-export const DOCK_DROP_TARGETS: readonly DockDropTarget[] = DOCK_DROP_HOSTS;
+/** Every target the drop overlay can paint. */
+export type DockDropTarget = DockDropHost | DockRailDropTarget;
+
+export const DOCK_DROP_TARGETS: readonly DockDropTarget[] = [
+  ...DOCK_DROP_HOSTS,
+  "left-rail",
+];
 
 /** A drop target's screen position, read once per drag. */
 export interface DockDropTargetRect {
@@ -42,15 +47,12 @@ export interface DockDropTargetRect {
 
 /** What the fit arbiter needs measured fresh at decision time. */
 export interface DockZoneFitSnapshot {
-  /** The workspace row's width now: left zone, work area, right zone. */
+  /** The workspace row's width now: work area and the side zone. */
   rowWidth: number;
-  /** Width the left/right side zone takes right now (0 when closed). */
-  leftWidth: number;
+  /** Width the side zone takes right now (0 when closed). */
   rightWidth: number;
   /** Width a closed side zone would take when it comes back. */
-  leftRememberedWidth: number;
   rightRememberedWidth: number;
-  /** Open facts, re-read at decision time (fresher than render-captured). */
-  leftOpen: boolean;
+  /** Open fact, re-read at decision time (fresher than render-captured). */
   rightOpen: boolean;
 }

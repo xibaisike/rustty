@@ -1,6 +1,9 @@
 mod server;
 
-use std::{path::{Path, PathBuf}, sync::Arc};
+use std::{
+    path::{Path, PathBuf},
+    sync::Arc,
+};
 
 use serde::Serialize;
 use tauri::{Manager, WebviewWindowBuilder};
@@ -47,15 +50,32 @@ fn bundled_path(app: &tauri::AppHandle, name: &str, repo_relative: &str) -> Opti
 /// directory is created here; when that fails the file falls back to the temp
 /// directory itself, which always exists.
 fn desktop_log_option() -> String {
-    let dir = std::env::temp_dir().join("ttyx");
+    let dir = std::env::temp_dir().join("rustty");
     if std::fs::create_dir_all(&dir).is_ok() {
         format!("info:{}", dir.join("desktop.log").display())
     } else {
         format!(
             "info:{}",
-            std::env::temp_dir().join("ttyx-desktop.log").display()
+            std::env::temp_dir().join("rustty-desktop.log").display()
         )
     }
+}
+
+/// The VS Code package the desktop shell hands to the server: the bundled
+/// artifact when it was staged, and in a development build the repository
+/// checkout. `None` when neither carries a launcher, so a build without the
+/// artifact leaves the backend unavailable instead of failing to start.
+fn vscode_package(app: &tauri::AppHandle) -> Option<PathBuf> {
+    let mut candidates = Vec::new();
+    if let Some(package) = bundled_path(app, "vscode", "vscode-artifact") {
+        candidates.push(package);
+    }
+    if cfg!(dev) {
+        candidates.push(repo_path("packages/vscode"));
+    }
+    candidates
+        .into_iter()
+        .find(|package| package.join("server").join("server.mjs").is_file())
 }
 
 /// The server the desktop shell starts. The appearance catalog and the LSP
@@ -112,7 +132,7 @@ fn desktop_config(app: &tauri::AppHandle, port: u16) -> tty_rust::Config {
         // a packaged app has no console, so the log file is the only trace
         // of a server run.
         log: Some(desktop_log_option()),
-        // None = platform default ($XDG_DATA_HOME/ttyx/snapshots layout).
+        // None = platform default ($XDG_DATA_HOME/rustty/snapshots layout).
         snapshot_dir: None,
         // Desktop ships without an engines registry file: None = empty
         // registry (agent-run endpoints stay mounted and reject every engine
@@ -124,10 +144,17 @@ fn desktop_config(app: &tauri::AppHandle, port: u16) -> tty_rust::Config {
         // Test-only seam (`--arg(skip)` in the server crate); the desktop shell
         // always uses the real PATH.
         lsp_detect_path: None,
-        // None = platform default ($XDG_DATA_HOME/ttyx/agent-runs).
+        // None = platform default ($XDG_DATA_HOME/rustty/agent-runs).
         agent_log_dir: None,
         // Bundled appearance catalog; the repo copy keeps `cargo run` working.
         themes_dir: bundled_path(app, "catalog", "build-in/catalog"),
+        vscode_server: vscode_package(app),
+        vscode_node: None,
+        vscode_extensions_dir: None,
+        vscode_user_data_dir: None,
+        vscode_vsix_dir: None,
+        vscode_server_port: 0,
+        vscode_lsp_port: 0,
         command: vec![],
     }
 }

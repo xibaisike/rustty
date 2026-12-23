@@ -30,6 +30,14 @@ pub struct CreatedDirectory {
     pub path: String,
 }
 
+/// Success body of `GET /api/files/root`: the canonical path of the file root
+/// the file service serves, which is the folder the browser extension host is
+/// initialized with.
+#[derive(Debug, Clone, Serialize)]
+pub struct FileRoot {
+    pub path: String,
+}
+
 /// Request body of `POST /api/files/rename`: both paths are
 /// workspace-relative and go through the same containment discipline.
 #[derive(Debug, Deserialize)]
@@ -37,6 +45,8 @@ pub struct RenameBody {
     pub path: String,
     #[serde(rename = "newPath")]
     pub new_path: String,
+    /// The project the request applies to.
+    pub project: Option<String>,
 }
 
 /// Success body of `POST /api/files/rename`: the new workspace-relative
@@ -84,6 +94,9 @@ pub struct ByteRange {
 pub struct FileQuery {
     pub name: Option<String>,
     pub path: Option<String>,
+    /// The project the request applies to. Absent names the default
+    /// project; an unknown one is refused rather than falling back.
+    pub project: Option<String>,
     pub limit: Option<usize>,
     pub cursor: Option<String>,
     pub range: Option<String>,
@@ -101,6 +114,16 @@ pub struct FileQuery {
 #[derive(Debug, Deserialize)]
 pub struct NavigationQuery {
     pub cwd: String,
+    /// The project the request applies to.
+    pub project: Option<String>,
+}
+
+/// Query parameters that only select a project — the shape the file root
+/// endpoint takes.
+#[derive(Debug, Deserialize)]
+pub struct ProjectQuery {
+    /// The project the request applies to.
+    pub project: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -124,6 +147,8 @@ pub struct WatchQuery {
     pub path: Option<String>,
     #[serde(rename = "sessionId")]
     pub session_id: Option<String>,
+    /// The project the request applies to.
+    pub project: Option<String>,
 }
 
 /// Query parameters of `GET /api/files/content/search`: the required
@@ -137,6 +162,8 @@ pub struct WatchQuery {
 pub struct ContentSearchQuery {
     pub query: Option<String>,
     pub path: Option<String>,
+    /// The project the request applies to.
+    pub project: Option<String>,
     pub match_case: Option<String>,
     pub whole_word: Option<String>,
     pub regex: Option<String>,
@@ -195,6 +222,8 @@ pub struct ContentSearchPage {
 #[serde(rename_all = "camelCase")]
 pub struct ReplaceBody {
     pub query: Option<String>,
+    /// The project the request applies to.
+    pub project: Option<String>,
     pub match_case: Option<bool>,
     pub whole_word: Option<bool>,
     pub regex: Option<bool>,

@@ -11,6 +11,11 @@
     "includes": [
       "**",
       "!deps",
+      "!packages/vscode/lib",
+      "!packages/vscode/web",
+      "!packages/vscode/product.json",
+      "!packages/vscode/cglicenses.json",
+      "!vscode-artifact",
       "!src",
       "!tauri",
       "!target",
@@ -102,11 +107,11 @@
         "packages/**/*.spec.{ts,tsx}",
         "packages/**/*.test.{ts,tsx}",
         "packages/**/__tests__/**",
-        "packages/*/tests/**",
+        "packages/**/tests/**",
         "packages/*/stories/**",
         "packages/*/.storybook/**",
         "packages/*/dev/**",
-        "packages/*/scripts/**",
+        "packages/**/scripts/**",
         "packages/app/e2e/**"
       ],
       "linter": {

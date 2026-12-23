@@ -3,7 +3,7 @@
 // document symbols, cursor trails, and the idempotent lifecycle the app
 // depends on.
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import type { LspInitializeOptions } from "../src/monaco/lsp";
+import type { LspInitializeOptions, LspServerMessage } from "../src/monaco/lsp";
 import { LspClient } from "../src/monaco/lsp";
 import { __resetSemanticMuteState } from "../src/monaco/lsp/mute";
 import type {
@@ -953,6 +953,134 @@ describe("LspClient lifecycle guarantees", () => {
     await flushAsync();
     await expect(session.client.ready).rejects.toThrow(/transport closed/);
     await expect(pending).resolves.toEqual([]);
+  });
+});
+
+describe("LspClient server message subscription", () => {
+  it("delivers logMessage and showMessage with their method and params", async () => {
+    const { transport, client } = createSession();
+    await completeHandshake(transport);
+    const seen: LspServerMessage[] = [];
+    client.onServerMessage((message) => seen.push(message));
+
+    transport.emit({
+      jsonrpc: "2.0",
+      method: "window/logMessage",
+      params: { type: 3, message: "indexing workspace" },
+    });
+    transport.emit({
+      jsonrpc: "2.0",
+      method: "window/showMessage",
+      params: { type: 2, message: "server is busy" },
+    });
+
+    expect(seen).toEqual([
+      {
+        method: "window/logMessage",
+        params: { type: 3, message: "indexing workspace" },
+      },
+      {
+        method: "window/showMessage",
+        params: { type: 2, message: "server is busy" },
+      },
+    ]);
+  });
+
+  it("keeps notifications the client handles itself off the seam", async () => {
+    const { transport, client } = createSession();
+    await completeHandshake(transport);
+    const seen: LspServerMessage[] = [];
+    client.onServerMessage((message) => seen.push(message));
+
+    transport.emit({
+      jsonrpc: "2.0",
+      method: "textDocument/publishDiagnostics",
+      params: { uri: DOC_URI, diagnostics: [] },
+    });
+
+    expect(seen).toEqual([]);
+  });
+
+  it("delivers to every subscriber and keeps the rest when one leaves", async () => {
+    const { transport, client } = createSession();
+    await completeHandshake(transport);
+    const first: string[] = [];
+    const second: string[] = [];
+    const subscription = client.onServerMessage((message) =>
+      first.push(message.method),
+    );
+    client.onServerMessage((message) => second.push(message.method));
+
+    transport.emit({ jsonrpc: "2.0", method: "window/logMessage", params: {} });
+    subscription.dispose();
+    transport.emit({ jsonrpc: "2.0", method: "window/logMessage", params: {} });
+
+    expect(first).toEqual(["window/logMessage"]);
+    expect(second).toEqual(["window/logMessage", "window/logMessage"]);
+  });
+
+  it("stops delivery on subscription disposal and disposes twice quietly", async () => {
+    const { transport, client } = createSession();
+    await completeHandshake(transport);
+    const seen: LspServerMessage[] = [];
+    const subscription = client.onServerMessage((message) =>
+      seen.push(message),
+    );
+
+    subscription.dispose();
+    subscription.dispose();
+    transport.emit({ jsonrpc: "2.0", method: "window/logMessage", params: {} });
+
+    expect(seen).toEqual([]);
+  });
+
+  it("stops delivery on client disposal and disposes twice quietly", async () => {
+    const { transport, client } = createSession();
+    await completeHandshake(transport);
+    const seen: LspServerMessage[] = [];
+    const subscription = client.onServerMessage((message) =>
+      seen.push(message),
+    );
+
+    client.dispose();
+    client.dispose();
+    subscription.dispose();
+    transport.emit({ jsonrpc: "2.0", method: "window/logMessage", params: {} });
+
+    expect(seen).toEqual([]);
+  });
+
+  it("hands a disposed client an inert subscription", () => {
+    const { transport, client } = createSession();
+    client.dispose();
+    const seen: LspServerMessage[] = [];
+    const subscription = client.onServerMessage((message) =>
+      seen.push(message),
+    );
+
+    transport.emit({ jsonrpc: "2.0", method: "window/logMessage", params: {} });
+    subscription.dispose();
+    subscription.dispose();
+
+    expect(seen).toEqual([]);
+  });
+
+  it("keeps delivering when one subscriber throws", async () => {
+    const { transport, client } = createSession();
+    await completeHandshake(transport);
+    const seen: string[] = [];
+    client.onServerMessage(() => {
+      throw new Error("subscriber failed");
+    });
+    client.onServerMessage((message) => seen.push(message.method));
+
+    transport.emit({
+      jsonrpc: "2.0",
+      method: "window/showMessage",
+      params: {},
+    });
+
+    expect(seen).toEqual(["window/showMessage"]);
   });
 });
 

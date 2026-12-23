@@ -10,13 +10,22 @@ import {
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
 const h = vi.hoisted(() => {
-  const hubs: Array<{ path: string; closed: boolean }> = [];
+  const hubs: Array<{ project: string; path: string; closed: boolean }> = [];
   return {
     hubs,
     WatchHub: class {
       closed = false;
-      constructor(readonly path: string) {
-        hubs.push(this as unknown as { path: string; closed: boolean });
+      constructor(
+        readonly project: string,
+        readonly path: string,
+      ) {
+        hubs.push(
+          this as unknown as {
+            project: string;
+            path: string;
+            closed: boolean;
+          },
+        );
       }
       start(): void {}
       close(): void {
@@ -64,26 +73,34 @@ import {
   __installThemeCatalogForTests,
   __resetThemeCatalogForTests,
 } from "../../../models/ThemeCatalogModel";
+import { projectsApi } from "../../../projects/ProjectsController";
+import { __resetProjectsForTests } from "../../../projects/projectsStore";
 import { testThemeCatalog } from "../../../testkit/themeCatalog";
 import { setIconTheme } from "../../../theme";
 import { FileExplorerPanel } from "../FileExplorerPanel";
 
-const BANNER = "Current cwd is outside file_root";
+/** The banner names the active project the cwd lies outside of. */
+const BANNER = "Current cwd is outside Workspace";
 
 type Entry = { name: string; path: string; type: "file" | "directory" };
 
 const entriesByPath = new Map<string, Entry[]>();
+/** A project's own tree, keyed by project id; absent reads the shared map. */
+const projectTrees = new Map<string, Map<string, Entry[]>>();
 const navigationByCwd = new Map<string, unknown>();
 const requests = {
   navigation: [] as string[],
   tree: [] as string[],
+  /** The project each navigation / tree request named. */
+  navigationProjects: [] as string[],
+  treeProjects: [] as string[],
   uploads: [] as Array<{
     path: string;
     ifNoneMatch?: string;
     mkdir: string | null;
   }>,
   mkdirs: [] as string[],
-  renames: [] as Array<{ path: string; newPath: string }>,
+  renames: [] as Array<{ project: string; path: string; newPath: string }>,
   deletes: [] as Array<{ path: string; recursive: string | null }>,
   sessions: [] as Array<Record<string, unknown>>,
 };
@@ -165,6 +182,7 @@ const fetchMock = vi.fn(
     if (url.pathname === "/api/files/navigation") {
       const cwd = url.searchParams.get("cwd") ?? "";
       requests.navigation.push(cwd);
+      requests.navigationProjects.push(url.searchParams.get("project") ?? "");
       // Unmapped cwds resolve outside the workspace, like the real resolver.
       return jsonResponse(
         navigationByCwd.get(cwd) ?? { state: "outsideWorkspace" },
@@ -172,14 +190,17 @@ const fetchMock = vi.fn(
     }
     if (url.pathname === "/api/files/tree") {
       const path = url.searchParams.get("path") ?? "";
+      const project = url.searchParams.get("project") ?? "";
       requests.tree.push(path);
+      requests.treeProjects.push(project);
       if (failTreePaths.has(path)) {
         return jsonResponse(
           { error: "io", message: "Directory read failed", path },
           500,
         );
       }
-      const entries = (entriesByPath.get(path) ?? []).map((entry) => ({
+      const tree = projectTrees.get(project) ?? entriesByPath;
+      const entries = (tree.get(path) ?? []).map((entry) => ({
         ...entry,
         mtime: "2026-01-01T00:00:00Z",
       }));
@@ -230,6 +251,7 @@ const fetchMock = vi.fn(
     }
     if (url.pathname === "/api/files/rename" && method === "POST") {
       const body = JSON.parse(String(init?.body)) as {
+        project: string;
         path: string;
         newPath: string;
       };
@@ -356,8 +378,21 @@ beforeEach(() => {
   vi.clearAllMocks();
   __resetActiveSessionForTests();
   __resetSearchScopeForTests();
+  // The panel acts on the active project; the fixture names it, so the
+  // outside-cwd banner has a project to name.
+  localStorage.clear();
+  __resetProjectsForTests();
+  projectsApi.addProject({
+    id: "default",
+    alias: "Workspace",
+    path: "/srv/project",
+  });
+  projectsApi.chooseProject("default");
   requests.navigation.length = 0;
   requests.tree.length = 0;
+  requests.navigationProjects.length = 0;
+  requests.treeProjects.length = 0;
+  projectTrees.clear();
   requests.uploads.length = 0;
   requests.mkdirs.length = 0;
   requests.renames.length = 0;
@@ -423,6 +458,7 @@ afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
   __resetThemeCatalogForTests();
+  __resetProjectsForTests();
   delete (navigator as { clipboard?: unknown }).clipboard;
 });
 
@@ -767,7 +803,7 @@ describe("inline rename (4.3)", () => {
 
     await waitFor(() =>
       expect(requests.renames).toEqual([
-        { path: "docs", newPath: "documentation" },
+        { project: "default", path: "docs", newPath: "documentation" },
       ]),
     );
     await waitFor(() =>
@@ -1201,5 +1237,54 @@ describe("themed row icons (catalog glyphs)", () => {
     await waitFor(() =>
       expect(glyphSrc("README.md")).toBe(asset("symbols", "file-o")),
     );
+  });
+});
+
+describe("the active project drives the explorer", () => {
+  test("every tree, navigation and watch request names the active project", async () => {
+    render(<FileExplorerPanel />);
+
+    await waitFor(() => expect(requests.tree).toContain(""));
+    expect([...new Set(requests.treeProjects)]).toEqual(["default"]);
+    expect(h.hubs.map((hub) => hub.project)).toEqual(["default"]);
+
+    activate("s1", "/workspace/src");
+    await screen.findByText("alpha.ts");
+
+    expect([...new Set(requests.navigationProjects)]).toEqual(["default"]);
+    expect([...new Set(requests.treeProjects)]).toEqual(["default"]);
+    expect(h.hubs.at(-1)?.project).toBe("default");
+  });
+
+  test("a project switch discards the tree, re-watches, and re-names the banner", async () => {
+    projectsApi.addProject({ id: "docs", alias: "Docs", path: "/srv/docs" });
+    projectTrees.set(
+      "docs",
+      new Map([
+        ["", [{ name: "notes.txt", path: "notes.txt", type: "file" } as Entry]],
+      ]),
+    );
+    render(<FileExplorerPanel />);
+    await waitFor(() => expect(requests.tree).toContain(""));
+    await screen.findByText("README.md");
+
+    // The cwd lies outside the first project: the banner names that project.
+    activate("s1", "/tmp/outside");
+    await screen.findByText(BANNER);
+
+    act(() => projectsApi.chooseProject("docs"));
+
+    // The previous project's tree is gone, not merged into the new one.
+    await screen.findByText("notes.txt");
+    expect(screen.queryByText("README.md")).toBeNull();
+    // The banner follows the active project.
+    await screen.findByText("Current cwd is outside Docs");
+    expect(screen.queryByText(BANNER)).toBeNull();
+    // The previous watch closed and the new one names the new project.
+    expect(h.hubs[0]?.closed).toBe(true);
+    expect(h.hubs.at(-1)?.project).toBe("docs");
+    // Nothing after the switch reaches back into the previous project.
+    expect(requests.treeProjects.at(-1)).toBe("docs");
+    expect(requests.navigationProjects.at(-1)).toBe("docs");
   });
 });

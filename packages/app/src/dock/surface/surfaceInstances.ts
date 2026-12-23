@@ -54,8 +54,8 @@ const isPaneHost = (value: unknown): value is SurfaceInstance["home"] =>
  * in its zone.
  */
 export function defaultInstanceHome(
-  placement?: "left" | "right" | "bottom",
-): SurfaceInstance["home"] {
+  placement?: "right" | "bottom",
+): "right" | "bottom" | "center" {
   return placement ?? "center";
 }
 

@@ -9,7 +9,6 @@ import { TERMINAL_SURFACE_ID } from "./surface/surfaceInstances";
 /** Every host a terminal tab can live in; order only tie-breaks equal stamps. */
 const TERMINAL_HOSTS: readonly PaneHost[] = [
   "center",
-  "left",
   "right",
   "bottom",
   "float",

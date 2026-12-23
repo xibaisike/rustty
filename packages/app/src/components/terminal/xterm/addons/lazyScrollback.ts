@@ -215,16 +215,27 @@ export class LazyScrollbackAddon implements ITerminalAddon {
     );
 
     if (previousMetadata?.generation === metadata.generation) {
-      buffer.lines.maxLength = Math.max(retainedRows, this.terminal.rows);
+      const previousRelative = this.lastRelativeScreenStart;
+      const delta =
+        previousRelative === undefined
+          ? 0
+          : relativeScreenStart - previousRelative;
+      // xterm's CircularList requires `length <= maxLength`. Capping below
+      // the current length rebuilds the backing array (dropping every row
+      // past the cap) and makes the splice below collapse all slots onto a
+      // single line object, which then paints one row on every screen row.
+      buffer.lines.maxLength = Math.max(
+        retainedRows,
+        this.terminal.rows,
+        buffer.lines.length + Math.max(delta, 0),
+      );
       if (metadata.screen_start < this.loadedStart) {
         this.loadedStart = metadata.screen_start;
         this.pendingBefore = undefined;
       }
 
       if (this.cellDiff) {
-        const previousRelative = this.lastRelativeScreenStart;
         if (previousRelative !== undefined) {
-          const delta = relativeScreenStart - previousRelative;
           if (delta > 0) {
             const placeholders = Array.from({ length: delta }, () =>
               buffer.getBlankLine(buffer.getNullCell()),
@@ -274,7 +285,11 @@ export class LazyScrollbackAddon implements ITerminalAddon {
       saved.generation === metadata.generation &&
       saved.ydisp < saved.ybase;
     if (buffer.lines) {
-      buffer.lines.maxLength = Math.max(retainedRows, this.terminal.rows);
+      buffer.lines.maxLength = Math.max(
+        retainedRows,
+        this.terminal.rows,
+        buffer.lines.length + historyRows,
+      );
       const placeholders = Array.from({ length: historyRows }, () =>
         buffer.getBlankLine(buffer.getNullCell()),
       );

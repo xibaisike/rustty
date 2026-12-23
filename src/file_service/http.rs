@@ -14,27 +14,37 @@ use crate::{
     file_service::{
         error::{error_response, FileError},
         service::FileService,
-        types::{FileQuery, NavigationQuery, RenameBody},
+        types::{FileQuery, FileRoot, NavigationQuery, ProjectQuery, RenameBody},
     },
+    projects::error_response as project_error_response,
     AppState,
 };
 
+/// The file service of the project the request names. An absent project
+/// names the default one; an unknown one is refused, never a fallback.
 #[allow(clippy::result_large_err)]
-pub(super) fn service(state: &AppState) -> Result<Arc<FileService>, Response> {
-    state.file_service.clone().ok_or_else(|| {
+pub(super) fn service(
+    state: &AppState,
+    project: Option<&str>,
+) -> Result<Arc<FileService>, Response> {
+    let registry = state.projects.clone().ok_or_else(|| {
         error_response(FileError::new(
             "not_found",
             "The file service is not enabled.",
             None,
         ))
-    })
+    })?;
+    registry
+        .get(project)
+        .map(|project| project.files.clone())
+        .map_err(project_error_response)
 }
 
 pub async fn tree_handler(
     State(state): State<AppState>,
     Query(query): Query<FileQuery>,
 ) -> Response {
-    let service = match service(&state) {
+    let service = match service(&state, query.project.as_deref()) {
         Ok(value) => value,
         Err(response) => return response,
     };
@@ -55,18 +65,34 @@ pub async fn navigation_handler(
     State(state): State<AppState>,
     Query(query): Query<NavigationQuery>,
 ) -> Response {
-    let service = match service(&state) {
+    let service = match service(&state, query.project.as_deref()) {
         Ok(value) => value,
         Err(response) => return response,
     };
     Json(service.resolve_navigation(Path::new(&query.cwd)).await).into_response()
 }
 
+/// The canonical root of the project the request names, as the browser
+/// extension host authors the workspace folder it serves.
+pub async fn root_handler(
+    State(state): State<AppState>,
+    Query(query): Query<ProjectQuery>,
+) -> Response {
+    let service = match service(&state, query.project.as_deref()) {
+        Ok(value) => value,
+        Err(response) => return response,
+    };
+    Json(FileRoot {
+        path: service.root.to_string_lossy().into_owned(),
+    })
+    .into_response()
+}
+
 pub async fn text_get_handler(
     State(state): State<AppState>,
     Query(query): Query<FileQuery>,
 ) -> Response {
-    let service = match service(&state) {
+    let service = match service(&state, query.project.as_deref()) {
         Ok(value) => value,
         Err(response) => return response,
     };
@@ -89,7 +115,7 @@ pub async fn text_put_handler(
     Query(query): Query<FileQuery>,
     body: Body,
 ) -> Response {
-    let service = match service(&state) {
+    let service = match service(&state, query.project.as_deref()) {
         Ok(value) => value,
         Err(response) => return response,
     };
@@ -136,7 +162,7 @@ pub async fn delete_handler(
     State(state): State<AppState>,
     Query(query): Query<FileQuery>,
 ) -> Response {
-    let service = match service(&state) {
+    let service = match service(&state, query.project.as_deref()) {
         Ok(value) => value,
         Err(response) => return response,
     };
@@ -160,7 +186,7 @@ pub async fn mkdir_handler(
     State(state): State<AppState>,
     Query(query): Query<FileQuery>,
 ) -> Response {
-    let service = match service(&state) {
+    let service = match service(&state, query.project.as_deref()) {
         Ok(value) => value,
         Err(response) => return response,
     };
@@ -181,7 +207,7 @@ pub async fn rename_handler(
     State(state): State<AppState>,
     Json(body): Json<RenameBody>,
 ) -> Response {
-    let service = match service(&state) {
+    let service = match service(&state, body.project.as_deref()) {
         Ok(value) => value,
         Err(response) => return response,
     };
@@ -197,7 +223,7 @@ pub async fn upload_handler(
     Query(query): Query<FileQuery>,
     body: Body,
 ) -> Response {
-    let service = match service(&state) {
+    let service = match service(&state, query.project.as_deref()) {
         Ok(value) => value,
         Err(response) => return response,
     };
@@ -241,7 +267,7 @@ pub async fn download_handler(
     headers: HeaderMap,
     Query(query): Query<FileQuery>,
 ) -> Response {
-    let service = match service(&state) {
+    let service = match service(&state, query.project.as_deref()) {
         Ok(value) => value,
         Err(response) => return response,
     };

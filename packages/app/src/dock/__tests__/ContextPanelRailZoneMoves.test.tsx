@@ -9,7 +9,9 @@ import {
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { ContextPanelRail } from "../adapters/ContextRail";
 import {
+  activeSurfaceOfZone,
   getSurfaceZonesState,
+  isRegisteredSurface,
   isZoneOpen,
   resetSurfaceZonesStoreForTests,
   zoneOfSurface,
@@ -19,6 +21,7 @@ import {
   resetZoneDragForTests,
 } from "../controller/ZoneDragController";
 import { loadActivePanels } from "../sidebarPersistence";
+import { isLeftRailMember } from "../surface/leftRailMembership";
 import {
   registerSidebarPanel,
   resetSidebarRegistry,
@@ -29,7 +32,9 @@ import {
  * Drag-out-to-zone vs in-rail reorder (task 4.2), against stubbed geometry:
  * the rail sits at x ≥ 900, the workspace row spans 300–1700 with the dock
  * column at 700–1300. A pointer that leaves the rail's left edge (x < 884)
- * turns the dnd-kit drag into a zone move; one that stays inside reorders.
+ * turns the dnd-kit drag into a zone move — or, over the row's vacated left
+ * quarter (x < 650), into a move to the left rail; one that stays inside
+ * reorders.
  */
 
 const makePanel = (id: string, icon?: string): SidebarPanelDef => ({
@@ -166,6 +171,19 @@ function dragWithPointer(
   });
 }
 
+const openMenu = async (): Promise<HTMLElement> =>
+  waitFor(() => {
+    const el = document.querySelector('[data-slot="dropdown-menu-content"]');
+    if (!el) throw new Error("context menu not open");
+    return el as HTMLElement;
+  });
+
+const menuItems = (menu: HTMLElement): HTMLElement[] => [
+  ...menu.querySelectorAll<HTMLElement>(
+    "div[role^='menuitem'], [role='menuitem'], button",
+  ),
+];
+
 beforeEach(() => {
   resetSidebarRegistry();
   resetSurfaceZonesStoreForTests();
@@ -185,16 +203,37 @@ describe("rail drag-out vs in-rail reorder", () => {
     renderRailWorkspace();
     const icon = railIcon("info");
 
-    // Out past the rail's edge, over the left target, release.
+    // Out past the rail's edge, over the bottom target, release.
+    dragWithPointer(icon, [
+      { x: 800, y: 300 },
+      { x: 800, y: 700 },
+    ]);
+
+    expect(zoneOfSurface(getSurfaceZonesState(), "info")).toBe("bottom");
+    expect(isZoneOpen(getSurfaceZonesState(), "bottom")).toBe(true);
+    // The right zone closed with the surface that left it.
+    expect(isZoneOpen(getSurfaceZonesState(), "right")).toBe(false);
+    // The rail did not reorder.
+    expect(orderRef.current).toBeNull();
+    expect(getZoneDragState().drag).toBeNull();
+  });
+
+  test("a drag onto the vacated left quarter parks the panel on the left rail", async () => {
+    renderRailWorkspace();
+    const icon = railIcon("info");
+
     dragWithPointer(icon, [
       { x: 1000, y: 300 },
       { x: 400, y: 300 },
     ]);
 
-    expect(zoneOfSurface(getSurfaceZonesState(), "info")).toBe("left");
-    expect(isZoneOpen(getSurfaceZonesState(), "left")).toBe(true);
-    // The right zone closed with the surface that left it.
-    expect(isZoneOpen(getSurfaceZonesState(), "right")).toBe(false);
+    expect(isLeftRailMember("info")).toBe(true);
+    // It left the zone layout: no zone claims it and none can open on it.
+    expect(isRegisteredSurface("info")).toBe(false);
+    const state = getSurfaceZonesState();
+    expect(activeSurfaceOfZone(state, "right")).toBeNull();
+    expect(isZoneOpen(state, "right")).toBe(false);
+    expect(isZoneOpen(state, "bottom")).toBe(false);
     // The rail did not reorder.
     expect(orderRef.current).toBeNull();
     expect(getZoneDragState().drag).toBeNull();
@@ -217,82 +256,61 @@ describe("rail drag-out vs in-rail reorder", () => {
     expect(zoneOfSurface(state, "info")).toBe("right");
     expect(zoneOfSurface(state, "files")).toBe("right");
     expect(isZoneOpen(state, "right")).toBe(true);
-    expect(isZoneOpen(state, "left")).toBe(false);
+    expect(isZoneOpen(state, "bottom")).toBe(false);
+    expect(isLeftRailMember("info")).toBe(false);
   });
 });
 
-describe("rail icon zone-move context menu", () => {
-  test("right-click offers the moves to the other zones and each performs its move", async () => {
+describe("rail icon move menu", () => {
+  test("right-click offers the other zone and the rail, and each performs its move", async () => {
     renderRailWorkspace();
     const icon = railIcon("files");
     fireEvent.contextMenu(icon);
 
-    // The menu offers the two zones files is not in.
-    const menu = await waitFor(() => {
-      const el = document.querySelector('[data-slot="dropdown-menu-content"]');
-      if (!el) throw new Error("context menu not open");
-      return el as HTMLElement;
-    });
-    expect(
-      menu.querySelector('[role="menuitem"], [role="menu"] *')?.textContent ??
-        "",
-    ).toBeTruthy();
-    const items = [
-      ...menu.querySelectorAll(
-        "div[role^='menuitem'], [role='menuitem'], button",
-      ),
-    ].filter((el) => el.textContent?.includes("zone"));
-    expect(items.map((el) => el.textContent)).toEqual([
-      "Move to left zone",
+    // The menu offers what files is not in: the bottom zone and the rail.
+    const menu = await openMenu();
+    expect(menuItems(menu).map((el) => el.textContent)).toEqual([
       "Move to bottom zone",
+      "Move to left rail",
     ]);
 
-    fireEvent.click(items[0] as HTMLElement);
+    fireEvent.click(menuItems(menu)[0] as HTMLElement);
     await waitFor(() =>
-      expect(zoneOfSurface(getSurfaceZonesState(), "files")).toBe("left"),
+      expect(zoneOfSurface(getSurfaceZonesState(), "files")).toBe("bottom"),
     );
-    expect(isZoneOpen(getSurfaceZonesState(), "left")).toBe(true);
+    expect(isZoneOpen(getSurfaceZonesState(), "bottom")).toBe(true);
 
-    // The menu closes after the move; right-click again for the bottom move.
+    // The menu closes after the move; right-click again for the rail move.
     await waitFor(() =>
       expect(
         document.querySelector('[data-slot="dropdown-menu-content"]'),
       ).toBeNull(),
     );
     fireEvent.contextMenu(railIcon("files"));
-    const second = await waitFor(() => {
-      const el = document.querySelector('[data-slot="dropdown-menu-content"]');
-      if (!el) throw new Error("context menu not open");
-      return el as HTMLElement;
-    });
-    const bottomItem = [
-      ...second.querySelectorAll(
-        "div[role^='menuitem'], [role='menuitem'], button",
-      ),
-    ].find((el) => el.textContent?.includes("bottom"));
-    expect(bottomItem?.textContent).toBe("Move to bottom zone");
-    fireEvent.click(bottomItem as HTMLElement);
+    const second = await openMenu();
+    expect(menuItems(second).map((el) => el.textContent)).toEqual([
+      "Move to right zone",
+      "Move to left rail",
+    ]);
 
-    await waitFor(() =>
-      expect(zoneOfSurface(getSurfaceZonesState(), "files")).toBe("bottom"),
-    );
-    expect(isZoneOpen(getSurfaceZonesState(), "bottom")).toBe(true);
+    fireEvent.click(menuItems(second)[1] as HTMLElement);
+    await waitFor(() => expect(isLeftRailMember("files")).toBe(true));
+    const state = getSurfaceZonesState();
+    expect(isRegisteredSurface("files")).toBe(false);
+    expect(isZoneOpen(state, "bottom")).toBe(false);
   });
 
   test("the rail persists no order when moves happen through the menu", async () => {
     renderRailWorkspace();
     fireEvent.contextMenu(railIcon("git"));
-    const menu = await waitFor(() => {
-      const el = document.querySelector('[data-slot="dropdown-menu-content"]');
-      if (!el) throw new Error("context menu not open");
-      return el as HTMLElement;
-    });
-    const leftItem = [...menu.querySelectorAll("[role='menuitem'], div")].find(
-      (el) => el.textContent === "Move to left zone",
+    const menu = await openMenu();
+    const bottomItem = menuItems(menu).find(
+      (el) => el.textContent === "Move to bottom zone",
     );
-    fireEvent.click(leftItem as HTMLElement);
+    fireEvent.click(bottomItem as HTMLElement);
+
     await waitFor(() =>
-      expect(zoneOfSurface(getSurfaceZonesState(), "git")).toBe("left"),
+      expect(zoneOfSurface(getSurfaceZonesState(), "git")).toBe("bottom"),
     );
     expect(loadActivePanels().rightOrder).toBeUndefined();
   });

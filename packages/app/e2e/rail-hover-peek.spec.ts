@@ -142,45 +142,6 @@ test.describe('Rail hover preview (add-rail-hover-peek)', () => {
     }
   });
 
-  test('a left-zone card leaves the pinned control cluster its corner', async ({ page }) => {
-    // A surface placed in the left zone, with the sidebar collapsed: the card
-    // floats over the shell's start-top corner, where the cluster is pinned.
-    await page.addInitScript(() => {
-      localStorage.setItem(
-        'ttyd-sidebar-active',
-        JSON.stringify({ leftOpen: false, leftWidth: 260 }),
-      );
-      localStorage.setItem(
-        'ttyd-surface-zones',
-        JSON.stringify({
-          version: 2,
-          placement: { files: 'left' },
-          zones: {
-            left: { isOpen: false, expanded: false, activeSurface: null },
-            right: { isOpen: true, expanded: false, activeSurface: 'info' },
-            bottom: { isOpen: false, expanded: false, activeSurface: null },
-          },
-          sizes: {},
-          hostSizes: {},
-          tabs: { left: [], right: [], bottom: [], center: [] },
-          activeTab: { left: null, right: null, bottom: null, center: null },
-        }),
-      );
-    });
-    await page.goto('/?mode=session&rendererType=dom');
-    await expect(railItem(page, 'Files')).toBeVisible();
-
-    await railItem(page, 'Files').hover();
-    await expect(card(page)).toBeVisible();
-    await expect(card(page)).toHaveAttribute('data-rail-peek-zone', 'left');
-
-    const cluster = (await page.locator('[data-control-cluster]').boundingBox())!;
-    const title = (
-      await card(page).locator('.ttyd-zone__title-label').boundingBox()
-    )!;
-    expect(title.x).toBeGreaterThan(cluster.x + cluster.width);
-  });
-
   test('the setting turns previews off, and the choice survives a reload', async ({
     page,
   }) => {

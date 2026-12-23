@@ -1,7 +1,14 @@
 import { Terminal } from "@xterm/xterm";
-import { HistoryCell, HistoryMetadata, HistoryRequest } from "../../protocol/types";
-import { describe, expect, vi, test } from "vitest";
+import { describe, expect, test, vi } from "vitest";
+import type {
+  HistoryCell,
+  HistoryMetadata,
+  HistoryRequest,
+  ScreenDiff,
+  ScreenSnapshot,
+} from "../../protocol/types";
 import { LazyScrollbackAddon } from "../lazyScrollback";
+import { ScreenFrameAddon } from "../screenFrame";
 
 function makeMetadata(
   overrides: Partial<HistoryMetadata> = {},
@@ -129,9 +136,8 @@ function makeMockTerminalWithScreens(active: "normal" | "alt") {
 
   const setActive = (which: "normal" | "alt") => {
     buffers.active = which === "alt" ? alt : normal;
-    (
-      (terminal as any)._core._bufferService as { buffer: unknown }
-    ).buffer = buffers.active;
+    ((terminal as any)._core._bufferService as { buffer: unknown }).buffer =
+      buffers.active;
   };
 
   return { terminal, normal, alt, setActive };
@@ -464,4 +470,135 @@ describe("LazyScrollbackAddon", () => {
     (addon as any).checkViewport(0);
     expect(requests).toEqual([{ generation: 1, before: 50, limit: 60 }]);
   });
+
+  test("keeps the screen rows intact when the server drops its scrollback again", () => {
+    // Regression for the duplicated screen: a full-screen app can scroll the
+    // server's scrollback up (the client then inserts placeholder rows) and
+    // clear it again right after. Capping lines.maxLength below the buffer
+    // length made xterm's CircularList.splice collapse every slot onto one
+    // line object, so the whole screen painted the same row. A real
+    // Terminal is required for the true CircularList semantics.
+    const rows = 24;
+    const terminal = new Terminal({ cols: 80, rows, scrollback: 1000 });
+    const lazy = new LazyScrollbackAddon(undefined, undefined, true);
+    const frame = new ScreenFrameAddon();
+    terminal.loadAddon(lazy);
+    terminal.loadAddon(frame);
+
+    const buffer = (terminal as any)._core._bufferService.buffers.normal;
+
+    lazy.setMetadata(
+      makeMetadata({
+        generation: 1,
+        screen_start: 0,
+        end_row: rows,
+        screen_rows: rows,
+      }),
+    );
+    frame.applySnapshot(makeSnapshot(rows));
+
+    // The server scrolled: its scrollback now holds rows before the screen.
+    lazy.setMetadata(
+      makeMetadata({
+        generation: 1,
+        screen_start: rows - 1,
+        end_row: rows - 1 + rows,
+        screen_rows: rows,
+      }),
+    );
+    expect(buffer.lines.length).toBe(rows + (rows - 1));
+
+    // ...and cleared it again, which is what a TUI redraw does.
+    lazy.setMetadata(
+      makeMetadata({
+        generation: 1,
+        screen_start: 0,
+        end_row: rows,
+        screen_rows: rows,
+      }),
+    );
+
+    expect(buffer.lines.length).toBeLessThanOrEqual(buffer.lines.maxLength);
+
+    // Every visible row must still be its own line holding its own text.
+    frame.applyDiff(makeDiff(rows));
+    const view = Array.from({ length: rows }, (_, y) =>
+      buffer.lines.get(buffer.ydisp + y),
+    );
+    expect(new Set(view).size).toBe(rows);
+    expect(view.map((line) => line.getCell(0).getChars())).toEqual(
+      Array.from({ length: rows }, (_, y) => String.fromCharCode(65 + y)),
+    );
+  });
 });
+
+function makeCell(text: string): HistoryCell {
+  return {
+    text,
+    width: 1,
+    wide_continuation: false,
+    fg: { kind: "Named", value: 0 },
+    bg: { kind: "Named", value: 0 },
+    bold: false,
+    dim: false,
+    italic: false,
+    underline: false,
+    inverse: false,
+    stale: false,
+  };
+}
+
+function makeSnapshot(rows: number): ScreenSnapshot {
+  return {
+    generation: 1,
+    revision: 1,
+    active_screen: "normal",
+    screen_rows: rows,
+    columns: 80,
+    screen: Array.from({ length: rows }, (_, y) => ({
+      wrapped: false,
+      cells: [makeCell(String.fromCharCode(65 + y))],
+    })),
+    cursor: { row: 0, column: 0, visible: true },
+    modes: {
+      application_cursor: false,
+      application_keypad: false,
+      insert_mode: false,
+      origin_mode: false,
+      warparound: true,
+      bracketed_paste: false,
+      mouse_tracking: 0,
+      mouse_encoding: 0,
+    },
+    title: null,
+  };
+}
+
+function makeDiff(rows: number): ScreenDiff {
+  return {
+    generation: 1,
+    base_revision: 1,
+    revision: 2,
+    active_screen: "normal",
+    screen_rows: rows,
+    columns: 80,
+    cell_runs: Array.from({ length: rows }, (_, y) => ({
+      row: y,
+      column: 0,
+      wrapped: false,
+      cells: [makeCell(String.fromCharCode(65 + y))],
+    })),
+    cursor: { row: 0, column: 0, visible: true },
+    modes: {
+      application_cursor: false,
+      application_keypad: false,
+      insert_mode: false,
+      origin_mode: false,
+      warparound: true,
+      bracketed_paste: false,
+      mouse_tracking: 0,
+      mouse_encoding: 0,
+    },
+    title: null,
+  };
+}

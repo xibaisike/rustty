@@ -22,42 +22,31 @@ import {
   useFloatingZones,
 } from "./FloatingZones";
 
-type Side = "left" | "right";
+/** The side zone holds a docked seat: open, and not showing a floating card. */
+const sideDocks = (state: SurfaceZonesState, floated: FloatedZones): boolean =>
+  isZoneOpen(state, "right") &&
+  !isZoneFloating(floated, "right", activeSurfaceOfZone(state, "right"));
 
-/** A side zone holds a docked seat: open, and not showing a floating card. */
-const sideDocks = (
-  state: SurfaceZonesState,
-  side: Side,
-  floated: FloatedZones,
-): boolean =>
-  isZoneOpen(state, side) &&
-  !isZoneFloating(floated, side, activeSurfaceOfZone(state, side));
-
-/** The width a side zone takes once its surface is on screen, by the store. */
-const sideWidth = (
-  state: SurfaceZonesState,
-  side: Side,
-  floated: FloatedZones,
-): number => {
-  if (!sideDocks(state, side, floated)) return 0;
-  const active = activeSurfaceOfZone(state, side);
+/** The width the side zone takes once its surface is on screen, by the store. */
+const sideWidth = (state: SurfaceZonesState, floated: FloatedZones): number => {
+  if (!sideDocks(state, floated)) return 0;
+  const active = activeSurfaceOfZone(state, "right");
   if (active === null) return 0;
   if (isInstanceSurface(active)) {
-    return sizeOfHost(state, side)?.width ?? ZONE_DEFAULT_WIDTH;
+    return sizeOfHost(state, "right")?.width ?? ZONE_DEFAULT_WIDTH;
   }
   return sizeOfSurface(state, active)?.width ?? ZONE_DEFAULT_WIDTH;
 };
 
-/** The width a closed side zone would take when it comes back, by the store. */
+/** The width the closed side zone would take when it comes back, by the store. */
 const rememberedWidth = (
   state: SurfaceZonesState,
-  side: Side,
   floated: FloatedZones,
 ): number => {
-  const active = state.zones[side].activeSurface;
-  if (active === null || isZoneFloating(floated, side, active)) return 0;
+  const active = state.zones.right.activeSurface;
+  if (active === null || isZoneFloating(floated, "right", active)) return 0;
   if (isInstanceSurface(active)) {
-    return sizeOfHost(state, side)?.width ?? ZONE_DEFAULT_WIDTH;
+    return sizeOfHost(state, "right")?.width ?? ZONE_DEFAULT_WIDTH;
   }
   return sizeOfSurface(state, active)?.width ?? ZONE_DEFAULT_WIDTH;
 };
@@ -90,14 +79,11 @@ export function ZoneFitArbiter({
   onUnfoldSessions,
 }: ZoneFitArbiterProps) {
   const floatingZones = useFloatingZones();
-  // The two booleans (not the whole state) so size/tab commits never re-run
-  // the arbiter; widths are read fresh at decision time via `measure`. A side
+  // The boolean (not the whole state) so size/tab commits never re-run the
+  // arbiter; widths are read fresh at decision time via `measure`. A side
   // showing a floating card is not docked: it asks the row for no room.
-  const leftOpen = useSurfaceZones((state) =>
-    sideDocks(state, "left", floatingZones.floated),
-  );
   const rightOpen = useSurfaceZones((state) =>
-    sideDocks(state, "right", floatingZones.floated),
+    sideDocks(state, floatingZones.floated),
   );
 
   const measure = useCallback((): DockZoneFitSnapshot | null => {
@@ -106,20 +92,9 @@ export function ZoneFitArbiter({
     const state = getSurfaceZonesState();
     return {
       rowWidth,
-      leftWidth: sideWidth(state, "left", floatingZones.floated),
-      rightWidth: sideWidth(state, "right", floatingZones.floated),
-      leftRememberedWidth: rememberedWidth(
-        state,
-        "left",
-        floatingZones.floated,
-      ),
-      rightRememberedWidth: rememberedWidth(
-        state,
-        "right",
-        floatingZones.floated,
-      ),
-      leftOpen: sideDocks(state, "left", floatingZones.floated),
-      rightOpen: sideDocks(state, "right", floatingZones.floated),
+      rightWidth: sideWidth(state, floatingZones.floated),
+      rightRememberedWidth: rememberedWidth(state, floatingZones.floated),
+      rightOpen: sideDocks(state, floatingZones.floated),
     };
   }, [floatingZones.floated]);
 
@@ -134,7 +109,6 @@ export function ZoneFitArbiter({
 
   return (
     <DockZoneFitArbiter
-      leftOpen={leftOpen}
       rightOpen={rightOpen}
       sessionsOpen={sessionsOpen}
       sessionsWidth={sessionsWidth}
@@ -142,8 +116,8 @@ export function ZoneFitArbiter({
       observeRow={observeRow}
       onFoldSessions={onFoldSessions}
       onUnfoldSessions={onUnfoldSessions}
-      onCloseZone={(side) => closeZone(side)}
-      onToggleZone={(side) => toggleZone(side)}
+      onCloseZone={() => closeZone("right")}
+      onToggleZone={() => toggleZone("right")}
     />
   );
 }

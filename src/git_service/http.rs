@@ -57,15 +57,28 @@ pub(crate) fn router() -> Router<AppState> {
         .route("/branch", post(branch_operation_handler))
 }
 
+/// The Git service of the project that owns the request's working
+/// directory: the repository is read relative to that project's root.
 #[allow(clippy::result_large_err)]
-fn service(state: &AppState) -> Result<Arc<GitService>, Response> {
-    state.git_service.clone().ok_or_else(|| {
+async fn service(state: &AppState, cwd: &str) -> Result<Arc<GitService>, Response> {
+    let registry = state.projects.clone().ok_or_else(|| {
         error_response(GitError::new(
             GitErrorCode::NotFound,
             "The Git service is not enabled.",
             None,
         ))
-    })
+    })?;
+    registry
+        .project_for_path(Path::new(cwd))
+        .await
+        .map(|project| project.git.clone())
+        .ok_or_else(|| {
+            error_response(GitError::new(
+                GitErrorCode::PermissionDenied,
+                "The working directory is outside every registered project.",
+                None,
+            ))
+        })
 }
 
 #[allow(clippy::result_large_err)]
@@ -106,7 +119,7 @@ async fn context_handler(
         Ok(value) => value,
         Err(response) => return response,
     };
-    let service = match service(&state) {
+    let service = match service(&state, &query.cwd).await {
         Ok(value) => value,
         Err(response) => return response,
     };
@@ -127,7 +140,7 @@ async fn changes_handler(
         Ok(value) => value,
         Err(response) => return response,
     };
-    let service = match service(&state) {
+    let service = match service(&state, &query.cwd).await {
         Ok(value) => value,
         Err(response) => return response,
     };
@@ -148,7 +161,7 @@ async fn branches_handler(
         Ok(value) => value,
         Err(response) => return response,
     };
-    let service = match service(&state) {
+    let service = match service(&state, &query.cwd).await {
         Ok(value) => value,
         Err(response) => return response,
     };
@@ -169,7 +182,7 @@ async fn stashes_handler(
         Ok(value) => value,
         Err(response) => return response,
     };
-    let service = match service(&state) {
+    let service = match service(&state, &query.cwd).await {
         Ok(value) => value,
         Err(response) => return response,
     };
@@ -191,7 +204,7 @@ async fn stash_detail_handler(
         Ok(value) => value,
         Err(response) => return response,
     };
-    let service = match service(&state) {
+    let service = match service(&state, &query.cwd).await {
         Ok(value) => value,
         Err(response) => return response,
     };
@@ -215,7 +228,7 @@ async fn commits_handler(
         Ok(value) => value,
         Err(response) => return response,
     };
-    let service = match service(&state) {
+    let service = match service(&state, &query.cwd).await {
         Ok(value) => value,
         Err(response) => return response,
     };
@@ -245,7 +258,7 @@ async fn commit_files_handler(
         Ok(value) => value,
         Err(response) => return response,
     };
-    let service = match service(&state) {
+    let service = match service(&state, &query.cwd).await {
         Ok(value) => value,
         Err(response) => return response,
     };
@@ -269,7 +282,7 @@ async fn tags_handler(
         Ok(value) => value,
         Err(response) => return response,
     };
-    let service = match service(&state) {
+    let service = match service(&state, &query.cwd).await {
         Ok(value) => value,
         Err(response) => return response,
     };
@@ -290,7 +303,7 @@ async fn diff_handler(
         Ok(value) => value,
         Err(response) => return response,
     };
-    let service = match service(&state) {
+    let service = match service(&state, &query.cwd).await {
         Ok(value) => value,
         Err(response) => return response,
     };
@@ -327,7 +340,7 @@ async fn stash_operation_handler(
             ))
         }
     };
-    let service = match service(&state) {
+    let service = match service(&state, &request.cwd).await {
         Ok(value) => value,
         Err(response) => return response,
     };
@@ -370,7 +383,7 @@ async fn changes_operation_handler(
             ))
         }
     };
-    let service = match service(&state) {
+    let service = match service(&state, &request.cwd).await {
         Ok(value) => value,
         Err(response) => return response,
     };
@@ -403,7 +416,7 @@ async fn branch_operation_handler(
             ))
         }
     };
-    let service = match service(&state) {
+    let service = match service(&state, &request.cwd).await {
         Ok(value) => value,
         Err(response) => return response,
     };
@@ -526,11 +539,20 @@ mod tests {
 
         let mut config = Config::test_default();
         config.file_root = Some(root.clone());
-        let git_service = Some(Arc::new(GitService::new(&root).await.unwrap()));
+        let projects = Some(Arc::new(
+            crate::projects::ProjectRegistry::new(
+                &root,
+                std::path::Path::new("/"),
+                1024 * 1024,
+                1024 * 1024,
+            )
+            .await
+            .unwrap(),
+        ));
         let sessions = SessionManager::new(
             1000,
             Some(root.to_string_lossy().into_owned()),
-            git_service.clone(),
+            projects.clone(),
         );
         assert!(sessions.create_with_argv_and_cwd(
             "e2e",
@@ -547,18 +569,14 @@ mod tests {
             )),
             sessions: sessions.clone(),
             hostname: "test".to_string(),
-            file_service: Some(Arc::new(
-                FileService::new(&root, 1024 * 1024, 1024 * 1024)
-                    .await
-                    .unwrap(),
-            )),
-            git_service,
+            projects,
             theme_catalog: None,
             agents: Arc::new(AgentManager::new(
                 EngineRegistry::from_config_value(&json!({})).unwrap(),
                 root.join("logs"),
             )),
             lsp: Arc::new(crate::lsp::LspRegistry::default()),
+            vscode: Arc::new(crate::vscode::Manager::new(&Config::test_default())),
             watch_registry: Arc::new(crate::WatchRegistry::new()),
         };
         Fixture {

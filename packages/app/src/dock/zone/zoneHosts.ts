@@ -11,23 +11,18 @@ import { useSyncExternalStore } from "react";
  * Module state in the codebase's external-store idiom, like the zone store.
  */
 
-/** The three zones around the work area. */
-export type SurfaceZone = "left" | "right" | "bottom";
+/** The two zones around the work area. */
+export type SurfaceZone = "right" | "bottom";
 
-export const SURFACE_ZONES: readonly SurfaceZone[] = [
-  "left",
-  "right",
-  "bottom",
-];
+export const SURFACE_ZONES: readonly SurfaceZone[] = ["right", "bottom"];
 
 /**
- * Where a pane can live: one of the three zones, the center, or the floating
+ * Where a pane can live: one of the two zones, the center, or the floating
  * zone (a card over the workspace that hosts tabs dragged or opened there).
  */
 export type PaneHost = SurfaceZone | "center" | "float";
 
 export const PANE_HOSTS: readonly PaneHost[] = [
-  "left",
   "right",
   "bottom",
   "center",
@@ -38,7 +33,6 @@ type HostKey = "body" | "headerSlot";
 type HostElements = Readonly<Record<PaneHost, HTMLElement | null>>;
 
 const emptyHosts = (): HostElements => ({
-  left: null,
   right: null,
   bottom: null,
   center: null,
@@ -94,7 +88,7 @@ export function paneHostOfElement(target: EventTarget | null): PaneHost | null {
     .closest("[data-context-zone]")
     ?.getAttribute("data-context-zone");
   if (zone === "float") return "float";
-  if (zone === "left" || zone === "right" || zone === "bottom") return zone;
+  if (zone === "right" || zone === "bottom") return zone;
   if (
     target.closest("[data-center-host], [data-zone-tabs='center']") !== null
   ) {

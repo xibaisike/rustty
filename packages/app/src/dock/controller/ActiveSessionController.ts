@@ -2,6 +2,7 @@ import { useMemo } from "react";
 import { useStore } from "zustand";
 import type { SessionMetadata } from "../../components/terminal/xterm/protocol/types";
 import { workspaceSearchApi } from "../../controller/WorkspaceSearchController";
+import { activeProjectId } from "../../projects/projectsStore";
 import { resolveFileNavigation } from "../../utils/fileApi";
 import type {
   ActiveSessionApi,
@@ -66,7 +67,7 @@ function followActiveSessionCwd(model: ActiveSessionModel): void {
       if (applied.get(sessionId) === cwd) continue;
       applied.set(sessionId, cwd);
       if (sessionId !== activeSessionId) continue;
-      void resolveFileNavigation(cwd).then(
+      void resolveFileNavigation(activeProjectId(), cwd).then(
         (result) => {
           // The resolution is async: apply only if this cwd is still the
           // active session's latest, never overwriting a newer scope.

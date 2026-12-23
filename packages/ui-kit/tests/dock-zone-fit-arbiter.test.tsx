@@ -1,56 +1,47 @@
 // Dock fit arbiter (change extract-dock-layout-into-ui-kit): the headless
-// arbiter folds the sessions bar first, displaces the later-opened side zone
-// when folding is not enough, and restores each piece in the order it gave
-// way, all through callbacks and rendering nothing.
+// arbiter folds the sessions bar first, displaces the side zone when folding
+// is not enough, and restores each piece in the order it gave way, all
+// through callbacks and rendering nothing.
 import { act, render } from "@testing-library/react";
 import { useCallback, useState } from "react";
 import { describe, expect, test } from "vitest";
 import { DockZoneFitArbiter } from "../src/surfaces/dock/dock-zone-fit-arbiter";
 import type { DockZoneFitSnapshot } from "../src/surfaces/dock/types";
 
-type Side = "left" | "right";
-
 /** Mutable test seam: the arbiter's `measure`/`observeRow` read and drive this. */
 interface Harness {
-  leftOpen: boolean;
   rightOpen: boolean;
   sessionsOpen: boolean;
   rowWidth: number;
-  sizes: { left: number; right: number; sessions: number };
+  sizes: { right: number; sessions: number };
   folds: string[];
   unfolds: string[];
-  closes: Side[];
-  toggles: Side[];
-  setLeftOpen: (value: boolean) => void;
+  closes: string[];
+  toggles: string[];
   setRightOpen: (value: boolean) => void;
   setSessionsOpen: (value: boolean) => void;
   fireResize: () => void;
 }
 
 function createHarness(initial: {
-  leftOpen?: boolean;
   rightOpen?: boolean;
   sessionsOpen?: boolean;
   rowWidth: number;
-  leftSize?: number;
   rightSize?: number;
   sessionsWidth?: number;
 }): Harness {
   return {
-    leftOpen: initial.leftOpen ?? false,
     rightOpen: initial.rightOpen ?? false,
     sessionsOpen: initial.sessionsOpen ?? true,
     rowWidth: initial.rowWidth,
     sizes: {
-      left: initial.leftSize ?? 360,
-      right: initial.rightSize ?? 360,
+      right: initial.rightSize ?? 540,
       sessions: initial.sessionsWidth ?? 240,
     },
     folds: [],
     unfolds: [],
     closes: [],
     toggles: [],
-    setLeftOpen: () => {},
     setRightOpen: () => {},
     setSessionsOpen: () => {},
     fireResize: () => {},
@@ -59,25 +50,19 @@ function createHarness(initial: {
 
 /** The shell's wiring, stateful: arbiter callbacks flow back into state. */
 function HarnessHost({ state }: { state: Harness }) {
-  const [leftOpen, setLeftOpen] = useState(state.leftOpen);
   const [rightOpen, setRightOpen] = useState(state.rightOpen);
   const [sessionsOpen, setSessionsOpen] = useState(state.sessionsOpen);
 
-  state.leftOpen = leftOpen;
   state.rightOpen = rightOpen;
   state.sessionsOpen = sessionsOpen;
-  state.setLeftOpen = setLeftOpen;
   state.setRightOpen = setRightOpen;
   state.setSessionsOpen = setSessionsOpen;
 
   const measure = useCallback(
     (): DockZoneFitSnapshot => ({
       rowWidth: state.rowWidth,
-      leftWidth: state.leftOpen ? state.sizes.left : 0,
       rightWidth: state.rightOpen ? state.sizes.right : 0,
-      leftRememberedWidth: state.sizes.left,
       rightRememberedWidth: state.sizes.right,
-      leftOpen: state.leftOpen,
       rightOpen: state.rightOpen,
     }),
     [state],
@@ -95,7 +80,6 @@ function HarnessHost({ state }: { state: Harness }) {
 
   return (
     <DockZoneFitArbiter
-      leftOpen={leftOpen}
       rightOpen={rightOpen}
       sessionsOpen={sessionsOpen}
       sessionsWidth={state.sizes.sessions}
@@ -109,13 +93,13 @@ function HarnessHost({ state }: { state: Harness }) {
         state.unfolds.push("sessions");
         setSessionsOpen(true);
       }}
-      onCloseZone={(side) => {
-        state.closes.push(side);
-        (side === "left" ? setLeftOpen : setRightOpen)(false);
+      onCloseZone={() => {
+        state.closes.push("right");
+        setRightOpen(false);
       }}
-      onToggleZone={(side) => {
-        state.toggles.push(side);
-        (side === "left" ? setLeftOpen : setRightOpen)(true);
+      onToggleZone={() => {
+        state.toggles.push("right");
+        setRightOpen(true);
       }}
     />
   );
@@ -131,99 +115,86 @@ function resizeTo(state: Harness, width: number) {
 
 describe("DockZoneFitArbiter", () => {
   test("an opening side zone that starves the work area folds the sessions bar first", () => {
-    const state = createHarness({ rowWidth: 1000, sessionsOpen: true, rightOpen: true });
+    const state = createHarness({ rowWidth: 900, sessionsOpen: true });
     render(<HarnessHost state={state} />);
     expect(state.folds).toHaveLength(0);
 
-    act(() => state.setLeftOpen(true));
+    act(() => state.setRightOpen(true));
 
     expect(state.folds).toEqual(["sessions"]);
     expect(state.closes).toHaveLength(0);
-    expect(state.leftOpen).toBe(true);
     expect(state.rightOpen).toBe(true);
     expect(state.sessionsOpen).toBe(false);
   });
 
-  test("with the sessions bar already folded, the opposite zone gives way", () => {
-    const state = createHarness({ rowWidth: 1000, sessionsOpen: false, rightOpen: true });
+  test("with the sessions bar already folded, the side zone gives way", () => {
+    const state = createHarness({ rowWidth: 600, sessionsOpen: false });
     render(<HarnessHost state={state} />);
 
-    act(() => state.setLeftOpen(true));
+    act(() => state.setRightOpen(true));
 
     expect(state.closes).toEqual(["right"]);
     expect(state.folds).toHaveLength(0);
-    expect(state.leftOpen).toBe(true);
     expect(state.rightOpen).toBe(false);
   });
 
-  test("the displaced zone reopens when the zone that displaced it closes", () => {
-    const state = createHarness({ rowWidth: 1000, sessionsOpen: false, rightOpen: true });
+  test("the sessions bar returns when the zone that folded it closes", () => {
+    const state = createHarness({ rowWidth: 900, sessionsOpen: true });
     render(<HarnessHost state={state} />);
-    act(() => state.setLeftOpen(true));
+    act(() => state.setRightOpen(true));
+    expect(state.folds).toEqual(["sessions"]);
+
+    act(() => state.setRightOpen(false));
+
+    expect(state.unfolds).toEqual(["sessions"]);
+    expect(state.sessionsOpen).toBe(true);
+    expect(state.rightOpen).toBe(false);
+  });
+
+  test("narrowing closes the side zone; widening reopens it", () => {
+    const state = createHarness({ rowWidth: 1000, sessionsOpen: false });
+    render(<HarnessHost state={state} />);
+    act(() => state.setRightOpen(true));
+    expect(state.rightOpen).toBe(true);
+
+    resizeTo(state, 600);
     expect(state.closes).toEqual(["right"]);
+    expect(state.rightOpen).toBe(false);
 
-    act(() => state.setLeftOpen(false));
-
+    resizeTo(state, 1000);
     expect(state.toggles).toEqual(["right"]);
     expect(state.rightOpen).toBe(true);
   });
 
-  test("the sessions bar returns when the zone that folded it closes", () => {
-    const state = createHarness({ rowWidth: 1000, sessionsOpen: true, rightOpen: true });
-    render(<HarnessHost state={state} />);
-    act(() => state.setLeftOpen(true));
-    expect(state.folds).toEqual(["sessions"]);
-
-    act(() => state.setLeftOpen(false));
-
-    expect(state.unfolds).toEqual(["sessions"]);
-    expect(state.sessionsOpen).toBe(true);
-    expect(state.rightOpen).toBe(true);
-  });
-
-  test("narrowing closes the later-opened zone; widening reopens it", () => {
-    const state = createHarness({ rowWidth: 1400, sessionsOpen: false, rightOpen: true });
-    render(<HarnessHost state={state} />);
-    act(() => state.setLeftOpen(true));
-    expect(state.leftOpen).toBe(true);
-    expect(state.rightOpen).toBe(true);
-
-    resizeTo(state, 1000);
-    expect(state.closes).toEqual(["left"]);
-    expect(state.leftOpen).toBe(false);
-    expect(state.rightOpen).toBe(true);
-
-    resizeTo(state, 1400);
-    expect(state.toggles).toEqual(["left"]);
-    expect(state.leftOpen).toBe(true);
-  });
-
   test("pieces return in order: the sessions bar first, then the displaced zone", () => {
-    // 800px row: opening left needs the sessions bar gone AND the right zone closed.
-    const state = createHarness({ rowWidth: 800, sessionsOpen: true, rightOpen: true });
+    // 700px row: the zone needs the sessions bar gone AND its own displacement.
+    const state = createHarness({
+      rowWidth: 700,
+      sessionsOpen: true,
+      rightOpen: true,
+    });
     render(<HarnessHost state={state} />);
-    act(() => state.setLeftOpen(true));
+    resizeTo(state, 600);
     expect(state.folds).toEqual(["sessions"]);
     expect(state.closes).toEqual(["right"]);
     expect(state.sessionsOpen).toBe(false);
     expect(state.rightOpen).toBe(false);
-    expect(state.leftOpen).toBe(true);
 
-    // 1050px: the bar fits back, but the displaced right zone does not yet.
-    resizeTo(state, 1050);
+    // 900px: the bar fits back, but the displaced zone does not yet.
+    resizeTo(state, 900);
     expect(state.unfolds).toEqual(["sessions"]);
     expect(state.toggles).toHaveLength(0);
     expect(state.sessionsOpen).toBe(true);
     expect(state.rightOpen).toBe(false);
 
-    // 1200px: the displaced right zone fits back.
-    resizeTo(state, 1200);
+    // 1000px: the displaced zone fits back.
+    resizeTo(state, 1000);
     expect(state.toggles).toEqual(["right"]);
     expect(state.rightOpen).toBe(true);
   });
 
   test("renders nothing of its own", () => {
-    const state = createHarness({ rowWidth: 1600, sessionsOpen: true, rightOpen: true });
+    const state = createHarness({ rowWidth: 1600, sessionsOpen: true });
     const { container } = render(<HarnessHost state={state} />);
     expect(container).toBeEmptyDOMElement();
   });

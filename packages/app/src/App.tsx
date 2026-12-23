@@ -1,7 +1,6 @@
 import type { ITerminalOptions } from "@xterm/xterm";
-import type { ReactNode } from "react";
+import { lazy, type ReactNode, Suspense } from "react";
 import { AppearanceTokensDriver } from "./AppearanceTokensDriver";
-import { SessionLayout } from "./components/session";
 import { ThemedTerminal } from "./components/terminal";
 import type { ClientOptions, FlowControl } from "./components/terminal/xterm";
 import { Env } from "./contants/env";
@@ -12,6 +11,12 @@ import { TerminalThemeDriver } from "./TerminalThemeDriver";
 import { getTerminalTheme } from "./theme";
 
 import "./utils/devMode";
+
+const LazySessionLayout = lazy(() =>
+  import("./components/session").then((module) => ({
+    default: module.SessionLayout,
+  })),
+);
 
 const clientOptions: ClientOptions = {
   rendererType: "webgl",
@@ -53,13 +58,15 @@ export default function App() {
   if (Env.mode === Env.APP_MODE.Session || Env.mode === Env.APP_MODE.Desktop) {
     return (
       <AppShell>
-        <SessionLayout
-          wsBase={wsBase}
-          tokenUrl={tokenUrl}
-          clientOptions={clientOptions}
-          termOptions={termOptions}
-          flowControl={flowControl}
-        />
+        <Suspense fallback={null}>
+          <LazySessionLayout
+            wsBase={wsBase}
+            tokenUrl={tokenUrl}
+            clientOptions={clientOptions}
+            termOptions={termOptions}
+            flowControl={flowControl}
+          />
+        </Suspense>
       </AppShell>
     );
   }

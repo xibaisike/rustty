@@ -118,20 +118,23 @@ test.describe('Surface zones', () => {
     await page.mouse.down();
     // Out past the rail's edge, into the workspace: the drop targets appear.
     await page.mouse.move(iconBox!.x - 120, 300, { steps: 12 });
-    await expect(page.locator('[data-zone-drop-target="left"]')).toBeVisible();
+    await expect(page.locator('[data-zone-drop-target="bottom"]')).toBeVisible();
     await expect(page.locator('[data-zone-drop-target="right"]')).toBeVisible();
 
-    // Hover the left target and release.
+    // Hover the bottom target and release.
     const target = await page
-      .locator('[data-zone-drop-target="left"]')
+      .locator('[data-zone-drop-target="bottom"]')
       .boundingBox();
-    await page.mouse.move(target!.x + 20, target!.y + target!.height / 2);
-    await expect(page.locator('[data-zone-drop-target="left"]')).toHaveClass(
+    await page.mouse.move(
+      target!.x + target!.width / 2,
+      target!.y + target!.height / 2,
+    );
+    await expect(page.locator('[data-zone-drop-target="bottom"]')).toHaveClass(
       /--active/,
     );
     await page.mouse.up();
 
-    // Files opens in the left zone; Info keeps the right zone.
+    // Files opens in the bottom zone; Info keeps the right zone.
     await expect(zone(page, 'Files zone')).toBeVisible();
     await expect(zone(page, 'Info zone')).toBeVisible();
     await expect(
@@ -139,6 +142,50 @@ test.describe('Surface zones', () => {
     ).toBeVisible();
     // The overlay is gone.
     await expect(page.locator('[data-zone-drop]')).toHaveCount(0);
+  });
+
+  test('dragging a panel onto the left rail parks it there, and its tab moves it back', async ({ page }) => {
+    const icon = rail(page).getByRole('button', { name: 'Files' });
+    const iconBox = await icon.boundingBox();
+    expect(iconBox).not.toBeNull();
+
+    await page.mouse.move(iconBox!.x + 14, iconBox!.y + 14);
+    await page.mouse.down();
+    await page.mouse.move(iconBox!.x - 120, 300, { steps: 12 });
+    // A panel drag also offers the vacated left quarter as the rail's seat.
+    await expect(page.locator('[data-zone-drop-target="left-rail"]')).toBeVisible();
+
+    const target = await page
+      .locator('[data-zone-drop-target="left-rail"]')
+      .boundingBox();
+    await page.mouse.move(
+      target!.x + target!.width / 2,
+      target!.y + target!.height / 2,
+    );
+    await expect(page.locator('[data-zone-drop-target="left-rail"]')).toHaveClass(
+      /--active/,
+    );
+    await page.mouse.up();
+
+    // The panel left the context rail and joined the sidebar's panels; the
+    // sidebar opens on it.
+    await expect(rail(page).getByRole('button', { name: 'Files' })).toHaveCount(0);
+    const sidebarTabs = page.getByRole('tablist', { name: 'Sidebar panels' });
+    await expect(sidebarTabs.getByRole('tab', { name: 'Files' })).toBeVisible();
+    await expect(page.getByRole('tree', { name: 'Workspace files' })).toBeVisible();
+    // No zone shows it any more.
+    await expect(zone(page, 'Files zone')).toHaveCount(0);
+    await expect(page.locator('[data-zone-drop]')).toHaveCount(0);
+
+    // Its tab offers the zones it can return to.
+    await sidebarTabs.getByRole('tab', { name: 'Files' }).click({ button: 'right' });
+    await page.getByRole('menuitem', { name: 'Move to bottom zone' }).click();
+
+    await expect(sidebarTabs.getByRole('tab', { name: 'Files' })).toHaveCount(0);
+    await expect(zone(page, 'Files zone')).toBeVisible();
+    await expect(
+      zone(page, 'Files zone').getByRole('tree', { name: 'Workspace files' }),
+    ).toBeVisible();
   });
 
   test('the context menu offers zone moves and each item performs its move', async ({ page }) => {
@@ -163,34 +210,47 @@ test.describe('Surface zones', () => {
     await expect(page.locator('[data-context-zone="bottom"]').locator('[data-testid]')).toHaveCount(0);
   });
 
-  test('the fit policy folds the sessions bar for a wide zone and returns it', async ({ page }) => {
-    // At the default viewport the row fits one side zone beside the dock;
-    // opening a second one starves the work area, and the sessions bar folds.
+  test('the fit policy folds the sessions bar when the work area starves and returns it', async ({ page }) => {
+    await page.setViewportSize({ width: 1600, height: 900 });
     await expect(page.getByRole('region', { name: 'Sessions' })).toBeVisible();
+    await expect(zone(page, 'Info zone')).toBeVisible();
 
-    const icon = rail(page).getByRole('button', { name: 'Files' });
-    const iconBox = await icon.boundingBox();
-    await page.mouse.move(iconBox!.x + 14, iconBox!.y + 14);
-    await page.mouse.down();
-    await page.mouse.move(iconBox!.x - 120, 300, { steps: 12 });
-    const target = await page
-      .locator('[data-zone-drop-target="left"]')
-      .boundingBox();
-    await page.mouse.move(target!.x + 20, target!.y + target!.height / 2);
-    await page.mouse.up();
-
-    await expect(zone(page, 'Files zone')).toBeVisible();
-    // The sessions bar folded to give the zones room.
+    // Narrow until the work area can no longer hold its minimum beside the
+    // side zone: the sessions bar folds first.
+    let width = 1600;
+    while (
+      width > 700 &&
+      (await page.getByRole('region', { name: 'Sessions' }).isVisible())
+    ) {
+      width -= 50;
+      await page.setViewportSize({ width, height: 900 });
+      await page.waitForTimeout(150);
+    }
     await expect(page.getByRole('region', { name: 'Sessions' })).toBeHidden();
-    // Let the zone's open animation and the sessions fold settle before
-    // driving the frame's controls.
-    await page.waitForTimeout(300);
 
-    // Closing the zone that took its room returns it.
-    await zone(page, 'Files zone')
-      .getByRole('button', { name: 'Close panel' })
-      .click();
+    // Room returns: the sidebar unfolds and the zone is still docked.
+    await page.setViewportSize({ width: 1600, height: 900 });
     await expect(page.getByRole('region', { name: 'Sessions' })).toBeVisible();
+    await expect(zone(page, 'Info zone')).toBeVisible();
+  });
+
+  test('narrowing past the fold closes the side zone; room returns it', async ({ page }) => {
+    await page.setViewportSize({ width: 1600, height: 900 });
+    await expect(zone(page, 'Info zone')).toBeVisible();
+
+    // Keep narrowing: folding the sessions bar is no longer enough, so the
+    // side zone closes to keep the work area usable.
+    let width = 1600;
+    while (width > 700 && (await zone(page, 'Info zone').count()) > 0) {
+      width -= 50;
+      await page.setViewportSize({ width, height: 900 });
+      await page.waitForTimeout(150);
+    }
+    await expect(zone(page, 'Info zone')).toHaveCount(0);
+
+    // Room returns: the displaced zone reopens on its remembered surface.
+    await page.setViewportSize({ width: 1600, height: 900 });
+    await expect(zone(page, 'Info zone')).toBeVisible();
   });
 
   test('Ctrl/Cmd+J toggles the right zone and restores its last surface', async ({ page }) => {
@@ -213,17 +273,11 @@ test.describe('Surface zones', () => {
   });
 
   test('the arrangement persists across reload', async ({ page }) => {
-    // Arrange: Files in the left zone, Info resized wide in the right zone.
-    const icon = rail(page).getByRole('button', { name: 'Files' });
-    const iconBox = await icon.boundingBox();
-    await page.mouse.move(iconBox!.x + 14, iconBox!.y + 14);
-    await page.mouse.down();
-    await page.mouse.move(iconBox!.x - 120, 300, { steps: 12 });
-    const target = await page
-      .locator('[data-zone-drop-target="left"]')
-      .boundingBox();
-    await page.mouse.move(target!.x + 20, target!.y + target!.height / 2);
-    await page.mouse.up();
+    // Arrange: Files in the bottom zone, Info resized wide in the right zone.
+    await rail(page).getByRole('button', { name: 'Files' }).click({
+      button: 'right',
+    });
+    await page.getByRole('menuitem', { name: 'Move to bottom zone' }).click();
     await expect(zone(page, 'Files zone')).toBeVisible();
     // Let the drop's layout changes (zone opening, sessions fold) settle
     // before measuring the resize handle.
@@ -241,8 +295,8 @@ test.describe('Surface zones', () => {
 
     await page.reload();
 
-    // The arrangement restores: Files active in the left zone, Info active in
-    // the right zone at its remembered size.
+    // The arrangement restores: Files active in the bottom zone, Info active
+    // in the right zone at its remembered size.
     await expect(zone(page, 'Files zone')).toBeVisible();
     await expect(
       zone(page, 'Files zone').getByRole('tree', { name: 'Workspace files' }),
@@ -274,11 +328,11 @@ test.describe('Surface zones', () => {
   });
 
   test('Escape closes only the focused zone', async ({ page }) => {
-    // Two zones open: Info on the right, Files moved to the left.
+    // Two zones open: Info on the right, Files moved to the bottom.
     await rail(page).getByRole('button', { name: 'Files' }).click({
       button: 'right',
     });
-    await page.getByRole('menuitem', { name: 'Move to left zone' }).click();
+    await page.getByRole('menuitem', { name: 'Move to bottom zone' }).click();
     await expect(zone(page, 'Files zone')).toBeVisible();
     await expect(zone(page, 'Info zone')).toBeVisible();
 
@@ -288,37 +342,10 @@ test.describe('Surface zones', () => {
     await expect(zone(page, 'Info zone')).toHaveCount(0);
     await expect(zone(page, 'Files zone')).toBeVisible();
 
-    // Escape inside the left zone closes that one.
+    // Escape inside the bottom zone closes that one.
     await zone(page, 'Files zone').focus();
     await page.keyboard.press('Escape');
     await expect(zone(page, 'Files zone')).toHaveCount(0);
-  });
-
-  test('narrowing below what fits both closes the later-opened zone; room returns it', async ({ page }) => {
-    // Wide window: both side zones fit beside the dock with the sessions
-    // bar open. Files opens in the left zone — the later-opened side.
-    await page.setViewportSize({ width: 1600, height: 900 });
-    await rail(page).getByRole('button', { name: 'Files' }).click({
-      button: 'right',
-    });
-    await page.getByRole('menuitem', { name: 'Move to left zone' }).click();
-    await expect(zone(page, 'Files zone')).toBeVisible();
-    await expect(zone(page, 'Info zone')).toBeVisible();
-    await expect(page.getByRole('region', { name: 'Sessions' })).toBeVisible();
-
-    // The window narrows below what fits both: the later-opened zone
-    // (files, left) gives way.
-    await page.setViewportSize({ width: 1150, height: 900 });
-    await expect(zone(page, 'Files zone')).toHaveCount(0);
-    await expect(zone(page, 'Info zone')).toBeVisible();
-
-    // Room returns: the displaced zone reopens on its remembered surface.
-    await page.setViewportSize({ width: 1600, height: 900 });
-    await expect(zone(page, 'Files zone')).toBeVisible();
-    await expect(
-      zone(page, 'Files zone').getByRole('tree', { name: 'Workspace files' }),
-    ).toBeVisible();
-    await expect(zone(page, 'Info zone')).toBeVisible();
   });
 
   test('a stale persisted surface id is dropped with its zone falling forward', async ({ page }) => {
@@ -327,27 +354,30 @@ test.describe('Surface zones', () => {
       window.localStorage.setItem(
         'ttyd-surface-zones',
         JSON.stringify({
-          placement: { ghost: 'left', files: 'left' },
+          version: 3,
+          placement: { ghost: 'right' },
           zones: {
-            left: { isOpen: true, expanded: false, activeSurface: 'ghost' },
-            right: { isOpen: false, expanded: false, activeSurface: null },
+            right: { isOpen: true, expanded: false, activeSurface: 'ghost' },
             bottom: { isOpen: false, expanded: false, activeSurface: null },
           },
           sizes: { ghost: { width: 500 } },
+          hostSizes: {},
+          tabs: { right: [], bottom: [], center: [], float: [] },
+          activeTab: { right: null, bottom: null, center: null, float: null },
         }),
       );
     });
     await page.reload();
 
-    // The stale id is ignored; the left zone falls forward to its next
-    // surface (files) and opens on it.
-    await expect(zone(page, 'Files zone')).toBeVisible();
+    // The stale id is ignored; the right zone falls forward to its next
+    // surface (info) and opens on it.
+    await expect(zone(page, 'Info zone')).toBeVisible();
     const stored = await page.evaluate(() =>
       JSON.parse(window.localStorage.getItem('ttyd-surface-zones') ?? 'null'),
     );
     expect(stored.placement.ghost).toBeUndefined();
     expect(stored.sizes.ghost).toBeUndefined();
-    expect(stored.zones.left.activeSurface).toBe('files');
+    expect(stored.zones.right.activeSurface).toBe('info');
   });
 
   test('the narrow overlay hosts a zone\u2019s active surface', async ({ page }) => {

@@ -17,6 +17,7 @@
  */
 
 import { useMemo, useSyncExternalStore } from "react";
+import { syncExtensionCommands } from "../commands/extensionCommands";
 import {
   getSurfaceZonesState,
   hostTabs,
@@ -26,6 +27,7 @@ import { EDITOR_SURFACE_ID } from "../dock/surface/surfaceInstances";
 import { PANE_HOSTS } from "../dock/zone/zoneHosts";
 import { onGlobalChord } from "../hotkeys/globalChords";
 import { CommandPaletteModel } from "../models/CommandPaletteModel";
+import { activeProjectId } from "../projects/projectsStore";
 import { searchWorkspaceFiles } from "../utils/fileApi";
 
 /** How many recent files the empty palette lists at most. */
@@ -58,7 +60,10 @@ let sharedModel: CommandPaletteModel | undefined;
 /** The app-wide palette model, created on first use (import stays inert). */
 export function getSharedCommandPaletteModel(): CommandPaletteModel {
   sharedModel ??= new CommandPaletteModel({
-    searchFiles: searchWorkspaceFiles,
+    // The palette searches the active project's workspace: the project is
+    // read per request, so a switch takes effect on the next search.
+    searchFiles: (name, path, opts) =>
+      searchWorkspaceFiles(activeProjectId(), name, path, opts),
     openFile,
     listRecents: recentEditorFiles,
   });
@@ -77,6 +82,10 @@ export function __resetCommandPaletteForTests(): void {
 onGlobalChord("palette.open", () => {
   getSharedCommandPaletteModel().open(document.activeElement);
 });
+
+// Same reason: extension commands join the registry as their sessions
+// register them, so the palette lists them whether or not it has been opened.
+syncExtensionCommands();
 
 /** React bridge: the palette view subscribes; bound actions are stable. */
 export function useCommandPaletteController() {

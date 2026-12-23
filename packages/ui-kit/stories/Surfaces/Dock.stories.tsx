@@ -28,7 +28,7 @@ const meta = {
   component: DockZoneFrame,
   tags: ["autodocs"],
   parameters: docs(
-    "The dock layout's zone frame: `DockZoneFrame` wraps one zone around the work area — a header that leads with the caller's tab strip and carries the active surface's toolbar slot and the window controls (float, minimize, expand, close), a resize handle on the edge facing the work area, an expand control that floats it over the work area without resizing it, and animated open/close/expand. `variant=\"floating\"` renders the same chrome as a fixed-position card, whose header names the surface and adds rename, embed in center, and maximize. All state lives in the caller; the frame owns the chrome: geometry, the floating card's rename editing, resize gestures, and animations. A minimized docked zone is restored from the caller's `DockFloatingBar`, whose pill names the zone (`Left`/`Right`/`Bottom`) unless the caller labels it. Pass a size, get a size back through `onResizeCommit`. The pieces the frame composes with document themselves under `Surfaces/Dock`: the context rail, the rail peek card, the drop overlay, and the fit arbiter.",
+    "The dock layout's zone frame: `DockZoneFrame` wraps one zone around the work area — a header that leads with the caller's tab strip and carries the active surface's toolbar slot and the window controls (float, minimize, expand, close), a resize handle on the edge facing the work area, an expand control that floats it over the work area without resizing it, and animated open/close/expand. `variant=\"floating\"` renders the same chrome as a fixed-position card, whose header names the surface and adds rename, embed in center, and maximize. All state lives in the caller; the frame owns the chrome: geometry, the floating card's rename editing, resize gestures, and animations. A minimized docked zone is restored from the caller's `DockFloatingBar`, whose pill names the zone (`Right`/`Bottom`) unless the caller labels it. Pass a size, get a size back through `onResizeCommit`. The pieces the frame composes with document themselves under `Surfaces/Dock`: the context rail, the rail peek card, the drop overlay, and the fit arbiter.",
     `import { DockZoneFrame } from "@ttyx/ui-kit";
 
 <DockZoneFrame
@@ -50,8 +50,8 @@ const meta = {
   argTypes: {
     zone: {
       control: "select",
-      options: ["left", "right", "bottom"],
-      description: "Which of the three zones around the work area.",
+      options: ["right", "bottom"],
+      description: "Which of the zones around the work area.",
     },
     open: {
       control: "boolean",
@@ -265,8 +265,9 @@ export const ZoneBottom: Story = {
 export const ZoneClampedByRow: Story = {
   render: () => (
     <DockRow rail={<RailStrip />}>
+      <WorkArea note="Work area keeps its ≥400px minimum" />
       <DockZoneFrame
-        zone="left"
+        zone="right"
         open
         expanded={false}
         manualSize={560}
@@ -278,14 +279,13 @@ export const ZoneClampedByRow: Story = {
       >
         <StubPanel lines={6} />
       </DockZoneFrame>
-      <WorkArea note="Work area keeps its ≥400px minimum" />
     </DockRow>
   ),
   ...storyNote(
     `// Asks for 560px in a 760px row: the frame gives back 360px so the work
 // area keeps its 400px minimum.
-<DockZoneFrame zone="left" open manualSize={560} ... />`,
-    "The zone never leaves the work area less than its minimum: even with a large stored size, a narrow row clamps the left zone. Ask for 560px here; the row gives back less.",
+<DockZoneFrame zone="right" open manualSize={560} ... />`,
+    "The zone never leaves the work area less than its minimum: even with a large stored size, a narrow row clamps the side zone. Ask for 560px here; the row gives back less.",
   ),
 };
 
@@ -330,7 +330,7 @@ export const ZoneClosed: Story = {
 
 export const ZonePositions: Story = {
   render: () => {
-    const zones: DockZone[] = ["left", "bottom", "right"];
+    const zones: DockZone[] = ["bottom", "right"];
     return (
       <div className="flex flex-col gap-2">
         {zones.map((zone, i) => (
@@ -356,9 +356,9 @@ export const ZonePositions: Story = {
     );
   },
   ...storyNote(
-    `// DockZone: the three positions around the work area.
+    `// DockZone: the positions around the work area.
 <DockZoneFrame zone={zone} open ... />`,
-    "`DockZone` is left, bottom, or right: the frame's geometry, handle, and card radii follow it.",
+    "`DockZone` is right or bottom: the frame's geometry, handle, and card radii follow it.",
   ),
 };
 

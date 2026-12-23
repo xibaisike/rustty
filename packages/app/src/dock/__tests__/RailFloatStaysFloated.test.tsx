@@ -26,7 +26,7 @@ import { resetZoneHostsForTests } from "../zone/zoneHosts";
 
 const makePanel = (
   id: string,
-  defaultZone?: "left" | "right" | "bottom",
+  defaultZone?: "right" | "bottom",
 ): SidebarPanelDef => ({
   id,
   icon: <svg data-icon={id} />,

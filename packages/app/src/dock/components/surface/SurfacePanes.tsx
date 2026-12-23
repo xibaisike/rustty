@@ -114,7 +114,6 @@ export function SurfacePanes(): React.ReactNode {
   // and with it every mounted pane's place in the tree — skips the re-render.
   const joinedByHost = useSurfaceZones(
     useShallow((state) => ({
-      left: state.tabs.left.map(tabKey).join(KEY_SEPARATOR),
       right: state.tabs.right.map(tabKey).join(KEY_SEPARATOR),
       bottom: state.tabs.bottom.map(tabKey).join(KEY_SEPARATOR),
       center: state.tabs.center.map(tabKey).join(KEY_SEPARATOR),

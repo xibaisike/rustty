@@ -50,7 +50,18 @@ export interface LspErrorFrame {
   message: string;
 }
 
-export type LspControlFrame = LspReadyFrame | LspExitFrame | LspErrorFrame;
+/** The `log` frame: a bounded chunk of the child's stderr while it runs. */
+export interface LspLogFrame {
+  type: "log";
+  stream: "stderr" | string;
+  text: string;
+}
+
+export type LspControlFrame =
+  | LspReadyFrame
+  | LspExitFrame
+  | LspErrorFrame
+  | LspLogFrame;
 
 const NOOP_DISPOSABLE: LspDisposable = { dispose: () => {} };
 

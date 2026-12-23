@@ -1874,6 +1874,20 @@ mod tests {
         );
     }
 
+    fn git_supports_staged_stash() -> bool {
+        let output = Command::new("git").arg("--version").output().unwrap();
+        let text = String::from_utf8_lossy(&output.stdout);
+        let mut parts = text
+            .split_whitespace()
+            .find(|part| part.contains('.'))
+            .unwrap_or("0")
+            .split('.')
+            .filter_map(|part| part.parse::<u32>().ok());
+        let major = parts.next().unwrap_or(0);
+        let minor = parts.next().unwrap_or(0);
+        (major, minor) >= (2, 35)
+    }
+
     async fn repository_with_commit(root: &Path) -> PathBuf {
         let repository = root.join("project");
         tokio::fs::create_dir_all(&repository).await.unwrap();
@@ -3459,7 +3473,10 @@ mod tests {
             &repository,
             &["remote", "add", "origin", remote.to_str().unwrap()],
         );
-        git(&repository, &["config", "push.autoSetupRemote", "true"]);
+        // `push.autoSetupRemote` needs git >= 2.37, so the upstream is set
+        // explicitly and a second commit gives the service push real work.
+        git(&repository, &["push", "-u", "origin", "main"]);
+        commit_file(&repository, "tracked.txt", "second\n", "second").await;
         let service = GitService::new(&root).await.unwrap();
 
         service
@@ -3525,6 +3542,10 @@ mod tests {
 
     #[tokio::test]
     async fn stash_operations_push_staged_and_rename_entry() {
+        if !git_supports_staged_stash() {
+            eprintln!("skipping: `git stash push --staged` requires git >= 2.35");
+            return;
+        }
         let root = temp_root().await;
         let repository = repository_with_commit(&root).await;
         let service = GitService::new(&root).await.unwrap();

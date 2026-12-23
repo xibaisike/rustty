@@ -1,5 +1,16 @@
 import { apiUrl } from "./apiUrl";
 
+/**
+ * The workspace file API — the client's half of the server's project-scoped
+ * file endpoints.
+ *
+ * Every helper takes the project id as its FIRST argument, and it is
+ * required: the server resolves a request against the root of the project
+ * it names, so a call site that forgot the id would silently resolve
+ * against the default project — wrong, but not broken. Making the
+ * parameter required turns that omission into a compile error.
+ */
+
 export interface FileTreeEntry {
   name: string;
   path: string;
@@ -193,10 +204,11 @@ export function matchesFileNamePattern(name: string, pattern: string): boolean {
 }
 
 export async function fetchFileTree(
+  project: string,
   path = "",
   opts?: { limit?: number; cursor?: string; signal?: AbortSignal },
 ): Promise<FileTreePage> {
-  const params = new URLSearchParams();
+  const params = new URLSearchParams({ project });
   if (path) params.set("path", normalizeFileApiPath(path));
   if (opts?.limit) params.set("limit", String(opts.limit));
   if (opts?.cursor) params.set("cursor", opts.cursor);
@@ -211,10 +223,11 @@ export async function fetchFileTree(
 }
 
 export async function resolveFileNavigation(
+  project: string,
   cwd: string,
   opts?: { signal?: AbortSignal },
 ): Promise<FileNavigationResult> {
-  const params = new URLSearchParams({ cwd });
+  const params = new URLSearchParams({ project, cwd });
   const response = await fetch(
     apiUrl(`/api/files/navigation?${params.toString()}`),
     {
@@ -226,10 +239,14 @@ export async function resolveFileNavigation(
 }
 
 export async function fetchFileText(
+  project: string,
   path: string,
   opts?: { sessionId?: string; signal?: AbortSignal },
 ): Promise<TextFile> {
-  const params = new URLSearchParams({ path: normalizeFileApiPath(path) });
+  const params = new URLSearchParams({
+    project,
+    path: normalizeFileApiPath(path),
+  });
   if (opts?.sessionId) params.set("sessionId", opts.sessionId);
   const response = await fetch(apiUrl(`/api/files/text?${params.toString()}`), {
     signal: opts?.signal,
@@ -239,12 +256,16 @@ export async function fetchFileText(
 }
 
 export async function saveFileText(
+  project: string,
   path: string,
   content: string,
   etag: string,
   opts?: { sessionId?: string; signal?: AbortSignal },
 ): Promise<FileMetadata> {
-  const params = new URLSearchParams({ path: normalizeFileApiPath(path) });
+  const params = new URLSearchParams({
+    project,
+    path: normalizeFileApiPath(path),
+  });
   if (opts?.sessionId) params.set("sessionId", opts.sessionId);
   const response = await fetch(apiUrl(`/api/files/text?${params.toString()}`), {
     method: "PUT",
@@ -272,10 +293,14 @@ export async function saveFileText(
 }
 
 export function createFileDownloadUrl(
+  project: string,
   path: string,
   sessionId?: string,
 ): string {
-  const params = new URLSearchParams({ path: normalizeFileApiPath(path) });
+  const params = new URLSearchParams({
+    project,
+    path: normalizeFileApiPath(path),
+  });
   if (sessionId) params.set("sessionId", sessionId);
   return apiUrl(`/api/files/download?${params.toString()}`);
 }
@@ -283,11 +308,15 @@ export function createFileDownloadUrl(
 export const buildFileDownloadUrl = createFileDownloadUrl;
 
 export async function uploadWorkspaceFile(
+  project: string,
   path: string,
   body: BodyInit,
   opts?: { sessionId?: string; createOnly?: boolean; signal?: AbortSignal },
 ): Promise<FileMetadata> {
-  const params = new URLSearchParams({ path: normalizeFileApiPath(path) });
+  const params = new URLSearchParams({
+    project,
+    path: normalizeFileApiPath(path),
+  });
   if (opts?.sessionId) params.set("sessionId", opts.sessionId);
   const headers: Record<string, string> = {};
   if (opts?.createOnly) headers["If-None-Match"] = "*";
@@ -315,11 +344,12 @@ export interface FilePathResult {
  * surfaces as `FileConflictError`.
  */
 export async function createWorkspaceDirectory(
+  project: string,
   path: string,
   opts?: { signal?: AbortSignal },
 ): Promise<FilePathResult> {
   const normalized = normalizeFileApiPath(path);
-  const params = new URLSearchParams({ path: normalized });
+  const params = new URLSearchParams({ project, path: normalized });
   const response = await fetch(
     apiUrl(`/api/files/mkdir?${params.toString()}`),
     {
@@ -337,6 +367,7 @@ export async function createWorkspaceDirectory(
  * destination is a 409 conflict (`FileConflictError`).
  */
 export async function renameWorkspacePath(
+  project: string,
   path: string,
   newPath: string,
   opts?: { signal?: AbortSignal },
@@ -346,7 +377,7 @@ export async function renameWorkspacePath(
   const response = await fetch(apiUrl("/api/files/rename"), {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ path: source, newPath: target }),
+    body: JSON.stringify({ project, path: source, newPath: target }),
     signal: opts?.signal,
   });
   if (!response.ok) await throwFileMutationError(response, source);
@@ -359,11 +390,12 @@ export async function renameWorkspacePath(
  * as `mkdir=1` on upload); without it, directories are still rejected.
  */
 export async function deleteWorkspacePath(
+  project: string,
   path: string,
   opts?: { recursive?: boolean; signal?: AbortSignal },
 ): Promise<FilePathResult> {
   const normalized = normalizeFileApiPath(path);
-  const params = new URLSearchParams({ path: normalized });
+  const params = new URLSearchParams({ project, path: normalized });
   if (opts?.recursive) params.set("recursive", "1");
   const response = await fetch(apiUrl(`/api/files/text?${params.toString()}`), {
     method: "DELETE",
@@ -379,11 +411,12 @@ export const getFileDownloadUrl = createFileDownloadUrl;
 export const uploadFile = uploadWorkspaceFile;
 
 export async function searchWorkspaceFiles(
+  project: string,
   name: string,
   path = "",
   opts?: { limit?: number; cursor?: string; signal?: AbortSignal },
 ): Promise<FileSearchResult> {
-  const params = new URLSearchParams({ name });
+  const params = new URLSearchParams({ project, name });
   if (path) params.set("path", normalizeFileApiPath(path));
   if (opts?.limit) params.set("limit", String(opts.limit));
   if (opts?.cursor) params.set("cursor", opts.cursor);
@@ -453,10 +486,11 @@ export interface ContentSearchOptions {
 
 /** GET /api/files/content/search — grouped, bounded content matches. */
 export async function searchWorkspaceContent(
+  project: string,
   query: string,
   opts?: ContentSearchOptions,
 ): Promise<ContentSearchPage> {
-  const params = new URLSearchParams({ query });
+  const params = new URLSearchParams({ project, query });
   if (opts?.path) params.set("path", normalizeFileApiPath(opts.path));
   if (opts?.matchCase) params.set("matchCase", "1");
   if (opts?.wholeWord) params.set("wholeWord", "1");
@@ -527,10 +561,12 @@ export interface ReplaceOptions {
  * etag, `conflict`, or `error`); a rejected file is never partially applied.
  */
 export async function replaceWorkspaceContent(
+  project: string,
   files: ReplaceFileRequest[],
   opts?: ReplaceOptions,
 ): Promise<ReplaceResult> {
   const body: Record<string, unknown> = {
+    project,
     files: files.map((file) => ({
       ...file,
       path: normalizeFileApiPath(file.path),
@@ -552,8 +588,12 @@ export async function replaceWorkspaceContent(
   return (await response.json()) as ReplaceResult;
 }
 
-export function createWatchUrl(path: string, sessionId?: string): string {
-  const params = new URLSearchParams();
+export function createWatchUrl(
+  project: string,
+  path: string,
+  sessionId?: string,
+): string {
+  const params = new URLSearchParams({ project });
   if (path) params.set("path", normalizeFileApiPath(path));
   if (sessionId) params.set("sessionId", sessionId);
   return apiUrl(`/api/files/watch?${params.toString()}`);

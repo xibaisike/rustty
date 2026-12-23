@@ -14,7 +14,8 @@ import type { SurfaceZone } from "./zoneHosts";
  * store does not — the floating cards' viewport rects, their minimized and
  * maximized flags, their renamed labels, and which surfaces the user popped
  * out of which zone — so a reload restores the float zone and the zone cards
- * (left included) exactly where the user left them.
+ * exactly where the user left them. A stored left-zone pop-out or card view is
+ * dropped on read: that zone no longer exists.
  *
  * Every writer patches one slice (read–merge–write), so the card chrome and
  * the pop-out map never overwrite each other. Reads keep stored rects intact;
@@ -54,7 +55,7 @@ export interface PersistedFloatLayout {
 }
 
 const isZone = (value: unknown): value is SurfaceZone =>
-  value === "left" || value === "right" || value === "bottom";
+  value === "right" || value === "bottom";
 
 const isRegisteredSurface = (id: string): boolean => {
   if (isInstanceSurface(id)) return true;
@@ -172,7 +173,7 @@ const read = (): PersistedFloatLayout => {
   }
   layout.floatZone = parseCardView(record.floatZone);
   if (typeof record.zones === "object" && record.zones !== null) {
-    for (const zone of ["left", "right", "bottom"] as const) {
+    for (const zone of ["right", "bottom"] as const) {
       const view = parseCardView(
         (record.zones as Record<string, unknown>)[zone],
       );

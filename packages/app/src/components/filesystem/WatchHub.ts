@@ -14,6 +14,9 @@ export class WatchHub {
   private reconnectAttempts = 0;
   private closed = false;
   constructor(
+    // The project the watch belongs to: the stream is the one of the
+    // project whose root the tree shows.
+    private readonly project: string,
     private readonly path: string,
     private readonly onEvent: (event: WatchEvent) => void,
     private readonly onFailure: () => void,
@@ -24,7 +27,7 @@ export class WatchHub {
     // No server: do not open an EventSource against the asset origin — its
     // error handler would retry forever.
     if (!isServerAvailable()) return;
-    const source = new EventSource(createWatchUrl(this.path));
+    const source = new EventSource(createWatchUrl(this.project, this.path));
     this.source = source;
     source.onopen = () => {
       const wasReconnecting = this.reconnectAttempts > 0;

@@ -2,10 +2,12 @@ import {
   DockContextRail,
   DockContextRailItem,
   type DockRailItemDescriptor,
+  type DockRailMoveDestination,
   type DockZone,
 } from "@ttyx/ui-kit";
 import { useCallback, useEffect, useMemo, useRef } from "react";
 import { useSharedGitRepository } from "../../components/git/useSharedGitRepository";
+import { parkSurfaceOnLeftRail } from "../controller/LeftRailController";
 import {
   getSurfaceZonesState,
   litSurfaces,
@@ -26,6 +28,7 @@ import {
   sortRightPanels,
 } from "../surface/SidebarRegistry";
 import { isInstanceSurface } from "../surface/surfaceInstances";
+import { ZONED_DROP_TARGETS } from "../zone/zoneDropTargets";
 import { useFloatingZones } from "./FloatingZones";
 import { useMinimizedPanel } from "./MinimizedPanels";
 
@@ -37,6 +40,15 @@ const moveElement = <T,>(list: readonly T[], from: number, to: number): T[] => {
   next.splice(to, 0, moved);
   return next;
 };
+
+/**
+ * The moves a rail item's menu offers: a panel may join the left rail, an
+ * instance surface stays in the zones (the rail hosts panels only).
+ */
+const moveDestinationsOf = (id: string): readonly DockRailMoveDestination[] =>
+  isInstanceSurface(id)
+    ? ["right", "bottom"]
+    : ["right", "bottom", "left-rail"];
 
 /**
  * Badge wiring for one rail surface, ported from the reference: the git icon
@@ -113,6 +125,7 @@ export function ContextPanelRailItem({
     description: panel.description,
     icon: panel.icon,
     currentZone,
+    moveDestinations: moveDestinationsOf(panel.id),
     badge:
       badgeCount != null && badgeCount > 0
         ? {
@@ -135,6 +148,7 @@ export function ContextPanelRailItem({
         if (isInstanceSurface(id)) moveInstanceSurfaceToZone(id, zone);
         else moveSurfaceToZone(id, zone);
       }}
+      onMoveToLeftRail={parkSurfaceOnLeftRail}
       orderNumber={orderNumber}
       showOrderNumber={showOrderNumber}
     />
@@ -279,15 +293,24 @@ export function ContextPanelRail({
           // Instance surfaces move per instance; a further terminal dropped
           // here joins the zone's strip as a tab. The float target sends an
           // instance surface to the floating zone; a panel floats its zone.
+          // Only a panel may also leave the zones for the left rail.
+          hosts: isInstanceSurface(id)
+            ? ZONED_DROP_TARGETS
+            : [...ZONED_DROP_TARGETS, "left-rail"],
           onDrop: (target) => {
+            if (target === "left-rail") {
+              parkSurfaceOnLeftRail(id);
+              return;
+            }
             if (target === "float") {
               floatSurface(id, setFloated);
               return;
             }
+            if (target !== "right" && target !== "bottom") return;
             if (isInstanceSurface(id)) {
-              moveInstanceSurfaceToZone(id, target as SurfaceZone);
+              moveInstanceSurfaceToZone(id, target);
             } else {
-              moveSurfaceToZone(id, target as SurfaceZone);
+              moveSurfaceToZone(id, target);
             }
           },
         },
@@ -321,6 +344,7 @@ export function ContextPanelRail({
       description: panel.description,
       icon: panel.icon,
       currentZone: currentZoneById[panel.id] ?? null,
+      moveDestinations: moveDestinationsOf(panel.id),
       badge:
         badge.badgeCount != null && badge.badgeCount > 0
           ? {
@@ -363,6 +387,7 @@ export function ContextPanelRail({
       onZoneDragEnd={endZoneDrag}
       onZoneDragCancel={cancelZoneDrag}
       onMoveToZone={handleMoveToZone}
+      onMoveToLeftRail={parkSurfaceOnLeftRail}
       footer={footer}
       showOrderNumbers={showOrderNumbers}
       onHoverItem={onHoverPanel}

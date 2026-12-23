@@ -2,7 +2,6 @@ import {
   DockFloatingBar,
   type DockFloatingRect,
   DockZoneFrame,
-  ZONE_DEFAULT_WIDTH,
   ZONE_MIN_HEIGHT,
   ZONE_MIN_WIDTH,
 } from "@ttyx/ui-kit";
@@ -14,8 +13,6 @@ import {
   closeZone,
   homeInstance,
   isZoneExpanded,
-  isZoneOpen,
-  type SurfaceZonesState,
   setHostSize,
   setSurfaceSize,
   sizeOfHost,
@@ -39,11 +36,7 @@ import {
   useZoneHeaderSlotElement,
 } from "../zone/zoneHosts";
 import { notifyZoneResizeSettled } from "../zone/zoneResizeSettle";
-import {
-  type FloatedZones,
-  isZoneFloating,
-  useFloatingZones,
-} from "./FloatingZones";
+import { isZoneFloating, useFloatingZones } from "./FloatingZones";
 import {
   useMinimizedPanel,
   useMinimizedPanelsAvailable,
@@ -150,22 +143,6 @@ const floatingRectFromZone = (
   };
 };
 
-/** The width the other side zone holds, by the store and not by the DOM. */
-const otherSideReservedWidth = (
-  state: SurfaceZonesState,
-  zone: SurfaceZone,
-  floated: FloatedZones,
-): number => {
-  const otherSide = zone === "right" ? "left" : "right";
-  if (zone === "bottom" || !isZoneOpen(state, otherSide)) return 0;
-  const active = activeSurfaceOfZone(state, otherSide);
-  if (active === null) return 0;
-  // A floating card (static policy or the user's pop-out) sits over the row
-  // without taking a seat in it.
-  if (isZoneFloating(floated, otherSide, active)) return 0;
-  return sizeOfSurface(state, active)?.width ?? ZONE_DEFAULT_WIDTH;
-};
-
 /**
  * Zone-frame adapter (design D1/D3, task 5.1): the thin app seam that binds
  * `SurfaceZonesController`, `zoneHosts`, `zoneResizeSettle`, and the shell's
@@ -195,10 +172,8 @@ export const ContextPanel = memo(function ContextPanel({
   const floatingZones = useFloatingZones();
 
   // The same primitive-projection selector the frame used to own directly:
-  // the frame re-renders only when its own view facts or the other side's
-  // reserved width change, never on an unrelated zone or tab commit. The
-  // other side's floating presentation is read here too: a popped-out zone
-  // asks the row for no room.
+  // the frame re-renders only when its own view facts change, never on an
+  // unrelated zone or tab commit.
   const zoneView = useSurfaceZones(
     useShallow((state) => {
       const active = activeSurfaceOfZone(state, zone);
@@ -217,11 +192,6 @@ export const ContextPanel = memo(function ContextPanel({
               ? ((isVertical ? hostSize?.height : hostSize?.width) ?? null)
               : ((isVertical ? surfaceSize?.height : surfaceSize?.width) ??
                 null),
-        otherSideReserved: otherSideReservedWidth(
-          state,
-          zone,
-          floatingZones.floated,
-        ),
       };
     }),
   );
@@ -299,7 +269,7 @@ export const ContextPanel = memo(function ContextPanel({
     !activeIsPoppedPanel;
   const dockedOpen = isOpen && !activeIsPoppedPanel;
   // The floating card's chrome persists per zone: a reload restores the card
-  // (left zone included) at its rect, minimized flag, and renamed label.
+  // at its rect, minimized flag, and renamed label.
   const [savedCard] = useState(() => loadZoneCardView(zone));
   const [floatingRect, setFloatingRect] = useState(
     () => savedCard.rect ?? initialFloatingRect(),
@@ -425,7 +395,6 @@ export const ContextPanel = memo(function ContextPanel({
         expanded={zoneView.isExpanded}
         minimized={isFloating && minimized}
         manualSize={zoneView.manualSize}
-        otherSideReserved={zoneView.otherSideReserved}
         floatingRect={isFloating ? floatingRect : undefined}
         name={isFloating ? label : undefined}
         ariaLabel={label ? `${label} zone` : `${zone} zone`}

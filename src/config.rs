@@ -88,9 +88,17 @@ pub struct Config {
     #[arg(short = 'I', long)]
     pub index: Option<String>,
 
-    /// Root directory exposed through the workspace file API (default: `$HOME`)
+    /// Root directory exposed through the workspace file API (default: `$HOME`).
+    /// It is also the default project: the workspace a client works in when
+    /// it names no project of its own.
     #[arg(long)]
     pub file_root: Option<PathBuf>,
+
+    /// Directory under which client-registered project roots may live
+    /// (default: `/`). Narrow it to confine the projects a client can add;
+    /// a registered path that resolves outside it is refused.
+    #[arg(long)]
+    pub projects_parent: Option<PathBuf>,
 
     /// Ignore file whose lines are glob patterns pruned from file-watch
     /// events (one pattern per line; blank lines and `#` comments are
@@ -138,12 +146,12 @@ pub struct Config {
     pub debug: u8,
 
     /// Log level filter and optional log file path.
-    /// Examples: --log=debug, --log=info:/var/log/ttyx.log, --log=/var/log/ttyx.log
+    /// Examples: --log=debug, --log=info:/var/log/rustty.log, --log=/var/log/rustty.log
     #[arg(long)]
     pub log: Option<String>,
 
     /// Directory where session HTML snapshots are stored
-    /// (default: $XDG_DATA_HOME/ttyx/snapshots or ~/.local/share/ttyx/snapshots)
+    /// (default: $XDG_DATA_HOME/rustty/snapshots or ~/.local/share/rustty/snapshots)
     #[arg(long)]
     pub snapshot_dir: Option<PathBuf>,
 
@@ -169,7 +177,7 @@ pub struct Config {
     pub lsp_detect_path: Option<std::ffi::OsString>,
 
     /// Directory for append-only agent-run stdout logs
-    /// (default: $XDG_DATA_HOME/ttyx/agent-runs or ~/.local/share/ttyx/agent-runs)
+    /// (default: $XDG_DATA_HOME/rustty/agent-runs or ~/.local/share/rustty/agent-runs)
     #[arg(long)]
     pub agent_log_dir: Option<PathBuf>,
 
@@ -182,6 +190,47 @@ pub struct Config {
     #[arg(long)]
     pub themes_dir: Option<PathBuf>,
 
+    /// Local VS Code package directory or launcher file (disabled when unset).
+    /// At runtime, unset defaults to the parent of `--static-dir`, i.e. `static_dir/..`.
+    #[arg(long)]
+    pub vscode_server: Option<PathBuf>,
+
+    /// Host Node executable (default: node on PATH).
+    #[arg(long)]
+    pub vscode_node: Option<PathBuf>,
+
+    /// VS Code extensions directory (default: ~/.local/share/rustty/extensions).
+    #[arg(long)]
+    pub vscode_extensions_dir: Option<PathBuf>,
+
+    /// VS Code user data directory (default: ~/.local/share/rustty/data).
+    #[arg(long)]
+    pub vscode_user_data_dir: Option<PathBuf>,
+
+    /// Directory of local VSIX archives to install
+    /// (default: ~/.local/share/rustty/vsix).
+    #[arg(long)]
+    pub vscode_vsix_dir: Option<PathBuf>,
+
+    /// Loopback VS Code server port (0 = random).
+    #[arg(long, default_value_t = 0)]
+    pub vscode_server_port: u16,
+
+    /// Loopback port for rustty's language relay inside the VS Code server
+    /// (0 = random).
+    #[arg(long, default_value_t = 0)]
+    pub vscode_lsp_port: u16,
+
+    /// Host VS Code extensions in ttyx's own browser extension host. Off
+    /// unless set, so no extension-host session starts and no extension
+    /// resource is served.
+    #[arg(long)]
+    pub browser_extension_host: bool,
+
+    /// Extension registry the gallery reads (default: Open VSX).
+    #[arg(long, default_value = DEFAULT_GALLERY_URL, value_parser = gallery_url)]
+    pub vscode_gallery_url: String,
+
     /// Command and arguments to run
     #[arg(last = true, required = false)]
     pub command: Vec<String>,
@@ -192,6 +241,14 @@ impl Config {
     pub fn apply_runtime_defaults(&mut self) {
         if self.file_root.is_none() {
             self.file_root = Some(default_file_root());
+        }
+        if self.projects_parent.is_none() {
+            self.projects_parent = Some(default_projects_parent());
+        }
+        if self.vscode_server.is_none() {
+            if let Some(static_dir) = self.static_dir.as_ref() {
+                self.vscode_server = Path::new(static_dir).parent().map(Path::to_path_buf);
+            }
         }
     }
 
@@ -273,6 +330,58 @@ impl Config {
     /// cannot be determined.
     pub fn themes_dir(&self) -> Option<PathBuf> {
         self.themes_dir.clone().or_else(default_themes_dir)
+    }
+
+    pub fn vscode_node(&self) -> PathBuf {
+        self.vscode_node
+            .clone()
+            .unwrap_or_else(|| PathBuf::from("node"))
+    }
+
+    pub fn vscode_extensions_dir(&self) -> PathBuf {
+        self.vscode_extensions_dir
+            .clone()
+            .unwrap_or_else(|| default_vscode_dir("extensions"))
+    }
+
+    pub fn vscode_user_data_dir(&self) -> PathBuf {
+        self.vscode_user_data_dir
+            .clone()
+            .unwrap_or_else(|| default_vscode_dir("data"))
+    }
+
+    pub fn vscode_vsix_dir(&self) -> PathBuf {
+        self.vscode_vsix_dir
+            .clone()
+            .unwrap_or_else(|| default_vscode_dir("vsix"))
+    }
+
+    pub fn vscode_launcher(&self) -> Result<Option<PathBuf>, String> {
+        let Some(path) = &self.vscode_server else {
+            return Ok(None);
+        };
+        let path = if path.is_dir() {
+            path.join("vscode").join("server.mjs")
+        } else {
+            path.clone()
+        };
+        if path
+            .file_name()
+            .is_some_and(|name| name == "server-main.js")
+        {
+            return Err(
+                "server-main.js is a loader, not a launcher; use the package's server.mjs".into(),
+            );
+        }
+        if !path.is_file() {
+            return Err(format!(
+                "VS Code launcher is not a regular file: {}",
+                path.display()
+            ));
+        }
+        std::fs::canonicalize(&path)
+            .map(Some)
+            .map_err(|e| format!("cannot resolve VS Code launcher: {e}"))
     }
 
     /// Load the agent engine registry named by `--engines-config`. No flag =
@@ -785,8 +894,15 @@ fn default_file_root_from(home: Option<std::ffi::OsString>) -> PathBuf {
         .unwrap_or_else(std::env::temp_dir)
 }
 
-/// Default snapshot root: `$XDG_DATA_HOME/ttyx/snapshots` when set,
-/// `~/.local/share/ttyx/snapshots` otherwise, with a temp-dir fallback for
+/// Default area under which client-registered project roots may live. The
+/// whole filesystem, so a client may register any directory; an
+/// administrator narrows it with `--projects-parent`.
+pub fn default_projects_parent() -> PathBuf {
+    PathBuf::from("/")
+}
+
+/// Default snapshot root: `$XDG_DATA_HOME/rustty/snapshots` when set,
+/// `~/.local/share/rustty/snapshots` otherwise, with a temp-dir fallback for
 /// environments where neither variable exists.
 pub fn default_snapshot_dir() -> PathBuf {
     default_snapshot_dir_from(
@@ -800,7 +916,7 @@ fn default_snapshot_dir_from(xdg_data_home: Option<&str>, home: Option<&str>) ->
 }
 
 /// Default agent-run log root: sibling of the snapshot dir under the same
-/// platform data home (`.../ttyx/agent-runs`).
+/// platform data home (`.../rustty/agent-runs`).
 pub fn default_agent_log_dir() -> PathBuf {
     default_agent_log_dir_from(
         std::env::var("XDG_DATA_HOME").ok().as_deref(),
@@ -826,18 +942,49 @@ fn default_agent_log_dir_from(xdg_data_home: Option<&str>, home: Option<&str>) -
     default_data_dir_from(xdg_data_home, home, "agent-runs")
 }
 
+fn default_vscode_base_from(home: Option<&str>) -> PathBuf {
+    match home.filter(|path| !path.is_empty()) {
+        Some(home) => PathBuf::from(home)
+            .join(".local")
+            .join("share")
+            .join("rustty"),
+        None => std::env::temp_dir().join("rustty"),
+    }
+}
+
+fn default_vscode_dir(leaf: &str) -> PathBuf {
+    default_vscode_base_from(std::env::var("HOME").ok().as_deref()).join(leaf)
+}
+
+/// The extension registry the gallery reads when none is configured.
+pub(crate) const DEFAULT_GALLERY_URL: &str = "https://open-vsx.org";
+
+/// A registry base: an http(s) URL with nothing that could break a request.
+fn gallery_url(value: &str) -> Result<String, String> {
+    let trimmed = value.trim_end_matches('/');
+    let http = trimmed.starts_with("http://") || trimmed.starts_with("https://");
+    if http
+        && trimmed.len() > "https://".len()
+        && !trimmed.chars().any(|c| c.is_whitespace() || c.is_control())
+    {
+        Ok(trimmed.to_string())
+    } else {
+        Err("the gallery URL must be an http(s) URL".into())
+    }
+}
+
 fn default_data_dir_from(xdg_data_home: Option<&str>, home: Option<&str>, leaf: &str) -> PathBuf {
     if let Some(xdg) = xdg_data_home.filter(|path| !path.is_empty()) {
-        return PathBuf::from(xdg).join("ttyx").join(leaf);
+        return PathBuf::from(xdg).join("rustty").join(leaf);
     }
     if let Some(home) = home.filter(|path| !path.is_empty()) {
         return PathBuf::from(home)
             .join(".local")
             .join("share")
-            .join("ttyx")
+            .join("rustty")
             .join(leaf);
     }
-    std::env::temp_dir().join("ttyx").join(leaf)
+    std::env::temp_dir().join("rustty").join(leaf)
 }
 
 /// Fully-populated baseline for tests that construct a `Config` directly
@@ -867,6 +1014,7 @@ impl Config {
             static_dir: None,
             index: None,
             file_root: None,
+            projects_parent: None,
             ignore_pattern: None,
             file_text_limit: 2 * 1024 * 1024,
             file_upload_limit: 100 * 1024 * 1024,
@@ -884,6 +1032,15 @@ impl Config {
             lsp_detect_path: None,
             agent_log_dir: None,
             themes_dir: None,
+            vscode_server: None,
+            vscode_node: None,
+            vscode_extensions_dir: None,
+            vscode_user_data_dir: None,
+            vscode_vsix_dir: None,
+            vscode_server_port: 0,
+            vscode_lsp_port: 0,
+            browser_extension_host: false,
+            vscode_gallery_url: DEFAULT_GALLERY_URL.to_string(),
             command: vec![],
         }
     }
@@ -948,6 +1105,127 @@ mod tests {
 
     use super::*;
     #[test]
+    fn vscode_flags_defaults_and_help() {
+        let config = Config::try_parse_from(["rustty"]).unwrap();
+        assert!(config.vscode_server.is_none());
+        assert_eq!(config.vscode_node(), PathBuf::from("node"));
+        assert_eq!(config.vscode_server_port, 0);
+        assert_eq!(config.vscode_lsp_port, 0);
+        assert_eq!(config.vscode_gallery_url, DEFAULT_GALLERY_URL);
+        assert_eq!(
+            config.vscode_extensions_dir(),
+            default_vscode_dir("extensions")
+        );
+        assert_eq!(config.vscode_user_data_dir(), default_vscode_dir("data"));
+        assert_eq!(config.vscode_vsix_dir(), default_vscode_dir("vsix"));
+        assert_eq!(
+            default_vscode_base_from(Some("/home/u")).join("extensions"),
+            PathBuf::from("/home/u/.local/share/rustty/extensions")
+        );
+        assert_eq!(
+            default_vscode_base_from(None),
+            std::env::temp_dir().join("rustty")
+        );
+        let config = Config::try_parse_from([
+            "rustty",
+            "--vscode-server",
+            "/srv/vscode",
+            "--vscode-node",
+            "/opt/node",
+            "--vscode-extensions-dir",
+            "/exts",
+            "--vscode-user-data-dir",
+            "/user-data",
+            "--vscode-vsix-dir",
+            "/vsix",
+            "--vscode-server-port",
+            "9876",
+            "--vscode-lsp-port",
+            "9877",
+            "--vscode-gallery-url",
+            "https://registry.example/openvsx/",
+        ])
+        .unwrap();
+        assert_eq!(config.vscode_server, Some(PathBuf::from("/srv/vscode")));
+        assert_eq!(config.vscode_node(), PathBuf::from("/opt/node"));
+        assert_eq!(config.vscode_extensions_dir(), PathBuf::from("/exts"));
+        assert_eq!(config.vscode_user_data_dir(), PathBuf::from("/user-data"));
+        assert_eq!(config.vscode_vsix_dir(), PathBuf::from("/vsix"));
+        assert_eq!(config.vscode_server_port, 9876);
+        assert_eq!(config.vscode_lsp_port, 9877);
+        assert_eq!(
+            config.vscode_gallery_url,
+            "https://registry.example/openvsx"
+        );
+        for url in ["ftp://registry.example", "not a url", "https://"] {
+            assert!(
+                Config::try_parse_from(["rustty", "--vscode-gallery-url", url]).is_err(),
+                "{url}"
+            );
+        }
+        let help = Config::try_parse_from(["rustty", "--help"])
+            .unwrap_err()
+            .to_string();
+        for flag in [
+            "--vscode-server",
+            "--vscode-node",
+            "--vscode-extensions-dir",
+            "--vscode-user-data-dir",
+            "--vscode-vsix-dir",
+            "--vscode-server-port",
+            "--vscode-lsp-port",
+            "--vscode-gallery-url",
+        ] {
+            assert!(help.contains(flag));
+        }
+    }
+
+    #[test]
+    fn vscode_launcher_resolves_package_or_file_and_rejects_loader() {
+        let root = std::env::temp_dir().join(format!(
+            "rustty-vscode-config-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        std::fs::create_dir_all(&root).unwrap();
+        let mut config = Config::test_default();
+        assert!(config.vscode_launcher().unwrap().is_none());
+        config.vscode_server = Some(root.clone());
+        assert!(config
+            .vscode_launcher()
+            .unwrap_err()
+            .contains("vscode/server.mjs"));
+        std::fs::create_dir_all(root.join("vscode")).unwrap();
+        std::fs::write(root.join("vscode").join("server.mjs"), "launcher").unwrap();
+        assert_eq!(
+            config.vscode_launcher().unwrap(),
+            Some(root.join("vscode").join("server.mjs"))
+        );
+        config.vscode_server = Some(root.join("vscode").join("server.mjs"));
+        assert_eq!(
+            config.vscode_launcher().unwrap(),
+            Some(root.join("vscode").join("server.mjs"))
+        );
+        config.vscode_server = Some(root.join("server-main.js"));
+        assert!(config.vscode_launcher().unwrap_err().contains("loader"));
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn projects_parent_defaults_to_the_filesystem_root_and_an_explicit_value_wins() {
+        let mut config = Config::try_parse_from(["rustty"]).expect("parse");
+        config.apply_runtime_defaults();
+        assert_eq!(config.projects_parent, Some(PathBuf::from("/")));
+
+        let config = Config::try_parse_from(["rustty", "--projects-parent", "/srv/projects"])
+            .expect("parse");
+        assert_eq!(config.projects_parent, Some(PathBuf::from("/srv/projects")));
+    }
+
+    #[test]
     fn file_root_defaults_to_home_and_explicit_value_wins() {
         assert_eq!(
             default_file_root_from(Some(std::ffi::OsString::from("/home/u"))),
@@ -974,20 +1252,20 @@ mod tests {
     fn default_snapshot_dir_prefers_xdg_data_home() {
         assert_eq!(
             default_snapshot_dir_from(Some("/data"), Some("/home/u")),
-            PathBuf::from("/data/ttyx/snapshots")
+            PathBuf::from("/data/rustty/snapshots")
         );
         assert_eq!(
             default_snapshot_dir_from(None, Some("/home/u")),
-            PathBuf::from("/home/u/.local/share/ttyx/snapshots")
+            PathBuf::from("/home/u/.local/share/rustty/snapshots")
         );
         // Empty values fall through to the next source.
         assert_eq!(
             default_snapshot_dir_from(Some(""), Some("/home/u")),
-            PathBuf::from("/home/u/.local/share/ttyx/snapshots")
+            PathBuf::from("/home/u/.local/share/rustty/snapshots")
         );
         assert_eq!(
             default_snapshot_dir_from(None, None),
-            std::env::temp_dir().join("ttyx").join("snapshots")
+            std::env::temp_dir().join("rustty").join("snapshots")
         );
     }
 
@@ -1053,8 +1331,8 @@ mod tests {
     #[test]
     fn default_themes_dir_is_catalog_beside_the_executable() {
         assert_eq!(
-            default_themes_dir_for(Path::new("/opt/ttyx/ttyd")),
-            PathBuf::from("/opt/ttyx/catalog")
+            default_themes_dir_for(Path::new("/opt/rustty/ttyd")),
+            PathBuf::from("/opt/rustty/catalog")
         );
         assert_eq!(
             default_themes_dir_for(Path::new("rustty")),
@@ -1122,7 +1400,7 @@ mod tests {
     #[tokio::test]
     async fn load_lsp_reads_the_named_document_and_fails_fast_on_invalid_files() {
         let dir = std::env::temp_dir().join(format!(
-            "ttyx-lsp-config-{}-{}",
+            "rustty-lsp-config-{}-{}",
             std::process::id(),
             std::time::SystemTime::now()
                 .duration_since(std::time::UNIX_EPOCH)
@@ -1173,15 +1451,15 @@ mod tests {
     fn default_agent_log_dir_mirrors_the_snapshot_dir_layout() {
         assert_eq!(
             default_agent_log_dir_from(Some("/data"), Some("/home/u")),
-            PathBuf::from("/data/ttyx/agent-runs")
+            PathBuf::from("/data/rustty/agent-runs")
         );
         assert_eq!(
             default_agent_log_dir_from(None, Some("/home/u")),
-            PathBuf::from("/home/u/.local/share/ttyx/agent-runs")
+            PathBuf::from("/home/u/.local/share/rustty/agent-runs")
         );
         assert_eq!(
             default_agent_log_dir_from(None, None),
-            std::env::temp_dir().join("ttyx").join("agent-runs")
+            std::env::temp_dir().join("rustty").join("agent-runs")
         );
     }
 
@@ -1407,5 +1685,31 @@ mod tests {
         // Env NAMES are safe and useful for config debugging; values are not.
         assert_eq!(entry["envNames"][0], "DEEPSEEK_API_KEY");
         assert!(entry.get("env").is_none(), "raw env map must not serialize");
+    }
+
+    #[test]
+    fn vscode_server_defaults_to_parent_of_static_dir() {
+        let mut config =
+            Config::try_parse_from(["rustty", "--static-dir", "/srv/out/web"]).expect("parse");
+        config.apply_runtime_defaults();
+        assert_eq!(config.vscode_server, Some(PathBuf::from("/srv/out")));
+
+        let mut config = Config::try_parse_from([
+            "rustty",
+            "--static-dir",
+            "/srv/out/web",
+            "--vscode-server",
+            "/srv/custom-vscode",
+        ])
+        .expect("parse");
+        config.apply_runtime_defaults();
+        assert_eq!(
+            config.vscode_server,
+            Some(PathBuf::from("/srv/custom-vscode"))
+        );
+
+        let mut config = Config::try_parse_from(["rustty"]).expect("parse");
+        config.apply_runtime_defaults();
+        assert!(config.vscode_server.is_none());
     }
 }

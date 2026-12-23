@@ -56,11 +56,10 @@ function stubBrowserApis() {
   vi.stubGlobal("ResizeObserver", ResizeObserverStub);
 }
 
-/** The shell's zone seating: row with side zones flanking the dock column. */
+/** The shell's zone seating: the row with the dock column and the side zone. */
 function renderZones() {
   return render(
     <div data-workspace-row>
-      <ContextPanel zone="left" />
       <div data-workspace-dock>
         <div />
         <ContextPanel zone="bottom" />
@@ -135,11 +134,8 @@ describe("ContextPanel zone frame", () => {
     expect(right.getAttribute("data-context-panel-open")).toBe("true");
     expect(right.querySelector('[data-testid="panel-info"]')).not.toBeNull();
 
-    const left = asideOf(container, "left");
-    expect(left.getAttribute("data-context-panel-open")).toBe("false");
-    expect(left.style.width).toBe("0px");
-    expect(left.querySelector("[data-testid]")).toBeNull();
     const bottom = asideOf(container, "bottom");
+    expect(bottom.getAttribute("data-context-panel-open")).toBe("false");
     expect(bottom.style.height).toBe("0px");
     expect(bottom.querySelector("[data-testid]")).toBeNull();
   });
@@ -367,32 +363,32 @@ describe("ContextPanel zone frame", () => {
 
   test("Escape closes only the focused zone", () => {
     const { container } = renderZones();
-    act(() => moveSurfaceToZone("files", "left"));
+    act(() => moveSurfaceToZone("files", "bottom"));
     const right = asideOf(container, "right");
-    const left = asideOf(container, "left");
+    const bottom = asideOf(container, "bottom");
 
     // Escape inside the right zone closes the right zone only.
     fireEvent.keyDown(right, { key: "Escape" });
     expect(right.getAttribute("data-context-panel-open")).toBe("false");
-    expect(left.getAttribute("data-context-panel-open")).toBe("true");
-    expect(left.querySelector('[data-testid="panel-files"]')).not.toBeNull();
+    expect(bottom.getAttribute("data-context-panel-open")).toBe("true");
+    expect(bottom.querySelector('[data-testid="panel-files"]')).not.toBeNull();
 
-    // Escape with focus inside the left zone closes that one.
+    // Escape with focus inside the bottom zone closes that one.
     fireEvent.keyDown(
-      left.querySelector('[data-testid="panel-files"]') as HTMLElement,
+      bottom.querySelector('[data-testid="panel-files"]') as HTMLElement,
       { key: "Escape" },
     );
-    expect(left.getAttribute("data-context-panel-open")).toBe("false");
+    expect(bottom.getAttribute("data-context-panel-open")).toBe("false");
   });
 
   test("the frame takes focus when the zone opens", async () => {
     const { container } = renderZones();
-    const left = asideOf(container, "left");
-    act(() => moveSurfaceToZone("files", "left"));
+    const bottom = asideOf(container, "bottom");
+    act(() => moveSurfaceToZone("files", "bottom"));
     // Flush the requestAnimationFrame that focuses the frame.
     await act(async () => {
       await new Promise((resolve) => setTimeout(resolve, 30));
     });
-    expect(document.activeElement).toBe(left);
+    expect(document.activeElement).toBe(bottom);
   });
 });

@@ -22,7 +22,7 @@ import type { SurfaceZone } from "../zone/zoneHosts";
 export type MinimizedPanelKey = SurfaceZone | "float" | `surface:${string}`;
 
 const isZoneKey = (key: MinimizedPanelKey): key is SurfaceZone =>
-  key === "left" || key === "bottom" || key === "right";
+  key === "bottom" || key === "right";
 
 /** What one minimized zone contributes to the dock's bottom bar. */
 export interface MinimizedPanelEntry {

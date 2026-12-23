@@ -20,6 +20,7 @@ const makeItem = (
   description: opts.description ?? undefined,
   icon: <svg data-icon={id} />,
   currentZone: opts.currentZone ?? null,
+  moveDestinations: opts.moveDestinations,
   badge: opts.badge ?? null,
 });
 
@@ -155,6 +156,82 @@ describe("DockContextRailItem", () => {
     const button = container.querySelector("button") as HTMLButtonElement;
     expect(button.querySelector(".ttyd-context-rail__badge")).toBeNull();
     expect(button.getAttribute("aria-label")).toBe("Git");
+  });
+});
+
+describe("the rail's move menu", () => {
+  async function openMenu(item: DockRailItemDescriptor) {
+    const onMoveToZone = vi.fn();
+    const onMoveToLeftRail = vi.fn();
+    render(
+      <DockContextRail
+        items={[item]}
+        litIds={new Set()}
+        onToggle={() => {}}
+        onMoveToZone={onMoveToZone}
+        onMoveToLeftRail={onMoveToLeftRail}
+      />,
+    );
+    fireEvent.contextMenu(screen.getByRole("button", { name: item.label }), {
+      clientX: 10,
+      clientY: 10,
+    });
+    const menu = await waitFor(() => {
+      const el = document.querySelector('[data-slot="dropdown-menu-content"]');
+      if (!el) throw new Error("context menu not open");
+      return el as HTMLElement;
+    });
+    const clickEntry = (label: string) => {
+      const entry = [...menu.querySelectorAll("div,button")]
+        .filter((el) => el.textContent === label)
+        .at(-1) as HTMLElement;
+      fireEvent.click(entry);
+    };
+    return { menu, onMoveToZone, onMoveToLeftRail, clickEntry };
+  }
+
+  it("offers the left rail beside the zone moves and reports its own intent", async () => {
+    const { menu, onMoveToLeftRail, onMoveToZone, clickEntry } = await openMenu(
+      makeItem("info", {
+        moveDestinations: ["right", "bottom", "left-rail"],
+      }),
+    );
+
+    expect(menu.textContent).toContain("Move to right zone");
+    expect(menu.textContent).toContain("Move to bottom zone");
+    expect(menu.textContent).toContain("Move to left rail");
+
+    clickEntry("Move to left rail");
+    expect(onMoveToLeftRail).toHaveBeenCalledWith("info");
+    expect(onMoveToZone).not.toHaveBeenCalled();
+  });
+
+  it("omits what the caller withholds", async () => {
+    const { menu, clickEntry, onMoveToZone } = await openMenu(
+      makeItem("info", { moveDestinations: ["right", "bottom"] }),
+    );
+
+    expect(menu.textContent).not.toContain("Move to left rail");
+    clickEntry("Move to right zone");
+    expect(onMoveToZone).toHaveBeenCalledWith("info", "right");
+  });
+
+  it("never offers the item's current zone", async () => {
+    const { menu } = await openMenu(
+      makeItem("info", {
+        currentZone: "right",
+        moveDestinations: ["right", "bottom", "left-rail"],
+      }),
+    );
+
+    expect(menu.textContent).not.toContain("Move to right zone");
+    expect(menu.textContent).toContain("Move to bottom zone");
+  });
+
+  it("offers no moves for an item that lists none", async () => {
+    const { menu } = await openMenu(makeItem("info"));
+
+    expect(menu.textContent).not.toContain("Move to");
   });
 });
 

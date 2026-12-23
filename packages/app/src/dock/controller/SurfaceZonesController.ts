@@ -85,6 +85,9 @@ export const toggleSurface = (surfaceId: string): void =>
 export const moveSurfaceToZone = (surfaceId: string, to: SurfaceZone): void =>
   getSharedSurfaceZonesModel().moveSurfaceToZone(surfaceId, to);
 
+export const evictSurface = (surfaceId: string): void =>
+  getSharedSurfaceZonesModel().evictSurface(surfaceId);
+
 export const openSurface = (
   surfaceId: InstanceSurfaceId,
   instanceId: string,

@@ -1,64 +1,38 @@
 import { describe, expect, test } from "vitest";
-import { planZoneFit } from "../zone/zoneFit";
+import { planZoneFit, ZONE_FIT_WORK_AREA_MIN_WIDTH } from "../zone/zoneFit";
 
 describe("planZoneFit", () => {
   test("a zone that fits beside the work area changes nothing", () => {
     expect(
-      planZoneFit({
-        rowWidth: 1600,
-        leftWidth: 480,
-        rightWidth: 540,
-        sessionsWidth: 280,
-        opening: "left",
-      }),
-    ).toEqual({ collapseSessions: false, displace: null });
+      planZoneFit({ rowWidth: 1000, rightWidth: 540, sessionsWidth: 280 }),
+    ).toEqual({ collapseSessions: false, displace: false });
   });
 
   test("the sessions bar folds first when that is enough", () => {
     expect(
-      planZoneFit({
-        rowWidth: 1300,
-        leftWidth: 480,
-        rightWidth: 540,
-        sessionsWidth: 280,
-        opening: "left",
-      }),
-    ).toEqual({ collapseSessions: true, displace: null });
+      planZoneFit({ rowWidth: 900, rightWidth: 540, sessionsWidth: 280 }),
+    ).toEqual({ collapseSessions: true, displace: false });
   });
 
-  test("the zone on the other side gives way when the sessions bar is not enough", () => {
+  test("the side zone gives way only when folding is not enough", () => {
     expect(
-      planZoneFit({
-        rowWidth: 1000,
-        leftWidth: 480,
-        rightWidth: 540,
-        sessionsWidth: 280,
-        opening: "left",
-      }),
-    ).toEqual({ collapseSessions: true, displace: "right" });
+      planZoneFit({ rowWidth: 600, rightWidth: 540, sessionsWidth: 280 }),
+    ).toEqual({ collapseSessions: true, displace: true });
   });
 
-  test("with the sessions bar already folded, the other side gives way at once", () => {
+  test("with the sessions bar already folded, the side zone gives way at once", () => {
     expect(
-      planZoneFit({
-        rowWidth: 1200,
-        leftWidth: 480,
-        rightWidth: 540,
-        sessionsWidth: null,
-        opening: "right",
-      }),
-    ).toEqual({ collapseSessions: false, displace: "left" });
+      planZoneFit({ rowWidth: 600, rightWidth: 540, sessionsWidth: null }),
+    ).toEqual({ collapseSessions: false, displace: true });
   });
 
-  test("nothing is displaced when no zone stands on the other side", () => {
+  test("nothing is displaced when no zone stands beside the work area", () => {
     expect(
-      planZoneFit({
-        rowWidth: 600,
-        leftWidth: 480,
-        rightWidth: 0,
-        sessionsWidth: null,
-        opening: "left",
-      }),
-    ).toEqual({ collapseSessions: false, displace: null });
+      planZoneFit({ rowWidth: 600, rightWidth: 0, sessionsWidth: null }),
+    ).toEqual({ collapseSessions: false, displace: false });
+  });
+
+  test("exposes the work-area minimum width", () => {
+    expect(ZONE_FIT_WORK_AREA_MIN_WIDTH).toBe(400);
   });
 });

@@ -141,8 +141,8 @@ export function ControlledZoneFrame(
   // app's shell orders the row.
   return (
     <>
-      {zone === "left" ? frame : workArea}
-      {zone === "left" ? workArea : frame}
+      {workArea}
+      {frame}
     </>
   );
 }
@@ -155,6 +155,7 @@ export const TERMINAL_ITEM: DockRailItemDescriptor = {
   description: "Workspace terminal",
   icon: <Icon name="terminal-box" />,
   currentZone: "bottom",
+  moveDestinations: ["right", "bottom"],
   badge: {
     count: 3,
     ariaLabel: "Terminal, 3 unread",
@@ -169,6 +170,7 @@ export const RAIL_ITEMS: DockRailItemDescriptor[] = [
     description: "Review uncommitted changes",
     icon: <Icon name="git-branch" />,
     currentZone: "right",
+    moveDestinations: ["right", "bottom"],
   },
   TERMINAL_ITEM,
   {
@@ -177,6 +179,7 @@ export const RAIL_ITEMS: DockRailItemDescriptor[] = [
     description: "Session conversation",
     icon: <Icon name="node-tree" />,
     currentZone: null,
+    moveDestinations: ["right", "bottom"],
   },
   {
     id: "chat",
@@ -184,6 +187,7 @@ export const RAIL_ITEMS: DockRailItemDescriptor[] = [
     description: "Session conversation",
     icon: <Icon name="chat-3" />,
     currentZone: null,
+    moveDestinations: ["right", "bottom"],
   },
 ];
 

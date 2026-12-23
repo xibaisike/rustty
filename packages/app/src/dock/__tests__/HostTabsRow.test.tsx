@@ -80,7 +80,6 @@ function registerStripPanels() {
 function renderShell() {
   return render(
     <div data-workspace-row>
-      <ContextPanel zone="left" />
       <div data-workspace-dock>
         <HostTabsRow host="center" />
         <div data-center-host="" />
@@ -263,7 +262,7 @@ describe("a zone's mixed tab strip", () => {
     expect(body.querySelector("[data-pane-id='s1']")).not.toBeNull();
     // A host without tabs renders no strip.
     expect(
-      document.querySelector('[data-context-zone="left"] .ttyd-zone-tabs'),
+      document.querySelector('[data-context-zone="bottom"] .ttyd-zone-tabs'),
     ).toBeNull();
   });
 

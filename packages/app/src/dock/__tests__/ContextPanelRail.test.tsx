@@ -16,15 +16,18 @@ import {
   activeSurfaceOfZone,
   closeZone,
   getSurfaceZonesState,
+  isRegisteredSurface,
   moveSurfaceToZone,
   resetSurfaceZonesStoreForTests,
   toggleSurface,
 } from "../controller/SurfaceZonesController";
+import { isLeftRailMember } from "../surface/leftRailMembership";
 import {
   registerSidebarPanel,
   resetSidebarRegistry,
   type SidebarPanelDef,
 } from "../surface/SidebarRegistry";
+import { EDITOR_SURFACE_ID } from "../surface/surfaceInstances";
 
 const makePanel = (id: string, description?: string): SidebarPanelDef => ({
   id,
@@ -34,6 +37,19 @@ const makePanel = (id: string, description?: string): SidebarPanelDef => ({
   content: () => null,
   position: "right",
 });
+
+const openMenu = async (): Promise<HTMLElement> =>
+  waitFor(() => {
+    const el = document.querySelector('[data-slot="dropdown-menu-content"]');
+    if (!el) throw new Error("context menu not open");
+    return el as HTMLElement;
+  });
+
+const menuItems = (menu: HTMLElement): HTMLElement[] => [
+  ...menu.querySelectorAll<HTMLElement>(
+    "div[role^='menuitem'], [role='menuitem'], button",
+  ),
+];
 
 afterEach(() => cleanup());
 
@@ -95,6 +111,24 @@ describe("ContextPanelRailItem", () => {
     );
     fireEvent.click(container.querySelector("button")!);
     expect(seen).toEqual(["info"]);
+  });
+
+  test("an instance surface's menu offers the zones and no rail move", async () => {
+    const { container } = render(
+      <ContextPanelRailItem
+        panel={makePanel(EDITOR_SURFACE_ID)}
+        isActive={false}
+        onSelect={() => {}}
+      />,
+    );
+    fireEvent.contextMenu(container.querySelector("button")!);
+
+    // The surface lives in the right zone, so the kit withholds that move;
+    // the rail is never offered to an instance surface.
+    const menu = await openMenu();
+    expect(menuItems(menu).map((el) => el.textContent)).toEqual([
+      "Move to bottom zone",
+    ]);
   });
 });
 
@@ -158,9 +192,9 @@ describe("ContextPanelRail", () => {
 
   test("one lit icon per open zone; several lit when several zones are open", () => {
     render(<Harness />);
-    // files moves to the left zone and opens there: two zones, two lit
+    // files moves to the bottom zone and opens there: two zones, two lit
     // icons, one per zone.
-    act(() => moveSurfaceToZone("files", "left"));
+    act(() => moveSurfaceToZone("files", "bottom"));
 
     expect(pressed("info")).toBe("true");
     expect(pressed("files")).toBe("true");
@@ -235,5 +269,22 @@ describe("ContextPanelRail", () => {
     // …and backwards past the start.
     fireEvent.keyDown(toolbar, { key: "ArrowUp" });
     expect(document.activeElement).toBe(buttons[2]);
+  });
+
+  test("an icon's move menu parks the panel on the left rail", async () => {
+    render(<Harness />);
+    fireEvent.contextMenu(screen.getByRole("button", { name: "files" }));
+
+    const menu = await openMenu();
+    const items = menuItems(menu);
+    expect(items.map((el) => el.textContent)).toEqual([
+      "Move to bottom zone",
+      "Move to left rail",
+    ]);
+    fireEvent.click(items[1] as HTMLElement);
+
+    await waitFor(() => expect(isLeftRailMember("files")).toBe(true));
+    // It left the zone layout: no zone can claim it any more.
+    expect(isRegisteredSurface("files")).toBe(false);
   });
 });

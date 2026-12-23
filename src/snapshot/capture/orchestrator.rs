@@ -280,14 +280,14 @@ mod tests {
             captures: Arc::new(CaptureManager::new(sessions.clone())),
             sessions,
             hostname: "test".to_string(),
-            file_service: None,
-            git_service: None,
+            projects: None,
             theme_catalog: None,
             agents: Arc::new(AgentManager::new(
                 EngineRegistry::from_templates(engines),
                 root.join("agent-runs"),
             )),
             lsp: Arc::new(LspRegistry::default()),
+            vscode: Arc::new(crate::vscode::Manager::new(&Config::test_default())),
             watch_registry: Arc::new(WatchRegistry::new()),
         };
         (state, root)

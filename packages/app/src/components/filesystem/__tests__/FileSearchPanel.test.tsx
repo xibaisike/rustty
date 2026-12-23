@@ -179,6 +179,7 @@ describe("modes (4.1)", () => {
     render(<FileSearchPanel />);
     await contentSearch("kept");
     expect(h.searchWorkspaceContent).toHaveBeenCalledWith(
+      "default",
       "kept",
       expect.objectContaining({ limit: 50 }),
     );
@@ -188,6 +189,7 @@ describe("modes (4.1)", () => {
     expect(filesQueryInput().value).toBe("kept");
     expect(folderInput()).not.toBeNull();
     expect(h.searchWorkspaceFiles).toHaveBeenCalledWith(
+      "default",
       "kept",
       "",
       expect.objectContaining({ limit: 50 }),
@@ -278,6 +280,7 @@ describe("folder-scope intent", () => {
     });
 
     expect(h.searchWorkspaceFiles).toHaveBeenCalledWith(
+      "default",
       "tool",
       "lib",
       expect.objectContaining({ limit: 50 }),
@@ -380,6 +383,7 @@ describe("content search controls (4.1)", () => {
       vi.advanceTimersByTime(300);
     });
     expect(h.searchWorkspaceContent).toHaveBeenCalledWith(
+      "default",
       "hello",
       expect.objectContaining({ limit: 50 }),
     );
@@ -395,6 +399,7 @@ describe("content search controls (4.1)", () => {
     });
     expect(modeButton("Match case").getAttribute("aria-pressed")).toBe("true");
     expect(h.searchWorkspaceContent).toHaveBeenLastCalledWith(
+      "default",
       "foo",
       expect.objectContaining({ matchCase: true }),
     );
@@ -408,6 +413,7 @@ describe("content search controls (4.1)", () => {
       vi.advanceTimersByTime(300);
     });
     expect(h.searchWorkspaceContent).toHaveBeenLastCalledWith(
+      "default",
       "foo",
       expect.objectContaining({ regex: true, include: "src/**" }),
     );
@@ -438,6 +444,7 @@ describe("content search controls (4.1)", () => {
     fireEvent.click(screen.getByRole("button", { name: "Retry" }));
     await act(async () => {});
     expect(h.searchWorkspaceContent).toHaveBeenLastCalledWith(
+      "default",
       "valid(",
       expect.objectContaining({ limit: 50 }),
     );
@@ -621,6 +628,7 @@ describe("grouped results and feedback (4.2)", () => {
     await act(async () => {});
 
     expect(h.searchWorkspaceContent).toHaveBeenLastCalledWith(
+      "default",
       "foo",
       expect.objectContaining({ cursor: "c1" }),
     );
@@ -792,6 +800,7 @@ describe("reviewed replace (4.4)", () => {
     await act(async () => {});
 
     expect(h.replaceWorkspaceContent).toHaveBeenCalledWith(
+      "default",
       [
         {
           path: "src/a.ts",
@@ -819,6 +828,7 @@ describe("reviewed replace (4.4)", () => {
     await act(async () => {});
 
     expect(h.replaceWorkspaceContent).toHaveBeenCalledWith(
+      "default",
       [
         {
           path: "src/a.ts",
@@ -846,6 +856,7 @@ describe("reviewed replace (4.4)", () => {
     fireEvent.click(screen.getByRole("button", { name: "Refresh" }));
     await act(async () => {});
     expect(h.searchWorkspaceContent).toHaveBeenLastCalledWith(
+      "default",
       "foo",
       expect.objectContaining({ limit: 50 }),
     );

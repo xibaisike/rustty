@@ -77,8 +77,8 @@ describe("DockTabs", () => {
   });
 
   it("a zone hides when nothing is homed; the center keeps its bar", () => {
-    const { container } = renderRow({ host: "left", tabs: [] });
-    expect(container.querySelector('[data-zone-tabs="left"]')).toBeNull();
+    const { container } = renderRow({ host: "bottom", tabs: [] });
+    expect(container.querySelector('[data-zone-tabs="bottom"]')).toBeNull();
 
     renderRow({ host: "center", tabs: [] });
     expect(document.querySelector("[data-terminal-strip]")).not.toBeNull();

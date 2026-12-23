@@ -207,6 +207,8 @@ export function HostTabsRow({ host }: { host: PaneHost }): React.ReactNode {
               floatTab(tab.surfaceId, tab.id);
               return;
             }
+            // A tab drag only ever offers hosts; the rail is not one.
+            if (target === "left-rail") return;
             homeInstance(tab.surfaceId, tab.id, target);
           },
         },

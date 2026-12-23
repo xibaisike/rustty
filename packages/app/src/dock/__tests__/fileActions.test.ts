@@ -42,7 +42,7 @@ describe("openFile routing", () => {
   });
 
   test("an explicit home beats the configured area", () => {
-    setDefaultOpenArea("left");
+    setDefaultOpenArea("right");
     openFile("src/main.ts", { home: "center" });
     expect(openSurface).toHaveBeenCalledWith("editor", "src/main.ts", {
       home: "center",

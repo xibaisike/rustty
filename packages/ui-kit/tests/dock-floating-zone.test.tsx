@@ -493,7 +493,7 @@ describe("DockZoneFrame floating variant", () => {
     render(
       <>
         <DockZoneFrame
-          zone="left"
+          zone="bottom"
           variant="floating"
           open
           expanded={false}
@@ -570,16 +570,16 @@ describe("DockFloatingBar", () => {
     const onRestore = vi.fn();
     render(
       <DockFloatingBar
-        items={[{ key: "left", zone: "left" }]}
+        items={[{ key: "bottom", zone: "bottom" }]}
         onRestore={onRestore}
       />,
     );
-    const pill = screen.getByRole("button", { name: "Restore panel: Left" });
-    expect(pill).toHaveTextContent("Left");
-    expect(pill).toHaveAttribute("data-floating-pill-zone", "left");
+    const pill = screen.getByRole("button", { name: "Restore panel: Bottom" });
+    expect(pill).toHaveTextContent("Bottom");
+    expect(pill).toHaveAttribute("data-floating-pill-zone", "bottom");
 
     fireEvent.click(pill);
-    expect(onRestore).toHaveBeenCalledWith("left");
+    expect(onRestore).toHaveBeenCalledWith("bottom");
   });
 
   it("keeps a caller-provided label over the zone name", () => {

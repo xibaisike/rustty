@@ -25,6 +25,11 @@ export interface CreateSessionOptions {
    * root before the session exists; omitted → the manager's default cwd.
    */
   cwd?: string;
+  /**
+   * The project the request applies to; the working directory is validated
+   * against that project's root and the session records the project.
+   */
+  project?: string;
 }
 
 type CreateResult = "created" | "exists" | "rejected";

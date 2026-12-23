@@ -15,7 +15,7 @@ describe("DockZoneDropOverlay", () => {
         drag={{
           label: "Files",
           targets: {
-            left: rect,
+            "left-rail": rect,
             right: { left: 500, top: 20, width: 0, height: 200 },
             bottom: { left: 10, top: 300, width: 100, height: 200 },
             center: null,
@@ -27,7 +27,7 @@ describe("DockZoneDropOverlay", () => {
     );
 
     expect(
-      document.querySelector('[data-zone-drop-target="left"]'),
+      document.querySelector('[data-zone-drop-target="left-rail"]'),
     ).not.toBeNull();
     expect(
       document.querySelector('[data-zone-drop-target="bottom"]'),
@@ -45,7 +45,7 @@ describe("DockZoneDropOverlay", () => {
     expect(
       document.querySelector('[data-zone-drop-target="center"]'),
     ).toBeNull();
-    // left, bottom, and the float card; the degenerate/absent ones render none.
+    // the rail, bottom, and the float card; the degenerate/absent ones render none.
     expect(document.querySelectorAll("[data-zone-drop-target]")).toHaveLength(
       3,
     );
@@ -57,7 +57,7 @@ describe("DockZoneDropOverlay", () => {
       <DockZoneDropOverlay
         drag={{
           label: "Files",
-          targets: { left: rect, right: rect, bottom: rect },
+          targets: { "left-rail": rect, right: rect, bottom: rect },
         }}
         hovered="right"
       />,
@@ -67,7 +67,7 @@ describe("DockZoneDropOverlay", () => {
       document.querySelector('[data-zone-drop-target="right"]')!.className,
     ).toContain("ttyd-zone-drop__target--active");
     expect(
-      document.querySelector('[data-zone-drop-target="left"]')!.className,
+      document.querySelector('[data-zone-drop-target="left-rail"]')!.className,
     ).not.toContain("--active");
     expect(
       document.querySelector('[data-zone-drop-target="bottom"]')!.className,
@@ -79,7 +79,7 @@ describe("DockZoneDropOverlay", () => {
       <DockZoneDropOverlay
         drag={{
           label: "Files",
-          targets: { left: rect, float: rect },
+          targets: { "left-rail": rect, float: rect },
         }}
         hovered="float"
       />,
@@ -89,7 +89,7 @@ describe("DockZoneDropOverlay", () => {
     expect(float.className).toContain("ttyd-zone-drop__target--active");
     expect(float.textContent).toBe("Floating zone");
     expect(
-      document.querySelector('[data-zone-drop-target="left"]')!.className,
+      document.querySelector('[data-zone-drop-target="left-rail"]')!.className,
     ).not.toContain("--active");
   });
 
@@ -101,7 +101,7 @@ describe("DockZoneDropOverlay", () => {
   it("the chip follows the pointer by writing its own transform", () => {
     render(
       <DockZoneDropOverlay
-        drag={{ label: "Files", targets: { left: rect } }}
+        drag={{ label: "Files", targets: { "left-rail": rect } }}
         hovered={null}
       />,
     );

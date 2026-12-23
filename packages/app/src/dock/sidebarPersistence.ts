@@ -30,6 +30,16 @@ const STORAGE_KEY = "ttyd-sidebar-active";
  * sidebar — and never written: `null` migrates to closed, any panel id (or an
  * absent field, on a fresh profile) migrates to open.
  *
+ * The left rail's active panel joins the same key:
+ * - `leftPanel` — the id of the left-rail panel the sidebar hosts. Absent
+ *   (a profile saved before the rail hosted more than one panel) or stale
+ *   (a panel that no longer registers) falls back to the first registered
+ *   left-rail panel.
+ *
+ * The panels the user parked on the left rail join the same key:
+ * - `leftMembers` — the parked panel ids, in join order. The membership store
+ *   writes this field; the shell layout's whole-object writes preserve it.
+ *
  * The right rail's user composition joins the same key:
  * - `rightOrder` — the saved rail order (panel ids); absent means the
  *   registration order. Registry changes are repaired at read time by
@@ -53,6 +63,10 @@ const STORAGE_KEY = "ttyd-sidebar-active";
 export interface PersistedSidebarState {
   leftOpen?: boolean;
   leftWidth?: number;
+  /** The left-rail panel the sidebar hosts; absent falls back to the first. */
+  leftPanel?: string;
+  /** The panels parked on the left rail, in join order. */
+  leftMembers?: string[];
   /** @deprecated Read only to migrate the sidebar's open state. */
   left?: string | null;
   /** @deprecated Read once by the zone store's migration seed. */
@@ -76,15 +90,51 @@ export interface SidebarViewState {
 export interface PersistedShellLayout {
   leftOpen: boolean;
   leftWidth: number;
+  leftPanel?: string;
+  leftMembers?: string[];
   rightOrder?: string[];
   rightHidden?: string[];
   railPeek?: boolean;
   floatVisible?: boolean;
 }
 
+/** The stored object, or `{}` for an absent, legacy or malformed payload. */
+function readStoredObject(): Record<string, unknown> {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (raw === null || !raw.startsWith("{")) return {};
+    const parsed: unknown = JSON.parse(raw);
+    return typeof parsed === "object" && parsed !== null
+      ? (parsed as Record<string, unknown>)
+      : {};
+  } catch {
+    return {};
+  }
+}
+
 export function saveActivePanels(state: PersistedShellLayout): void {
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    const payload: Record<string, unknown> = { ...state };
+    // The membership store owns `leftMembers`; a whole-object write from the
+    // shell layout must not drop what it persisted.
+    const stored = readStoredObject();
+    if (payload.leftMembers === undefined && stored.leftMembers !== undefined) {
+      payload.leftMembers = stored.leftMembers;
+    }
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
+  } catch {
+    // localStorage unavailable (private browsing, quota exceeded)
+  }
+}
+
+/** Persist the parked panels without touching the shell layout's own fields. */
+export function saveLeftRailMembers(ids: readonly string[]): void {
+  try {
+    const stored = readStoredObject();
+    localStorage.setItem(
+      STORAGE_KEY,
+      JSON.stringify({ ...stored, leftMembers: [...ids] }),
+    );
   } catch {
     // localStorage unavailable (private browsing, quota exceeded)
   }
@@ -113,6 +163,23 @@ export function resolveSidebarView(
   return { open, width };
 }
 
+/**
+ * The left-rail panel the sidebar hosts: the saved id while that panel is
+ * still registered, else the first registered one. A profile saved before
+ * the rail hosted more than one panel names none, and a panel that left the
+ * registry names one that is gone — both land on the first panel.
+ */
+export function resolveLeftPanel(
+  panels: readonly SidebarPanelDef[],
+  savedId: string | null | undefined,
+): SidebarPanelDef | undefined {
+  const savedPanel =
+    typeof savedId === "string" && savedId !== ""
+      ? panels.find((panel) => panel.id === savedId)
+      : undefined;
+  return savedPanel ?? panels[0];
+}
+
 export function loadActivePanels(): PersistedSidebarState {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
@@ -135,6 +202,23 @@ export function loadActivePanels(): PersistedSidebarState {
     const savedWidth = (parsed as Record<string, unknown>).leftWidth;
     if (typeof savedWidth === "number" && Number.isFinite(savedWidth)) {
       state.leftWidth = savedWidth;
+    }
+    // The left rail's active panel: a non-empty id survives, anything else
+    // reads as absent (the first registered left-rail panel).
+    const savedLeftPanel = (parsed as Record<string, unknown>).leftPanel;
+    if (typeof savedLeftPanel === "string" && savedLeftPanel !== "") {
+      state.leftPanel = savedLeftPanel;
+    }
+    // The parked panels: an array of non-empty ids survives, anything else
+    // reads as absent (nothing parked).
+    const savedMembers = (parsed as Record<string, unknown>).leftMembers;
+    if (
+      Array.isArray(savedMembers) &&
+      savedMembers.every(
+        (entry): entry is string => typeof entry === "string" && entry !== "",
+      )
+    ) {
+      state.leftMembers = savedMembers;
     }
     // Rail composition: string arrays survive, anything else reads as absent
     // (registration order, nothing hidden) for profiles saved before this

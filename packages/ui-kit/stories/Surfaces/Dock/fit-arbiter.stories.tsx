@@ -11,11 +11,10 @@ const meta = {
   component: DockZoneFitArbiter,
   tags: ["autodocs"],
   parameters: docs(
-    "Keeps the work area usable when a side zone opens in a narrow window: the caller's navigation column folds first, then the zone on the other side closes. Both come back when the room returns. Renders nothing — every fact arrives as a prop or through `measure`, read fresh at decision time, and every effect leaves through a callback — so a decision re-renders nothing either.",
+    "Keeps the work area usable when the side zone opens in a narrow window: the caller's navigation column folds first, then the side zone closes. Both come back when the room returns. Renders nothing — every fact arrives as a prop or through `measure`, read fresh at decision time, and every effect leaves through a callback — so a decision re-renders nothing either.",
     `import { DockZoneFitArbiter } from "@ttyx/ui-kit";
 
 <DockZoneFitArbiter
-  leftOpen={leftShown}
   rightOpen={rightShown}
   sessionsOpen={sessionsOpen}
   sessionsWidth={sessionsWidth}
@@ -28,15 +27,10 @@ const meta = {
 />;`,
   ),
   argTypes: {
-    leftOpen: {
-      control: false,
-      description:
-        "The left side zone is open. (The story's workbench owns the toggle.)",
-    },
     rightOpen: {
       control: false,
       description:
-        "The right side zone is open. (The story's workbench owns the toggle.)",
+        "The side zone is open. (The story's workbench owns the toggle.)",
     },
     sessionsOpen: {
       control: false,
@@ -69,15 +63,14 @@ const meta = {
     },
     onCloseZone: {
       action: "closed-zone",
-      description: "Close a side zone (the displaced one, making room).",
+      description: "Close the side zone (displaced to make room).",
     },
     onToggleZone: {
       action: "toggled-zone",
-      description: "Toggle a side zone back in (the restore).",
+      description: "Toggle the side zone back in (the restore).",
     },
   },
   args: {
-    leftOpen: false,
     rightOpen: false,
     sessionsOpen: true,
     sessionsWidth: 260,
@@ -98,13 +91,12 @@ function FitArbiterWorkbench() {
   const ZONE_WIDTH = 320;
 
   const [windowWidth, setWindowWidth] = useState(1160);
-  const [leftOpen, setLeftOpen] = useState(false);
   const [rightOpen, setRightOpen] = useState(false);
   const [sessionsOpen, setSessionsOpen] = useState(true);
   const [effects, setEffects] = useState<string[]>([]);
   const rowRef = useRef<HTMLDivElement>(null);
-  const stateRef = useRef({ leftOpen, rightOpen, sessionsOpen });
-  stateRef.current = { leftOpen, rightOpen, sessionsOpen };
+  const stateRef = useRef({ rightOpen, sessionsOpen });
+  stateRef.current = { rightOpen, sessionsOpen };
 
   const record = (effect: string) =>
     setEffects((prev) => [effect, ...prev].slice(0, 5));
@@ -112,15 +104,11 @@ function FitArbiterWorkbench() {
   const measure = useCallback((): DockZoneFitSnapshot | null => {
     const row = rowRef.current;
     if (!row || row.clientWidth === 0) return null;
-    const { leftOpen: lo, rightOpen: ro } = stateRef.current;
     return {
       rowWidth: row.clientWidth,
-      leftWidth: lo ? ZONE_WIDTH : 0,
-      rightWidth: ro ? ZONE_WIDTH : 0,
-      leftRememberedWidth: ZONE_WIDTH,
+      rightWidth: stateRef.current.rightOpen ? ZONE_WIDTH : 0,
       rightRememberedWidth: ZONE_WIDTH,
-      leftOpen: lo,
-      rightOpen: ro,
+      rightOpen: stateRef.current.rightOpen,
     };
   }, []);
 
@@ -158,18 +146,10 @@ function FitArbiterWorkbench() {
         <label className="text-foreground flex items-center gap-1">
           <input
             type="checkbox"
-            checked={leftOpen}
-            onChange={(event) => setLeftOpen(event.target.checked)}
-          />
-          Left zone
-        </label>
-        <label className="text-foreground flex items-center gap-1">
-          <input
-            type="checkbox"
             checked={rightOpen}
             onChange={(event) => setRightOpen(event.target.checked)}
           />
-          Right zone
+          Side zone
         </label>
       </div>
 
@@ -186,14 +166,6 @@ function FitArbiterWorkbench() {
           </div>
         ) : null}
         <div ref={rowRef} data-workspace-row="" className="flex min-w-0 flex-1">
-          {leftOpen ? (
-            <div
-              className="typography-micro flex flex-none items-center justify-center bg-primary/25"
-              style={{ width: ZONE_WIDTH }}
-            >
-              Left zone
-            </div>
-          ) : null}
           <div className="typography-micro flex min-w-0 flex-1 items-center justify-center text-muted-foreground">
             Work area
           </div>
@@ -202,14 +174,13 @@ function FitArbiterWorkbench() {
               className="typography-micro flex flex-none items-center justify-center bg-primary/25"
               style={{ width: ZONE_WIDTH }}
             >
-              Right zone
+              Side zone
             </div>
           ) : null}
         </div>
       </div>
 
       <DockZoneFitArbiter
-        leftOpen={leftOpen}
         rightOpen={rightOpen}
         sessionsOpen={sessionsOpen}
         sessionsWidth={SESSIONS_WIDTH}
@@ -223,22 +194,20 @@ function FitArbiterWorkbench() {
           setSessionsOpen(true);
           record("Restored the sessions column");
         }}
-        onCloseZone={(side) => {
-          if (side === "left") setLeftOpen(false);
-          else setRightOpen(false);
-          record(`Displaced the ${side} zone`);
+        onCloseZone={() => {
+          setRightOpen(false);
+          record("Displaced the side zone");
         }}
-        onToggleZone={(side) => {
-          if (side === "left") setLeftOpen(true);
-          else setRightOpen(true);
-          record(`Restored the ${side} zone`);
+        onToggleZone={() => {
+          setRightOpen(true);
+          record("Restored the side zone");
         }}
       />
 
       <div className="typography-micro min-h-[1.2em] text-muted-foreground">
         {effects.length > 0
           ? `Arbiter: ${effects.join(" → ")}`
-          : "Open zones, then narrow the window: the sessions column folds first, then the other zone gives way. Widen back to watch them return."}
+          : "Open the zone, then narrow the window: the sessions column folds first, then the zone gives way. Widen back to watch them return."}
       </div>
     </div>
   );
@@ -248,7 +217,6 @@ export const KeepsRoom: Story = {
   render: () => <FitArbiterWorkbench />,
   ...storyNote(
     `<DockZoneFitArbiter
-  leftOpen={leftShown}
   rightOpen={rightShown}
   sessionsOpen={sessionsOpen}
   sessionsWidth={sessionsWidth}
@@ -259,6 +227,6 @@ export const KeepsRoom: Story = {
   onCloseZone={closeZone}
   onToggleZone={toggleZone}
 />`,
-    "The work area never drops below 400px: the navigation column folds first (navigation, one click back), then the zone on the other side closes. Both come back when the room returns. Try the slider.",
+    "The work area never drops below 400px: the navigation column folds first (navigation, one click back), then the side zone closes. Both come back when the room returns. Try the slider.",
   ),
 };

@@ -166,6 +166,7 @@ export {
   type DockContextRailItemProps,
   type DockContextRailProps,
   type DockRailItemDescriptor,
+  type DockRailMoveDestination,
 } from "./surfaces/dock/dock-context-rail";
 export {
   DockFloatingBar,
@@ -176,6 +177,11 @@ export {
   DockFloatingZoneFrame,
   type DockFloatingZoneFrameProps,
 } from "./surfaces/dock/dock-floating-zone-frame";
+export {
+  DockOutput,
+  type DockOutputChannel,
+  type DockOutputProps,
+} from "./surfaces/dock/dock-output";
 export {
   isHeldOpen,
   isPortalledPopup,
@@ -220,6 +226,12 @@ export {
   type DockSidebarToggleProps,
 } from "./surfaces/dock/dock-sidebar-toggle";
 export {
+  DockStatusBar,
+  type DockStatusBarItem,
+  type DockStatusBarProps,
+  type DockStatusBarTone,
+} from "./surfaces/dock/dock-status-bar";
+export {
   type DockTab,
   type DockTabDragBounds,
   DockTabs,
@@ -260,6 +272,7 @@ export {
   type DockDropTarget,
   type DockDropTargetRect,
   type DockFloatDropTarget,
+  type DockRailDropTarget,
   type DockZone,
   type DockZoneFitSnapshot,
 } from "./surfaces/dock/types";

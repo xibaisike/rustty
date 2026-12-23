@@ -178,8 +178,6 @@ function DockTabStrip({
   const moveLabel = useCallback(
     (target: DockDropHost): string => {
       switch (target) {
-        case "left":
-          return strings.dock.moveToLeftZone;
         case "right":
           return strings.dock.moveToRightZone;
         case "bottom":

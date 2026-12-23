@@ -12,6 +12,7 @@ mod matcher;
 mod osc133;
 mod osc7;
 mod processes;
+mod projects;
 mod pty;
 mod session;
 mod shell;
@@ -19,6 +20,7 @@ mod snapshot;
 mod term;
 mod term_state;
 mod theme_service;
+mod vscode;
 mod ws;
 
 use std::net::SocketAddr;
@@ -43,7 +45,7 @@ use tracing_subscriber::EnvFilter;
 use agent::AgentManager;
 pub use config::Config;
 pub use file_service::{FileError, FileService, WatchRegistry};
-use git_service::GitService;
+use projects::ProjectRegistry;
 use session::SessionManager;
 pub use theme_service::ThemeCatalog;
 
@@ -52,8 +54,9 @@ pub struct AppState {
     pub(crate) config: Arc<Config>,
     pub(crate) sessions: Arc<SessionManager>,
     pub(crate) hostname: String,
-    pub(crate) file_service: Option<Arc<FileService>>,
-    pub(crate) git_service: Option<Arc<GitService>>,
+    /// The registered workspace roots: the default project (the
+    /// configured file root) and every project a client registered.
+    pub(crate) projects: Option<Arc<ProjectRegistry>>,
     /// Built-in appearance catalog; `None` when the catalog directory is
     /// missing or invalid — the appearance routes stay mounted and answer
     /// 503 `theme_catalog_unavailable` (design D6).
@@ -66,6 +69,7 @@ pub struct AppState {
     /// still mounted, so the LSP routes answer an empty catalog and reject
     /// every spawn (design Migration Plan).
     pub(crate) lsp: Arc<lsp::LspRegistry>,
+    pub(crate) vscode: Arc<vscode::Manager>,
     /// Shared file watchers for the watch SSE endpoint, keyed by canonical
     /// watch root so concurrent connections to the same path reuse one
     /// native watcher.
@@ -98,13 +102,41 @@ impl axum::extract::FromRef<AppState> for Arc<lsp::LspRegistry> {
     }
 }
 
+impl axum::extract::FromRef<AppState> for Arc<vscode::Manager> {
+    fn from_ref(state: &AppState) -> Self {
+        state.vscode.clone()
+    }
+}
+
+#[cfg(test)]
 async fn build_app(cfg: Config) -> anyhow::Result<Router> {
+    let vscode = Arc::new(vscode::Manager::new(&cfg));
+    build_app_with_manager(cfg, vscode).await
+}
+
+async fn build_app_with_manager(
+    cfg: Config,
+    vscode: Arc<vscode::Manager>,
+) -> anyhow::Result<Router> {
     let hostname = hostname::get()
         .map(|h| h.to_string_lossy().into_owned())
         .unwrap_or_else(|_| "localhost".to_string());
 
-    let git_service = match cfg.file_root.as_deref() {
-        Some(root) => Some(Arc::new(GitService::new(root).await?)),
+    // The project registry holds the workspace roots: the configured file
+    // root is the default project, and a client may register more whose path
+    // resolves inside the permitted parent.
+    let projects = match cfg.file_root.as_deref() {
+        Some(root) => Some(Arc::new(
+            ProjectRegistry::new(
+                root,
+                cfg.projects_parent
+                    .as_deref()
+                    .unwrap_or_else(|| std::path::Path::new("/")),
+                cfg.file_text_limit,
+                cfg.file_upload_limit,
+            )
+            .await?,
+        )),
         None => None,
     };
     // The PTY spawns in `-w`'s directory, or in the server's own working
@@ -115,13 +147,7 @@ async fn build_app(cfg: Config) -> anyhow::Result<Router> {
             .ok()
             .map(|p| p.to_string_lossy().into_owned())
     });
-    let sessions = SessionManager::new(cfg.scrollback_lines, spawn_cwd, git_service.clone());
-    let file_service = match cfg.file_root.as_deref() {
-        Some(root) => Some(Arc::new(
-            FileService::new(root, cfg.file_text_limit, cfg.file_upload_limit).await?,
-        )),
-        None => None,
-    };
+    let sessions = SessionManager::new(cfg.scrollback_lines, spawn_cwd, projects.clone());
     // Agent-run channel: the engines registry comes from the optional
     // `--engines-config` document (absent = empty registry, endpoints stay
     // mounted and reject every engine name — design Migration Plan).
@@ -169,11 +195,11 @@ async fn build_app(cfg: Config) -> anyhow::Result<Router> {
         )),
         sessions,
         hostname,
-        file_service,
-        git_service,
+        projects,
         theme_catalog,
         agents,
         lsp: Arc::new(lsp),
+        vscode,
         watch_registry: Arc::new(WatchRegistry::new()),
     };
 
@@ -209,6 +235,13 @@ fn desktop_cors() -> CorsLayer {
 fn app_router(config: Arc<Config>, state: AppState) -> Router {
     let base = config.base_path.trim_end_matches('/').to_string();
     let mut app = Router::new()
+        .nest(
+            &format!("{}/api/vscode", base),
+            vscode::routes::router().layer(middleware::from_fn_with_state(
+                config.clone(),
+                auth_middleware,
+            )),
+        )
         .route(
             &format!("{}/ws", base),
             get(ws_handler).layer(middleware::from_fn_with_state(
@@ -359,8 +392,37 @@ fn app_router(config: Arc<Config>, state: AppState) -> Router {
         .route(&format!("{}/", base), get(index_handler))
         .route(&format!("{}/*path", base), get(static_handler));
 
-    if state.file_service.is_some() {
+    // The node extension-host pipe. Mounted only with --browser-extension-host;
+    // the extension resources themselves are served under the API namespace
+    // whether or not the host is enabled.
+    if config.browser_extension_host {
+        app = app.route(
+            &format!("{}/ws/ext-host", base),
+            get(ext_host_ws_handler).layer(middleware::from_fn_with_state(
+                config.clone(),
+                auth_middleware,
+            )),
+        );
+    }
+
+    if state.projects.is_some() {
         app = app
+            .route(
+                &format!("{}/api/projects", base),
+                get(projects::list_handler)
+                    .post(projects::register_handler)
+                    .layer(middleware::from_fn_with_state(
+                        config.clone(),
+                        auth_middleware,
+                    )),
+            )
+            .route(
+                &format!("{}/api/projects/:id", base),
+                delete(projects::remove_handler).layer(middleware::from_fn_with_state(
+                    config.clone(),
+                    auth_middleware,
+                )),
+            )
             .nest(
                 &format!("{}/api/git", base),
                 git_service::router().layer(middleware::from_fn_with_state(
@@ -378,6 +440,13 @@ fn app_router(config: Arc<Config>, state: AppState) -> Router {
             .route(
                 &format!("{}/api/files/navigation", base),
                 get(file_service::navigation_handler).layer(middleware::from_fn_with_state(
+                    config.clone(),
+                    auth_middleware,
+                )),
+            )
+            .route(
+                &format!("{}/api/files/root", base),
+                get(file_service::root_handler).layer(middleware::from_fn_with_state(
                     config.clone(),
                     auth_middleware,
                 )),
@@ -461,7 +530,8 @@ fn app_router(config: Arc<Config>, state: AppState) -> Router {
 /// probing the socket later.
 pub struct Server {
     port: u16,
-    task: tokio::task::JoinHandle<anyhow::Result<()>>,
+    task: Option<tokio::task::JoinHandle<anyhow::Result<()>>>,
+    vscode: vscode::LifecycleGuard,
 }
 
 impl Server {
@@ -471,8 +541,23 @@ impl Server {
     }
 
     /// Wait for the serve task to finish (the `ttyd` binary's only path).
-    pub async fn wait(self) -> anyhow::Result<()> {
-        self.task.await.map_err(|error| anyhow::anyhow!(error))?
+    pub async fn wait(mut self) -> anyhow::Result<()> {
+        let result = self
+            .task
+            .as_mut()
+            .unwrap()
+            .await
+            .map_err(|error| anyhow::anyhow!(error));
+        self.vscode.0.stop().await;
+        result?
+    }
+}
+
+impl Drop for Server {
+    fn drop(&mut self) {
+        if let Some(task) = &self.task {
+            task.abort();
+        }
     }
 }
 
@@ -638,7 +723,9 @@ pub async fn start_server(mut cfg: Config) -> anyhow::Result<Server> {
         .clone()
         .unwrap_or_else(|| "0.0.0.0".to_string());
     let port = cfg.port;
-    let app = build_app(cfg).await?;
+    let vscode = Arc::new(vscode::Manager::new(&cfg));
+    let lifecycle = vscode::LifecycleGuard(vscode.clone());
+    let app = build_app_with_manager(cfg, vscode.clone()).await?;
     let listener = tokio::net::TcpListener::bind((interface.as_str(), port)).await?;
     let port = listener.local_addr()?.port();
     info!("Listening on {}", listener.local_addr()?);
@@ -646,20 +733,51 @@ pub async fn start_server(mut cfg: Config) -> anyhow::Result<Server> {
         info!("Log path: {}", file_path);
     }
 
+    let serve_lifecycle = vscode::LifecycleGuard(vscode);
     let task = tokio::spawn(async move {
-        axum::serve(
+        let lifecycle = serve_lifecycle;
+        let result = axum::serve(
             listener,
             app.into_make_service_with_connect_info::<SocketAddr>(),
         )
-        .await?;
+        .await;
+        lifecycle.0.stop().await;
+        result?;
         Ok(())
     });
 
-    Ok(Server { port, task })
+    Ok(Server {
+        port,
+        task: Some(task),
+        vscode: lifecycle,
+    })
 }
 
 pub async fn run_server(cfg: Config) -> anyhow::Result<()> {
-    start_server(cfg).await?.wait().await
+    let server = start_server(cfg).await?;
+    let vscode = server.vscode.0.clone();
+    tokio::select! {
+        result = server.wait() => result,
+        result = shutdown_signal() => {
+            vscode.stop().await;
+            result
+        }
+    }
+}
+
+async fn shutdown_signal() -> anyhow::Result<()> {
+    #[cfg(unix)]
+    {
+        let mut terminate =
+            tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate())?;
+        tokio::select! {
+            result = tokio::signal::ctrl_c() => result?,
+            _ = terminate.recv() => {}
+        }
+    }
+    #[cfg(not(unix))]
+    tokio::signal::ctrl_c().await?;
+    Ok(())
 }
 
 #[derive(Deserialize)]
@@ -719,7 +837,8 @@ async fn agent_ws_handler(
 
 /// `/ws/lsp` upgrade: one language-server session per socket. Same origin
 /// discipline as the other WS upgrades; the route sits behind the shared auth
-/// middleware and the bridge spawns registry presets only (task 3.2).
+/// middleware and the bridge spawns registry presets only (task 3.2) — the
+/// reserved `vscode` id excepted, which is served by the extension host.
 async fn lsp_ws_handler(
     upgrade: WebSocketUpgrade,
     State(state): State<AppState>,
@@ -731,7 +850,27 @@ async fn lsp_ws_handler(
     }
     let config = state.config.clone();
     let lsp = state.lsp.clone();
-    upgrade.on_upgrade(move |socket| lsp::ws::handle(socket, config, lsp, query))
+    let vscode = state.vscode.clone();
+    upgrade.on_upgrade(move |socket| {
+        let projects = state.projects.clone();
+        lsp::ws::handle(socket, config, lsp, vscode, projects, query)
+    })
+}
+
+/// `/ws/ext-host` upgrade: one node extension-host session per socket. The
+/// route sits behind the shared auth middleware and forwards the extension-host
+/// leg's binary frames to ttyx's pipe byte for byte; it speaks no protocol of
+/// its own.
+async fn ext_host_ws_handler(
+    upgrade: WebSocketUpgrade,
+    State(state): State<AppState>,
+    headers: HeaderMap,
+) -> Response {
+    if state.config.check_origin && origin_rejected(&headers) {
+        return (StatusCode::FORBIDDEN, "origin mismatch").into_response();
+    }
+    let vscode = state.vscode.clone();
+    upgrade.on_upgrade(move |socket| vscode::pipe::handle(socket, vscode))
 }
 
 /// The `--check-origin` verdict shared by the WS upgrade handlers.
@@ -770,12 +909,18 @@ async fn auth_middleware(
         return StatusCode::UNAUTHORIZED.into_response();
     }
 
-    // CSRF protection for state-changing file / git requests: only active when
+    // CSRF protection for state-changing file / git / VS Code requests: active when
     // --check-origin (-O) is set.  When enabled, the Origin header must match
     // the Host or X-Forwarded-Host (reverse-proxy support).
+    let path = request
+        .extensions()
+        .get::<axum::extract::OriginalUri>()
+        .map(|original| original.0.path())
+        .unwrap_or_else(|| request.uri().path());
     if config.check_origin
-        && (request.uri().path().contains("/api/files/")
-            || request.uri().path().contains("/api/git/"))
+        && (path.contains("/api/files/")
+            || path.contains("/api/git/")
+            || path.contains("/api/vscode/"))
         && request.method() != axum::http::Method::GET
     {
         if let Some(origin) = headers.get("origin").and_then(|value| value.to_str().ok()) {
@@ -835,7 +980,17 @@ async fn static_handler(
             let mime = mime_guess::from_path(&full)
                 .first_or_octet_stream()
                 .to_string();
-            return ([(axum::http::header::CONTENT_TYPE, mime)], content).into_response();
+            return (
+                [
+                    (axum::http::header::CONTENT_TYPE, mime),
+                    (
+                        axum::http::header::CACHE_CONTROL,
+                        "public, max-age=86400".to_string(),
+                    ),
+                ],
+                content,
+            )
+                .into_response();
         }
     }
     (StatusCode::NOT_FOUND, "").into_response()
@@ -952,6 +1107,7 @@ mod tests {
             static_dir: None,
             index: None,
             file_root,
+            projects_parent: None,
             ignore_pattern: None,
             file_text_limit: 2 * 1024 * 1024,
             file_upload_limit: 100 * 1024 * 1024,
@@ -969,6 +1125,15 @@ mod tests {
             lsp_detect_path: None,
             agent_log_dir: None,
             themes_dir: None,
+            vscode_server: None,
+            vscode_node: None,
+            vscode_extensions_dir: None,
+            vscode_user_data_dir: None,
+            vscode_vsix_dir: None,
+            vscode_server_port: 0,
+            vscode_lsp_port: 0,
+            browser_extension_host: false,
+            vscode_gallery_url: crate::config::DEFAULT_GALLERY_URL.to_string(),
             command: vec![],
         }
     }
@@ -1260,6 +1425,196 @@ mod tests {
         let _ = tokio::fs::remove_dir_all(&root).await;
     }
 
+    /// Register a second project and return its identifier.
+    async fn register_project(app: &Router, path: &std::path::Path) -> String {
+        let request = Request::builder()
+            .method("POST")
+            .uri("/api/projects")
+            .header("content-type", "application/json")
+            .body(Body::from(format!("{{\"path\":\"{}\"}}", path.display())))
+            .unwrap();
+        let (status, json, _) = json_response(app, request).await;
+        assert_eq!(status, StatusCode::CREATED);
+        json["id"].as_str().unwrap().to_string()
+    }
+
+    /// A root with one file, and a second, separate root with another — the
+    /// second project is a peer of the first, not a directory inside it.
+    async fn two_project_roots() -> (PathBuf, PathBuf) {
+        let root = temp_root().await;
+        tokio::fs::write(root.join("default.txt"), b"default")
+            .await
+            .unwrap();
+        let second = temp_root().await;
+        tokio::fs::write(second.join("second.txt"), b"second")
+            .await
+            .unwrap();
+        (root, second)
+    }
+
+    /// Remove both project roots.
+    async fn remove_project_roots(root: &PathBuf, second: &PathBuf) {
+        let _ = tokio::fs::remove_dir_all(root).await;
+        let _ = tokio::fs::remove_dir_all(second).await;
+    }
+
+    #[tokio::test]
+    async fn a_file_request_resolves_against_the_named_project() {
+        let (root, second) = two_project_roots().await;
+        let config = config_for(Some(root.clone()), "", None);
+        let app = build_app(config).await.unwrap();
+        let project = register_project(&app, &second).await;
+
+        // The named project serves its own root.
+        let request = Request::builder()
+            .uri(format!("/api/files/tree?project={project}"))
+            .body(Body::empty())
+            .unwrap();
+        let (status, json, _) = json_response(&app, request).await;
+        assert_eq!(status, StatusCode::OK);
+        let names = json["entries"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|entry| entry["name"].as_str().unwrap().to_string())
+            .collect::<Vec<_>>();
+        assert_eq!(names, vec!["second.txt".to_string()]);
+
+        // An unnamed request keeps the default project's root.
+        let request = Request::builder()
+            .uri("/api/files/tree")
+            .body(Body::empty())
+            .unwrap();
+        let (status, json, _) = json_response(&app, request).await;
+        assert_eq!(status, StatusCode::OK);
+        let names = json["entries"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|entry| entry["name"].as_str().unwrap().to_string())
+            .collect::<Vec<_>>();
+        assert_eq!(names, vec!["default.txt".to_string()]);
+
+        remove_project_roots(&root, &second).await;
+    }
+
+    #[tokio::test]
+    async fn an_unknown_project_is_refused() {
+        let (root, second) = two_project_roots().await;
+        let config = config_for(Some(root.clone()), "", None);
+        let app = build_app(config).await.unwrap();
+
+        let request = Request::builder()
+            .uri("/api/files/tree?project=nope")
+            .body(Body::empty())
+            .unwrap();
+        let (status, json, _) = json_response(&app, request).await;
+        assert_eq!(status, StatusCode::NOT_FOUND);
+        assert_eq!(json["error"], "unknown_project");
+
+        remove_project_roots(&root, &second).await;
+    }
+
+    #[tokio::test]
+    async fn the_file_root_endpoint_reports_the_named_project() {
+        let (root, second) = two_project_roots().await;
+        let config = config_for(Some(root.clone()), "", None);
+        let app = build_app(config).await.unwrap();
+        let project = register_project(&app, &second).await;
+
+        let request = Request::builder()
+            .uri(format!("/api/files/root?project={project}"))
+            .body(Body::empty())
+            .unwrap();
+        let (status, json, _) = json_response(&app, request).await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(
+            json["path"].as_str().unwrap(),
+            tokio::fs::canonicalize(&second)
+                .await
+                .unwrap()
+                .to_str()
+                .unwrap()
+        );
+
+        // Without a project the default project's root is reported.
+        let request = Request::builder()
+            .uri("/api/files/root")
+            .body(Body::empty())
+            .unwrap();
+        let (status, json, _) = json_response(&app, request).await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(
+            json["path"].as_str().unwrap(),
+            tokio::fs::canonicalize(&root)
+                .await
+                .unwrap()
+                .to_str()
+                .unwrap()
+        );
+
+        remove_project_roots(&root, &second).await;
+    }
+
+    #[tokio::test]
+    async fn file_operations_resolve_against_the_named_project() {
+        let (root, second) = two_project_roots().await;
+        let config = config_for(Some(root.clone()), "", None);
+        let app = build_app(config).await.unwrap();
+        let project = register_project(&app, &second).await;
+
+        // The text endpoint reads the named project's file.
+        let request = Request::builder()
+            .uri(format!("/api/files/text?path=second.txt&project={project}"))
+            .body(Body::empty())
+            .unwrap();
+        let (status, json, _) = json_response(&app, request).await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(json["content"], "second");
+
+        // The same relative path in the default project names another file —
+        // and here it does not exist at all.
+        let request = Request::builder()
+            .uri("/api/files/text?path=second.txt")
+            .body(Body::empty())
+            .unwrap();
+        let (status, _json, _) = json_response(&app, request).await;
+        assert_eq!(status, StatusCode::NOT_FOUND);
+
+        // The name search scopes to the named project.
+        let request = Request::builder()
+            .uri(format!("/api/files/search?name=second&project={project}"))
+            .body(Body::empty())
+            .unwrap();
+        let (status, json, _) = json_response(&app, request).await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(json["files"].as_array().unwrap().len(), 1);
+
+        // The content search scopes to the named project too.
+        let request = Request::builder()
+            .uri(format!(
+                "/api/files/content/search?query=second&project={project}"
+            ))
+            .body(Body::empty())
+            .unwrap();
+        let (status, json, _) = json_response(&app, request).await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(json["files"].as_array().unwrap().len(), 1);
+
+        // A mutation lands inside the named project.
+        let request = Request::builder()
+            .method("POST")
+            .uri(format!("/api/files/mkdir?path=made&project={project}"))
+            .body(Body::empty())
+            .unwrap();
+        let (status, _json, _) = json_response(&app, request).await;
+        assert_eq!(status, StatusCode::OK);
+        assert!(second.join("made").is_dir());
+        assert!(!root.join("made").exists());
+
+        remove_project_roots(&root, &second).await;
+    }
+
     #[tokio::test]
     async fn file_watch_route_works_with_file_root_and_base_path() {
         let root = temp_root().await;
@@ -1383,16 +1738,18 @@ mod tests {
             )),
             sessions,
             hostname: "test".to_string(),
-            file_service: Some(std::sync::Arc::new(
-                crate::FileService::new(&root, 1024, 1024).await.unwrap(),
+            projects: Some(std::sync::Arc::new(
+                crate::projects::ProjectRegistry::new(&root, std::path::Path::new("/"), 1024, 1024)
+                    .await
+                    .unwrap(),
             )),
-            git_service: None,
             theme_catalog: None,
             agents: std::sync::Arc::new(crate::agent::AgentManager::new(
                 crate::config::EngineRegistry::default(),
                 root.join("agent-runs"),
             )),
             lsp: std::sync::Arc::new(crate::lsp::LspRegistry::default()),
+            vscode: std::sync::Arc::new(crate::vscode::Manager::new(&Config::test_default())),
             watch_registry: registry.clone(),
         };
         let app = crate::app_router(config, state);
@@ -1445,6 +1802,87 @@ mod tests {
         );
 
         let _ = tokio::fs::remove_dir_all(&root).await;
+    }
+
+    #[tokio::test]
+    async fn a_watch_under_a_second_project_maps_events_through_its_own_root() {
+        let (root, second) = two_project_roots().await;
+        let config = std::sync::Arc::new(config_for(Some(root.clone()), "", None));
+        let registry = std::sync::Arc::new(crate::WatchRegistry::new());
+        let sessions = crate::session::SessionManager::new(100, None, None);
+        let state = crate::AppState {
+            snapshot_dir: root.clone(),
+            config: config.clone(),
+            captures: std::sync::Arc::new(crate::snapshot::capture::state::CaptureManager::new(
+                sessions.clone(),
+            )),
+            sessions,
+            hostname: "test".to_string(),
+            projects: Some(std::sync::Arc::new(
+                crate::projects::ProjectRegistry::new(&root, std::path::Path::new("/"), 1024, 1024)
+                    .await
+                    .unwrap(),
+            )),
+            theme_catalog: None,
+            agents: std::sync::Arc::new(crate::agent::AgentManager::new(
+                crate::config::EngineRegistry::default(),
+                root.join("agent-runs"),
+            )),
+            lsp: std::sync::Arc::new(crate::lsp::LspRegistry::default()),
+            vscode: std::sync::Arc::new(crate::vscode::Manager::new(&Config::test_default())),
+            watch_registry: registry.clone(),
+        };
+        let app = crate::app_router(config, state);
+        let project = register_project(&app, &second).await;
+
+        // One watch on the default project, one on the second project.
+        let request = Request::builder()
+            .uri("/api/files/watch")
+            .body(Body::empty())
+            .unwrap();
+        let response = app.clone().oneshot(request).await.unwrap();
+        assert_eq!(response.status(), StatusCode::OK);
+        let mut default_stream = response.into_body().into_data_stream();
+
+        let request = Request::builder()
+            .uri(format!("/api/files/watch?project={project}"))
+            .body(Body::empty())
+            .unwrap();
+        let response = app.clone().oneshot(request).await.unwrap();
+        assert_eq!(response.status(), StatusCode::OK);
+        let mut second_stream = response.into_body().into_data_stream();
+
+        assert_eq!(
+            registry.watch_count(),
+            2,
+            "each project root keeps its own native watcher"
+        );
+
+        // A write inside the second project arrives on its stream, with the
+        // path relative to that project's root.
+        tokio::fs::write(second.join("watched.txt"), b"hi")
+            .await
+            .unwrap();
+        let chunk = tokio::time::timeout(std::time::Duration::from_secs(10), second_stream.next())
+            .await
+            .expect("watch event should be delivered")
+            .unwrap()
+            .unwrap();
+        let text = String::from_utf8(chunk.to_vec()).unwrap();
+        assert!(text.contains("watched.txt"), "{text}");
+        assert!(text.contains("\"kind\":\"create\""), "{text}");
+
+        // The default project's stream stays quiet about the other project.
+        let result =
+            tokio::time::timeout(std::time::Duration::from_secs(2), default_stream.next()).await;
+        assert!(
+            result.is_err(),
+            "a write in another project must not reach this project's stream"
+        );
+
+        drop(default_stream);
+        drop(second_stream);
+        remove_project_roots(&root, &second).await;
     }
 
     #[tokio::test]
@@ -1996,14 +2434,14 @@ mod tests {
                     )),
                     sessions,
                     hostname: "test".to_string(),
-                    file_service: None,
-                    git_service: None,
+                    projects: None,
                     theme_catalog: None,
                     agents: Arc::new(crate::agent::AgentManager::new(
                         crate::config::EngineRegistry::default(),
                         dir.join("agent-runs"),
                     )),
                     lsp: Arc::new(crate::lsp::LspRegistry::default()),
+                    vscode: Arc::new(crate::vscode::Manager::new(&Config::test_default())),
                     watch_registry: Arc::new(crate::WatchRegistry::new()),
                 };
                 app_router(config.clone(), state)
@@ -2120,14 +2558,14 @@ call '{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"finish","a
                 )),
                 sessions: sessions.clone(),
                 hostname: "test".to_string(),
-                file_service: None,
-                git_service: None,
+                projects: None,
                 theme_catalog: None,
                 agents: Arc::new(crate::agent::AgentManager::new(
                     crate::config::EngineRegistry::from_templates(engines),
                     dir.join("agent-runs"),
                 )),
                 lsp: Arc::new(crate::lsp::LspRegistry::default()),
+                vscode: Arc::new(crate::vscode::Manager::new(&Config::test_default())),
                 watch_registry: Arc::new(crate::WatchRegistry::new()),
             };
             let app = app_router(config, state);
@@ -2313,14 +2751,14 @@ call '{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"finish","a
                 )),
                 sessions: sessions.clone(),
                 hostname: "test".to_string(),
-                file_service: None,
-                git_service: None,
+                projects: None,
                 theme_catalog: None,
                 agents: Arc::new(crate::agent::AgentManager::new(
                     crate::config::EngineRegistry::from_templates(engines),
                     dir.join("agent-runs"),
                 )),
                 lsp: Arc::new(crate::lsp::LspRegistry::default()),
+                vscode: Arc::new(crate::vscode::Manager::new(&Config::test_default())),
                 watch_registry: Arc::new(crate::WatchRegistry::new()),
             };
             let app = app_router(config, state);

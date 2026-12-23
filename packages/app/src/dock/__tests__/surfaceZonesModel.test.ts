@@ -1,5 +1,9 @@
 import { beforeEach, describe, expect, test } from "vitest";
 import {
+  parkSurfaceOnLeftRail,
+  returnSurfaceToZone,
+} from "../controller/LeftRailController";
+import {
   activateInstance,
   activateSurface,
   activeSurfaceOfZone,
@@ -12,6 +16,7 @@ import {
   homeInstance,
   hostOfTab,
   hostTabs,
+  isRegisteredSurface,
   isZoneOpen,
   litSurfaces,
   moveSurfaceToZone,
@@ -31,6 +36,7 @@ import {
   zoneActiveInstance,
   zoneOfSurface,
 } from "../controller/SurfaceZonesController";
+import { isLeftRailMember } from "../surface/leftRailMembership";
 import {
   registerSidebarPanel,
   resetSidebarRegistry,
@@ -79,7 +85,6 @@ describe("surfaceZonesStore initial state", () => {
     const state = getSurfaceZonesState();
     expect(isZoneOpen(state, "right")).toBe(true);
     expect(activeSurfaceOfZone(state, "right")).toBe("info");
-    expect(isZoneOpen(state, "left")).toBe(false);
     expect(isZoneOpen(state, "bottom")).toBe(false);
   });
 
@@ -122,10 +127,10 @@ describe("surfaceZonesStore actions", () => {
   test("two zones can be open at once, one surface each", () => {
     registerPanels();
     activateSurface("info");
-    moveSurfaceToZone("files", "left");
+    moveSurfaceToZone("files", "bottom");
     const state = getSurfaceZonesState();
     expect(activeSurfaceOfZone(state, "right")).toBe("info");
-    expect(activeSurfaceOfZone(state, "left")).toBe("files");
+    expect(activeSurfaceOfZone(state, "bottom")).toBe("files");
     expect(litSurfaces(state)).toEqual(new Set(["info", "files"]));
   });
 
@@ -146,21 +151,21 @@ describe("surfaceZonesStore actions", () => {
 
   test("toggleZone on a zone with no surfaces placed stays closed", () => {
     registerPanels();
-    toggleZone("left");
-    expect(isZoneOpen(getSurfaceZonesState(), "left")).toBe(false);
+    toggleZone("bottom");
+    expect(isZoneOpen(getSurfaceZonesState(), "bottom")).toBe(false);
   });
 
   test("toggleZone falls forward when the remembered surface moved away", () => {
     registerPanels();
     activateSurface("info");
-    moveSurfaceToZone("info", "left");
+    moveSurfaceToZone("info", "bottom");
     // The right zone closed when its active surface moved; reopening falls
     // forward to the next surface placed there.
     toggleZone("right");
     const state = getSurfaceZonesState();
     expect(isZoneOpen(state, "right")).toBe(true);
     expect(activeSurfaceOfZone(state, "right")).toBe("files");
-    expect(activeSurfaceOfZone(state, "left")).toBe("info");
+    expect(activeSurfaceOfZone(state, "bottom")).toBe("info");
   });
 
   test("toggleSurface closes the zone when the surface is shown there", () => {
@@ -180,20 +185,20 @@ describe("surfaceZonesStore actions", () => {
   test("moving the active surface of an open zone closes the source zone", () => {
     registerPanels();
     activateSurface("info");
-    moveSurfaceToZone("info", "left");
+    moveSurfaceToZone("info", "bottom");
     const state = getSurfaceZonesState();
     expect(isZoneOpen(state, "right")).toBe(false);
-    expect(isZoneOpen(state, "left")).toBe(true);
-    expect(activeSurfaceOfZone(state, "left")).toBe("info");
+    expect(isZoneOpen(state, "bottom")).toBe(true);
+    expect(activeSurfaceOfZone(state, "bottom")).toBe("info");
   });
 
   test("moving a surface the source zone is not showing leaves the source open", () => {
     registerPanels();
     activateSurface("info");
-    moveSurfaceToZone("files", "left");
+    moveSurfaceToZone("files", "bottom");
     const state = getSurfaceZonesState();
     expect(activeSurfaceOfZone(state, "right")).toBe("info");
-    expect(activeSurfaceOfZone(state, "left")).toBe("files");
+    expect(activeSurfaceOfZone(state, "bottom")).toBe("files");
   });
 
   test("moving to the zone the surface already lives in activates it there", () => {
@@ -214,11 +219,11 @@ describe("surfaceZonesStore actions", () => {
 
   test("placement follows moves and never stores the default zone", () => {
     registerPanels();
-    moveSurfaceToZone("files", "left");
+    moveSurfaceToZone("files", "bottom");
     let state = getSurfaceZonesState();
-    expect(zoneOfSurface(state, "files")).toBe("left");
-    expect(state.placement.files).toBe("left");
-    expect(surfacesInZone(state, "left")).toEqual(["files"]);
+    expect(zoneOfSurface(state, "files")).toBe("bottom");
+    expect(state.placement.files).toBe("bottom");
+    expect(surfacesInZone(state, "bottom")).toEqual(["files"]);
 
     moveSurfaceToZone("files", "right");
     state = getSurfaceZonesState();
@@ -271,8 +276,8 @@ describe("surfaceZonesStore actions", () => {
 
   test("expanding does nothing on a closed zone, and closing clears expanded", () => {
     registerPanels();
-    toggleZoneExpanded("left");
-    expect(getSurfaceZonesState().zones.left.expanded).toBe(false);
+    toggleZoneExpanded("bottom");
+    expect(getSurfaceZonesState().zones.bottom.expanded).toBe(false);
 
     activateSurface("info");
     toggleZoneExpanded("right");
@@ -294,7 +299,7 @@ describe("surfaceZonesStore actions", () => {
     registerPanels();
     activateSurface("sessions");
     activateSurface("ghost");
-    moveSurfaceToZone("ghost", "left");
+    moveSurfaceToZone("ghost", "bottom");
     const state = getSurfaceZonesState();
     expect(activeSurfaceOfZone(state, "right")).toBe("info");
     expect(state.placement).toEqual({});
@@ -347,15 +352,13 @@ describe("surfaceZonesStore tab model", () => {
         version: 2,
         placement: { editor: "bottom" },
         zones: {
-          left: { ...CLOSED_ZONE_VIEW },
           right: { ...CLOSED_ZONE_VIEW },
           bottom: { ...CLOSED_ZONE_VIEW },
         },
         sizes: {},
         hostSizes: {},
-        tabs: { left: [], right: [], bottom: [], center: [], float: [] },
+        tabs: { right: [], bottom: [], center: [], float: [] },
         activeTab: {
-          left: null,
           right: null,
           bottom: null,
           center: null,
@@ -510,11 +513,11 @@ describe("surfaceZonesStore tab model", () => {
     expect(isZoneOpen(state, "right")).toBe(true);
     expect(activeSurfaceOfZone(state, "right")).toBe("info");
 
-    openSurface(E, "b.ts", { home: "left" });
+    openSurface(E, "b.ts", { home: "bottom" });
     closeInstance(E, "b.ts");
     state = getSurfaceZonesState();
-    // The left zone holds no panel surface: it closes.
-    expect(isZoneOpen(state, "left")).toBe(false);
+    // The bottom zone holds no panel surface: it closes.
+    expect(isZoneOpen(state, "bottom")).toBe(false);
   });
 
   test("hasZonedTab follows zone-homed tabs, not center ones", () => {
@@ -562,7 +565,6 @@ describe("surfaceZonesStore tab model", () => {
         version: 2,
         placement: {},
         zones: {
-          left: { ...CLOSED_ZONE_VIEW },
           right: { isOpen: true, expanded: false, activeSurface: "editor" },
           bottom: { ...CLOSED_ZONE_VIEW },
         },
@@ -583,6 +585,68 @@ describe("surfaceZonesStore tab model", () => {
     expect(tabIdsOf("right")).toEqual([`${E}::a.ts`, `${D}::b`]);
     expect(zoneActiveInstance(state, "right")?.id).toBe("a.ts");
     expect(state.activeTab.bottom).toBeNull();
-    expect(tabIdsOf("left")).toEqual([]);
+    expect(tabIdsOf("bottom")).toEqual([]);
+  });
+});
+
+describe("left-rail park and return", () => {
+  test("parking drops the surface from the layout and closes the zone showing it", () => {
+    registerPanels();
+    moveSurfaceToZone("files", "bottom");
+    setSurfaceSize("files", { width: 420 });
+
+    expect(parkSurfaceOnLeftRail("files")).toBe(true);
+
+    const state = getSurfaceZonesState();
+    expect(isLeftRailMember("files")).toBe(true);
+    // No zone claims it and none can open on it.
+    expect(isRegisteredSurface("files")).toBe(false);
+    expect(state.placement.files).toBeUndefined();
+    expect(isZoneOpen(state, "bottom")).toBe(false);
+    expect(activeSurfaceOfZone(state, "bottom")).toBeNull();
+    // Its remembered size stays for the return.
+    expect(sizeOfSurface(state, "files")).toEqual({ width: 420 });
+  });
+
+  test("a parked panel keeps its size across a reload", () => {
+    registerPanels();
+    setSurfaceSize("git", { width: 380 });
+    parkSurfaceOnLeftRail("git");
+
+    resetSurfaceZonesStoreForTests();
+
+    expect(sizeOfSurface(getSurfaceZonesState(), "git")).toEqual({
+      width: 380,
+    });
+  });
+
+  test("the rail refuses instance surfaces and unknown ids", () => {
+    registerPanels();
+    expect(parkSurfaceOnLeftRail(EDITOR_SURFACE_ID)).toBe(false);
+    expect(parkSurfaceOnLeftRail("nope")).toBe(false);
+    expect(isLeftRailMember(EDITOR_SURFACE_ID)).toBe(false);
+  });
+
+  test("returning a parked panel places it in the chosen zone, which opens on it", () => {
+    registerPanels();
+    setSurfaceSize("files", { width: 420 });
+    parkSurfaceOnLeftRail("files");
+
+    expect(returnSurfaceToZone("files", "bottom")).toBe(true);
+
+    const state = getSurfaceZonesState();
+    expect(isLeftRailMember("files")).toBe(false);
+    expect(isRegisteredSurface("files")).toBe(true);
+    expect(zoneOfSurface(state, "files")).toBe("bottom");
+    expect(isZoneOpen(state, "bottom")).toBe(true);
+    expect(activeSurfaceOfZone(state, "bottom")).toBe("files");
+    // The zone reopens at the width the panel had.
+    expect(sizeOfSurface(state, "files")).toEqual({ width: 420 });
+  });
+
+  test("returning a panel that was never parked changes nothing", () => {
+    registerPanels();
+    expect(returnSurfaceToZone("git", "bottom")).toBe(false);
+    expect(zoneOfSurface(getSurfaceZonesState(), "git")).toBe("right");
   });
 });

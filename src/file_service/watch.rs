@@ -1066,7 +1066,7 @@ pub async fn watch_handler(
     State(state): State<AppState>,
     Query(query): Query<WatchQuery>,
 ) -> Response {
-    let service = match service(&state) {
+    let service = match service(&state, query.project.as_deref()) {
         Ok(value) => value,
         Err(response) => return response,
     };

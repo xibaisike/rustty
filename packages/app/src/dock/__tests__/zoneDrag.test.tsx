@@ -6,7 +6,6 @@ import {
   homeInstance,
   hostOfTab,
   isZoneOpen,
-  moveSurfaceToZone,
   openSurface,
   resetSurfaceZonesStoreForTests,
   zoneOfSurface,
@@ -23,7 +22,10 @@ import {
   type SidebarPanelDef,
 } from "../surface/SidebarRegistry";
 import { EDITOR_SURFACE_ID } from "../surface/surfaceInstances";
-import { HOSTED_DROP_TARGETS } from "../zone/zoneDropTargets";
+import {
+  HOSTED_DROP_TARGETS,
+  ZONED_DROP_TARGETS,
+} from "../zone/zoneDropTargets";
 
 /**
  * The gesture against a stubbed workspace: jsdom's getBoundingClientRect is
@@ -45,9 +47,9 @@ const makeLeftPanel = (id: string): SidebarPanelDef => ({
 });
 
 // Row: x 300–1700; dock column: x 700–1300 (full height). The targets tile
-// the row evenly: left x 300–650 and right x 1350–1700 at full height, the
-// middle (x 650–1350) split at y 450 into the center above and the bottom
-// below.
+// the row evenly: the right x 1350–1700 at full height, the middle
+// (x 650–1350) split at y 450 into the center above and the bottom below.
+// The left quarter (x 300–650) is the left rail's drop target.
 const ROW_RECT = { left: 300, top: 50, width: 1400, height: 800 };
 const DOCK_RECT = { left: 700, top: 50, width: 600, height: 800 };
 
@@ -72,8 +74,6 @@ function stubWorkspaceRects() {
       const zone = this.getAttribute("data-context-zone");
       if (attr !== null) return asRect(ROW_RECT);
       if (dock !== null) return asRect(DOCK_RECT);
-      if (zone === "left")
-        return asRect({ left: 300, top: 50, width: 400, height: 800 });
       if (zone === "right")
         return asRect({ left: 1300, top: 50, width: 400, height: 800 });
       if (zone === "bottom")
@@ -86,9 +86,6 @@ function stubWorkspaceRects() {
 function WorkspaceHarness() {
   return (
     <div data-workspace-row>
-      <div data-context-zone="left" data-context-panel-open="false">
-        <div data-zone-card />
-      </div>
       <div data-workspace-dock>
         <div data-context-zone="bottom" data-context-panel-open="false">
           <div data-zone-card />
@@ -139,15 +136,12 @@ describe("zone drag gesture", () => {
     pointerAt(10, 100);
     expect(getZoneDragState().drag).toBeNull();
 
-    // Outside: the three zones plus the float card appear (even quarters of
-    // the row — a rail drag never offers the center).
+    // Outside: the two zones plus the float card appear (even quarters of
+    // the row — a plain rail drag never offers the center or the rail).
     pointerAt(1500, 100);
     const drag = getZoneDragState().drag;
     expect(drag).not.toBeNull();
     expect(drag!.from).toBe("right");
-    expect(
-      document.querySelector('[data-zone-drop-target="left"]'),
-    ).not.toBeNull();
     expect(
       document.querySelector('[data-zone-drop-target="right"]'),
     ).not.toBeNull();
@@ -157,15 +151,18 @@ describe("zone drag gesture", () => {
     expect(
       document.querySelector('[data-zone-drop-target="float"]'),
     ).not.toBeNull();
-
-    // Hovering the left target lights only it.
-    pointerAt(400, 300);
-    expect(getZoneDragState().hovered).toBe("left");
     expect(
-      document.querySelector('[data-zone-drop-target="left"]')!.className,
-    ).toContain("ttyd-zone-drop__target--active");
+      document.querySelector('[data-zone-drop-target="left-rail"]'),
+    ).toBeNull();
+
+    // Hovering the right target lights only it.
+    pointerAt(1500, 300);
+    expect(getZoneDragState().hovered).toBe("right");
     expect(
       document.querySelector('[data-zone-drop-target="right"]')!.className,
+    ).toContain("ttyd-zone-drop__target--active");
+    expect(
+      document.querySelector('[data-zone-drop-target="bottom"]')!.className,
     ).not.toContain("ttyd-zone-drop__target--active");
 
     act(() => {
@@ -173,6 +170,57 @@ describe("zone drag gesture", () => {
     });
     expect(getZoneDragState().drag).toBeNull();
     expect(document.querySelector("[data-zone-drop]")).toBeNull();
+  });
+
+  test("a panel drag that offers the left rail paints it over the vacated quarter", () => {
+    render(<WorkspaceHarness />);
+    const onDrop = vi.fn();
+    const gesture = startZoneDragGesture(
+      {
+        surfaceId: "info",
+        label: "Info",
+        from: "right",
+        hosts: [...ZONED_DROP_TARGETS, "left-rail"],
+        onDrop,
+      },
+      (point) => point.x > 100,
+    );
+
+    pointerAt(1500, 100);
+    expect(
+      document.querySelector('[data-zone-drop-target="left-rail"]'),
+    ).not.toBeNull();
+
+    pointerAt(400, 300);
+    expect(getZoneDragState().hovered).toBe("left-rail");
+    expect(
+      document.querySelector('[data-zone-drop-target="left-rail"]')!.className,
+    ).toContain("ttyd-zone-drop__target--active");
+
+    expect(gesture.finish()).toBe(true);
+    expect(onDrop).toHaveBeenCalledWith("left-rail");
+  });
+
+  test("a tab drag never offers the left rail", () => {
+    render(<WorkspaceHarness />);
+    openSurface(EDITOR_SURFACE_ID, "a.ts", { home: "right" });
+    startZoneDragGesture(
+      {
+        surfaceId: `${EDITOR_SURFACE_ID}::a.ts`,
+        label: "a.ts",
+        from: "right",
+        hosts: HOSTED_DROP_TARGETS,
+        onDrop: () => {},
+      },
+      (point) => point.x > 100,
+    );
+
+    pointerAt(1500, 100);
+    expect(
+      document.querySelector('[data-zone-drop-target="left-rail"]'),
+    ).toBeNull();
+    pointerAt(400, 300);
+    expect(getZoneDragState().hovered).toBeNull();
   });
 
   test("the float target dispatches the drop to its source override", () => {
@@ -209,15 +257,15 @@ describe("zone drag gesture", () => {
       { surfaceId: "info", label: "Info", from: "right" },
       (point) => point.x > 100,
     );
-    // Drag out and drop on the left target.
+    // Drag out and drop on the bottom target.
     pointerAt(1500, 100);
-    pointerAt(400, 300);
+    pointerAt(1000, 700);
     const landed = gesture.finish();
 
     expect(landed).toBe(true);
     const after = getSurfaceZonesState();
-    expect(zoneOfSurface(after, "info")).toBe("left");
-    expect(isZoneOpen(after, "left")).toBe(true);
+    expect(zoneOfSurface(after, "info")).toBe("bottom");
+    expect(isZoneOpen(after, "bottom")).toBe(true);
     // The right zone closed with the surface that left it.
     expect(isZoneOpen(after, "right")).toBe(false);
     expect(rightWasOpen).toBe(true);
@@ -244,7 +292,6 @@ describe("zone drag gesture", () => {
     const after = getSurfaceZonesState();
     expect(zoneOfSurface(after, "info")).toBe(zoneOfSurface(before, "info"));
     expect(isZoneOpen(after, "right")).toBe(true);
-    expect(isZoneOpen(after, "left")).toBe(false);
     expect(isZoneOpen(after, "bottom")).toBe(false);
   });
 
@@ -279,7 +326,9 @@ describe("zone drag gesture", () => {
         from: "right",
         hosts: HOSTED_DROP_TARGETS,
         onDrop: (host) => {
-          if (host !== "float") homeInstance(EDITOR_SURFACE_ID, "a.ts", host);
+          if (host !== "float" && host !== "left-rail") {
+            homeInstance(EDITOR_SURFACE_ID, "a.ts", host);
+          }
         },
       },
       (point) => point.x > 100,
@@ -314,7 +363,9 @@ describe("zone drag gesture", () => {
         from: "right",
         hosts: HOSTED_DROP_TARGETS,
         onDrop: (host) => {
-          if (host !== "float") homeInstance(EDITOR_SURFACE_ID, "a.ts", host);
+          if (host !== "float" && host !== "left-rail") {
+            homeInstance(EDITOR_SURFACE_ID, "a.ts", host);
+          }
         },
       },
       (point) => point.x > 100,

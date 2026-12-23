@@ -140,7 +140,7 @@ export async function moveNotebookTab(
   page: Page,
   host: string,
   docPath: string,
-  menuLabel: 'Move to center' | 'Move to left zone' | 'Move to right zone' | 'Move to bottom zone',
+  menuLabel: 'Move to center' | 'Move to right zone' | 'Move to bottom zone',
 ): Promise<void> {
   await notebookTab(page, host, docPath).click({ button: 'right' });
   await page.getByRole('menuitem', { name: menuLabel }).click();

@@ -1,5 +1,10 @@
 import { useEffect } from "react";
 import { useActiveSession } from "../../dock/controller/ActiveSessionController";
+import {
+  DEFAULT_PROJECT_ID,
+  projectOwningPath,
+  useProjects,
+} from "../../projects/ProjectsController";
 import { WatchHub } from "../filesystem/WatchHub";
 import { isGitWatchEvent } from "./GitPanel";
 import type { GitQuerySnapshot } from "../../models/GitQueryModel";
@@ -19,6 +24,12 @@ export function useSharedGitRepository(): GitQuerySnapshot {
   const cwd = activeSessionId ? cwdBySession.get(activeSessionId) : undefined;
   const store = sharedGitQueryStore();
   const snapshot = useGitQuery(store);
+  // The repository path the Git service reports is relative to the project
+  // that owns the session's working directory, so the watch names that
+  // project; the active project is the fallback when no project owns it.
+  const { activeId, projects } = useProjects();
+  const watchProject =
+    projectOwningPath(projects, cwd)?.id ?? activeId ?? DEFAULT_PROJECT_ID;
 
   useEffect(() => {
     store.setContext(
@@ -32,6 +43,7 @@ export function useSharedGitRepository(): GitQuerySnapshot {
   useEffect(() => {
     if (!repository) return;
     const hub = new WatchHub(
+      watchProject,
       repository,
       (event) => {
         if (isGitWatchEvent(event)) store.invalidate();
@@ -41,7 +53,7 @@ export function useSharedGitRepository(): GitQuerySnapshot {
     );
     hub.start();
     return () => hub.close();
-  }, [repository, store]);
+  }, [repository, watchProject, store]);
 
   return snapshot;
 }

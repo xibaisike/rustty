@@ -15,6 +15,7 @@ import { openFile } from "../../dock/fileActions";
 import { createSession, openTerminalSession } from "../../dock/sessionActions";
 import { NOTEBOOK_SURFACE_ID } from "../../dock/surface/surfaceInstances";
 import { requestFolderSearch } from "../../files/searchScope";
+import { DEFAULT_PROJECT_ID, useProjects } from "../../projects/ProjectsController";
 import { useResolvedIconTheme } from "../../theme";
 import { apiUrl } from "../../utils/apiUrl";
 import {
@@ -100,6 +101,15 @@ export function FileExplorerPanel() {
     ? cwdBySession.get(activeSessionId)
     : undefined;
 
+  // The explorer's root is the active project: every request names it, and
+  // a switch re-roots the tree (the effect below drops the old tree and the
+  // old watch).
+  const { activeId, projects } = useProjects();
+  const project = activeId ?? DEFAULT_PROJECT_ID;
+  const activeProject = projects.find((entry) => entry.id === project);
+  const projectLabel =
+    activeProject?.alias || activeProject?.path || project;
+
   useEffect(() => {
     const controller = new AbortController();
     if (!activeCwd) {
@@ -107,7 +117,9 @@ export function FileExplorerPanel() {
       return () => controller.abort();
     }
     setNavigation({ root: "", outside: false, loading: true });
-    void resolveFileNavigation(activeCwd, { signal: controller.signal })
+    void resolveFileNavigation(project, activeCwd, {
+      signal: controller.signal,
+    })
       .then((result) => {
         if (result.state === "outsideWorkspace")
           setNavigation({ root: "", outside: true, loading: false });
@@ -125,7 +137,7 @@ export function FileExplorerPanel() {
         });
       });
     return () => controller.abort();
-  }, [activeCwd]);
+  }, [activeCwd, project]);
 
   // Reset the store to the resolved root, preload it, and watch the
   // workspace for changes to keep the tree fresh.
@@ -135,6 +147,7 @@ export function FileExplorerPanel() {
     setWatchError(false);
     void load(navigation.root);
     const hub = new WatchHub(
+      project,
       navigation.root,
       (event) => invalidateForEvent(event),
       () => setWatchError(true),
@@ -145,7 +158,14 @@ export function FileExplorerPanel() {
     );
     hub.start();
     return () => hub.close();
-  }, [navigation.loading, navigation.root, reset, load, invalidateForEvent]);
+  }, [
+    navigation.loading,
+    navigation.root,
+    project,
+    reset,
+    load,
+    invalidateForEvent,
+  ]);
 
   const refresh = useCallback(() => {
     for (const path of expanded) void load(path, { force: true });
@@ -163,7 +183,9 @@ export function FileExplorerPanel() {
       target ? `${target}/${file.name}` : file.name,
     );
     const response = await fetch(
-      apiUrl(`/api/files/upload?path=${encodeURIComponent(path)}&mkdir=1`),
+      apiUrl(
+        `/api/files/upload?project=${encodeURIComponent(project)}&path=${encodeURIComponent(path)}&mkdir=1`,
+      ),
       { method: "POST", body: file },
     );
     if (!response.ok) throw new Error(`Upload failed: ${response.status}`);
@@ -263,7 +285,7 @@ export function FileExplorerPanel() {
         }
         const newPath = joinPath(parent, name);
         try {
-          await renameWorkspacePath(target, newPath);
+          await renameWorkspacePath(project, target, newPath);
         } catch (error) {
           setEditing({ ...editing, error: errorText(error, "Rename failed") });
           return;
@@ -288,9 +310,11 @@ export function FileExplorerPanel() {
       const newPath = joinPath(parent, name);
       try {
         if (editing.mode === "create-file") {
-          await uploadWorkspaceFile(newPath, "", { createOnly: true });
+          await uploadWorkspaceFile(project, newPath, "", {
+            createOnly: true,
+          });
         } else {
-          await createWorkspaceDirectory(newPath);
+          await createWorkspaceDirectory(project, newPath);
         }
       } catch (error) {
         setEditing({ ...editing, error: errorText(error, "Create failed") });
@@ -317,7 +341,7 @@ export function FileExplorerPanel() {
       if (!ok) return;
       setActionError(null);
       try {
-        await deleteWorkspacePath(dir, { recursive: true });
+        await deleteWorkspacePath(project, dir, { recursive: true });
         model.pruneUnder(dir);
         void load(parentOf(dir), { force: true });
       } catch (error) {
@@ -437,7 +461,7 @@ export function FileExplorerPanel() {
           label: "Download",
           onSelect: () => {
             const anchor = document.createElement("a");
-            anchor.href = createFileDownloadUrl(node.path);
+            anchor.href = createFileDownloadUrl(project, node.path);
             anchor.download = "";
             anchor.click();
           },
@@ -608,7 +632,7 @@ export function FileExplorerPanel() {
       </div>
       {navigation.outside && (
         <div className="filesystem-cwd-warning m-2 rounded-md border px-2 py-1 typography-micro text-[color:var(--status-warning)]">
-          Current cwd is outside file_root
+          Current cwd is outside {projectLabel}
         </div>
       )}
       {watchError && (

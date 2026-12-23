@@ -5,6 +5,7 @@ import {
   type ZoneDragSnapshot,
 } from "../models/ZoneDragModel";
 import {
+  computeLeftRailDropTarget,
   computeZoneDropTargets,
   hitTestZoneDropTargets,
   ZONED_DROP_TARGETS,
@@ -21,11 +22,11 @@ import { moveSurfaceToZone, type SurfaceZone } from "./SurfaceZonesController";
  * once when the drag starts and only the hovered one changes while it runs;
  * nothing reflows until the drop, which runs the drag's drop action once.
  *
- * Rail-icon drags offer the three zones (panels and whole surfaces live in
- * zones, never the center); tab drags offer all four hosts. This module owns
- * everything the model must not: DOM measurement, pointer hit-testing, the
- * window-level gesture follower, and the cross-model default drop
- * (`moveSurfaceToZone` on the shared zone model).
+ * Rail-icon drags offer the two zones (panels and whole surfaces live in
+ * zones, never the center) plus the left rail for panels; tab drags offer all
+ * four hosts. This module owns everything the model must not: DOM
+ * measurement, pointer hit-testing, the window-level gesture follower, and the
+ * cross-model default drop (`moveSurfaceToZone` on the shared zone model).
  *
  * Ownership: one lazily created, app-wide singleton — the drag is started by
  * one component (a rail icon or a tab strip) and painted by another
@@ -112,6 +113,13 @@ export const beginZoneDrag = (
         ? insetLikeCard(all.center)
         : (openZoneCard(host) ?? insetLikeCard(all[host]));
   }
+  if (hosts.includes("left-rail")) {
+    // The rail is not a host seat: its quarter column is measured from the
+    // row, and only the drags that offer it carry it.
+    const rail = computeLeftRailDropTarget(row);
+    targets["left-rail"] = rail;
+    frames["left-rail"] = insetLikeCard(rail);
+  }
   getSharedZoneDragModel().begin({ ...drag, targets, frames });
   return true;
 };
@@ -139,9 +147,9 @@ export const finishZoneDrag = (): boolean => {
   if (drag.onDrop) drag.onDrop(hovered);
   // A drag without an override is a rail icon: it only ever offered zones.
   // Floating needs the shell's presentation store, so it is the source's
-  // business (the drop override); the default does nothing for it.
-  else if (hovered !== "float") {
-    moveSurfaceToZone(drag.surfaceId, hovered as SurfaceZone);
+  // business (the drop override), and so is the left rail.
+  else if (hovered === "right" || hovered === "bottom") {
+    moveSurfaceToZone(drag.surfaceId, hovered);
   }
   return true;
 };

@@ -30,7 +30,7 @@ import { resetZoneHostsForTests } from "../zone/zoneHosts";
 const panel = (
   id: string,
   label = id,
-  defaultZone?: "left" | "right" | "bottom",
+  defaultZone?: "right" | "bottom",
 ): SidebarPanelDef => ({
   id,
   icon: null,
@@ -98,7 +98,7 @@ beforeEach(() => {
   vi.stubGlobal("ResizeObserver", RO);
   registerSidebarPanel(panel("info", "Info"));
   registerSidebarPanel(panel("files", "Files"));
-  registerSidebarPanel(panel("lefty", "Lefty", "left"));
+  registerSidebarPanel(panel("bottomy", "Bottomy", "bottom"));
   registerSidebarPanel(panel("editor", "Editor"));
   registerPaneContent(EDITOR_SURFACE_ID, (id) => (
     <span data-testid="editor-instance">{id}</span>
@@ -151,20 +151,22 @@ describe("zone frame actions", () => {
   test("minimized floating cards share one bar", async () => {
     render(<DockShell />);
     act(() => activateSurface("info"));
-    act(() => activateSurface("lefty"));
+    act(() => activateSurface("bottomy"));
 
     const right = await waitForDockedCard("right");
     fireEvent.click(within(right).getByRole("button", { name: "Float panel" }));
-    const left = await waitForDockedCard("left");
-    fireEvent.click(within(left).getByRole("button", { name: "Float panel" }));
+    const bottom = await waitForDockedCard("bottom");
+    fireEvent.click(
+      within(bottom).getByRole("button", { name: "Float panel" }),
+    );
 
     const rightCard = await waitForFloatingCard("right");
-    const leftCard = await waitForFloatingCard("left");
+    const bottomCard = await waitForFloatingCard("bottom");
     fireEvent.click(
       within(rightCard).getByRole("button", { name: "Minimize panel" }),
     );
     fireEvent.click(
-      within(leftCard).getByRole("button", { name: "Minimize panel" }),
+      within(bottomCard).getByRole("button", { name: "Minimize panel" }),
     );
 
     await waitFor(() => {
@@ -175,7 +177,7 @@ describe("zone frame actions", () => {
       screen.getByRole("button", { name: "Restore panel: Info" }),
     ).toBeTruthy();
     expect(
-      screen.getByRole("button", { name: "Restore panel: Lefty" }),
+      screen.getByRole("button", { name: "Restore panel: Bottomy" }),
     ).toBeTruthy();
   });
 

@@ -12,6 +12,7 @@
  */
 import type { WorkspaceEntry, WorkspaceFilePort } from "@ttyx/xterm-kit";
 
+import { activeProjectId } from "../../projects/projectsStore";
 import { fetchFileTree, resolveFileNavigation } from "../../utils/fileApi";
 
 const PAGE_LIMIT = 500;
@@ -26,7 +27,7 @@ export function createNotebookWorkspaceFilePort(
   const rootFor = (cwd: string): Promise<string> => {
     const cached = roots.get(cwd);
     if (cached !== undefined) return cached;
-    const pending = resolveFileNavigation(cwd).then(
+    const pending = resolveFileNavigation(activeProjectId(), cwd).then(
       (result) => (result.state === "outsideWorkspace" ? "" : result.path),
       // A missing cwd should not kill the menu: list the workspace root.
       () => "",
@@ -42,7 +43,7 @@ export function createNotebookWorkspaceFilePort(
       const entries: WorkspaceEntry[] = [];
       let cursor: string | undefined;
       do {
-        const page = await fetchFileTree(target, {
+        const page = await fetchFileTree(activeProjectId(), target, {
           limit: PAGE_LIMIT,
           cursor,
         });

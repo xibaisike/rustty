@@ -68,6 +68,11 @@ import {
   type TagEntry,
 } from "../../utils/gitApi";
 import { fileGlyphNode, folderGlyphNode } from "../common/ThemeIconImage";
+import {
+  DEFAULT_PROJECT_ID,
+  projectOwningPath,
+  useProjects,
+} from "../../projects/ProjectsController";
 import { WatchHub } from "../filesystem/WatchHub";
 import {
   ChevronRightIcon,
@@ -222,6 +227,12 @@ export function GitPanel() {
   const { activeSessionId, cwdBySession } = useActiveSession();
   const cwd = activeSessionId ? cwdBySession.get(activeSessionId) : undefined;
   const [watchAvailable, setWatchAvailable] = useState(true);
+  // The repository path the Git service reports is relative to the project
+  // that owns the session's working directory, so the watch names that
+  // project; the active project is the fallback when no project owns it.
+  const { activeId, projects } = useProjects();
+  const watchProject =
+    projectOwningPath(projects, cwd)?.id ?? activeId ?? DEFAULT_PROJECT_ID;
 
   const snapshot: GitQuerySnapshot = useMemo(() => {
     if (status === "ready") {
@@ -261,6 +272,7 @@ export function GitPanel() {
     }
     setWatchAvailable(true);
     const hub = new WatchHub(
+      watchProject,
       repository,
       (event) => {
         if (isGitWatchEvent(event)) {
@@ -276,7 +288,7 @@ export function GitPanel() {
     );
     hub.start();
     return () => hub.close();
-  }, [repository, invalidate]);
+  }, [repository, watchProject, invalidate]);
 
   return (
     <GitPanelView

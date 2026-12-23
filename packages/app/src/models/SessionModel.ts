@@ -3,6 +3,8 @@ export interface Session {
   state: "running" | "paused";
   connections: number;
   created_at: number;
+  /** The project that owns the session, or null when none does. */
+  project?: string | null;
 }
 
 export interface SessionSnapshot {
@@ -81,7 +83,8 @@ export class SessionModel {
     } catch (error) {
       this.#emit({
         status: "error",
-        error: error instanceof Error ? error.message : "Failed to fetch sessions",
+        error:
+          error instanceof Error ? error.message : "Failed to fetch sessions",
       });
     }
   }

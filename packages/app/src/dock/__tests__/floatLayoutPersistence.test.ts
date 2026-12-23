@@ -34,7 +34,7 @@ describe("float layout persistence", () => {
       rect: { x: 100, y: 90, width: 500, height: 400 },
       minimized: true,
     });
-    saveZoneCardView("left", {
+    saveZoneCardView("bottom", {
       rect: { x: 40, y: 60, width: 400, height: 300 },
       renamed: "Scratch",
     });
@@ -45,7 +45,7 @@ describe("float layout persistence", () => {
       rect: { x: 100, y: 90, width: 500, height: 400 },
       minimized: true,
     });
-    expect(loadZoneCardView("left")).toEqual({
+    expect(loadZoneCardView("bottom")).toEqual({
       rect: { x: 40, y: 60, width: 400, height: 300 },
       renamed: "Scratch",
     });
@@ -87,10 +87,10 @@ describe("float layout persistence", () => {
       height: 768,
     });
 
-    saveZoneCardView("left", {
+    saveZoneCardView("bottom", {
       rect: { x: 900, y: 700, width: 400, height: 300 },
     });
-    expect(loadZoneCardView("left").rect).toEqual({
+    expect(loadZoneCardView("bottom").rect).toEqual({
       x: 624,
       y: 468,
       width: 400,
@@ -138,7 +138,7 @@ describe("float layout persistence", () => {
   });
 
   test("stale surfaces and malformed payloads read as absent", () => {
-    saveFloatedZones({ info: "right", ghost: "left" });
+    saveFloatedZones({ info: "right", ghost: "bottom" });
     savePanelCardView("ghost", { minimized: true });
     expect(loadFloatedZones()).toEqual({ info: "right" });
     expect(loadPanelCardView("ghost")).toEqual({});

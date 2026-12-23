@@ -1,14 +1,16 @@
 import { Button } from "@ttyx/ui-kit";
-import { CodeEditor } from "@ttyx/ui-kit/monaco";
+import { CodeEditor, type CodeEditorHandle } from "@ttyx/ui-kit/monaco";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { PaneState } from "../../dock/components/surface/PaneState";
 import { openFile } from "../../dock/fileActions";
+import { editorRegistry } from "../../extensionHost/editorRegistry";
 import {
   consumePendingReveal,
   type RevealPosition,
   subscribeReveal,
 } from "../../files/revealIntent";
 import { lspSessionManager } from "../../lsp/lspSessionManager";
+import { DEFAULT_PROJECT_ID, useProjects } from "../../projects/ProjectsController";
 import { useLspDocument } from "../../lsp/useLspDocument";
 import { useLspDocumentSymbols } from "../../lsp/useLspDocumentSymbols";
 import { useResolvedIconTheme } from "../../theme";
@@ -43,15 +45,20 @@ function errorMessage(error: FileApiError | Error): string {
 }
 
 export function FileEditor({ path, onPathNavigate }: Props) {
+  // The editor reads the active project's tree: a path is workspace-relative
+  // to that project's root, so a project switch re-reads the file against the
+  // new root rather than saving one project's content into another's.
+  const { activeId } = useProjects();
+  const project = activeId ?? DEFAULT_PROJECT_ID;
   const contentRef = useRef("");
   const baselineRef = useRef("");
   const etagRef = useRef("");
-  const saveRef = useRef<() => Promise<void>>(() => Promise.resolve());
+  const saveRef = useRef<() => Promise<boolean>>(() => Promise.resolve(false));
   // Breadcrumb menus are the explorer's own listing: the level's siblings,
   // read fresh on open. Folders expand inside the menu; files open here.
   const loadPathSiblings = useCallback(
     async (directory: string) => {
-      const page = await fetchFileTree(directory);
+      const page = await fetchFileTree(project, directory);
       return page.entries.map((entry) => ({
         path: entry.path,
         name: entry.name,
@@ -59,7 +66,7 @@ export function FileEditor({ path, onPathNavigate }: Props) {
         current: entry.path === path,
       }));
     },
-    [path],
+    [path, project],
   );
   const navigate = onPathNavigate ?? openFile;
 
@@ -120,7 +127,7 @@ export function FileEditor({ path, onPathNavigate }: Props) {
       setSaveError(null);
       if (discardLocal) setConflict(false);
       try {
-        const file = await fetchFileText(path);
+        const file = await fetchFileText(project, path);
         contentRef.current = file.content;
         baselineRef.current = file.content;
         etagRef.current = file.etag;
@@ -135,19 +142,20 @@ export function FileEditor({ path, onPathNavigate }: Props) {
         setLoadState({ status: "error", error: normalized });
       }
     },
-    [path],
+    [path, project],
   );
 
   useEffect(() => {
     void load();
   }, [load]);
 
-  const save = useCallback(async () => {
-    if (!etagRef.current || saving || !dirty) return;
+  const save = useCallback(async (): Promise<boolean> => {
+    if (!etagRef.current || saving || !dirty) return false;
     setSaving(true);
     setSaveError(null);
     try {
       const result = await saveFileText(
+        project,
         path,
         contentRef.current,
         etagRef.current,
@@ -156,6 +164,7 @@ export function FileEditor({ path, onPathNavigate }: Props) {
       baselineRef.current = contentRef.current;
       setDirty(false);
       setConflict(false);
+      editorRegistry.notifySavedForPath(path);
       // Only a save that reached the server notifies the session (7.2);
       // conflicts and errors fall through to the catch below. The session
       // notification is an enhancement and must never turn a good save into
@@ -165,6 +174,7 @@ export function FileEditor({ path, onPathNavigate }: Props) {
       } catch {
         // The file is saved; only the language server missed the event.
       }
+      return true;
     } catch (error) {
       if (error instanceof FileConflictError) {
         setConflict(true);
@@ -173,15 +183,37 @@ export function FileEditor({ path, onPathNavigate }: Props) {
           error instanceof Error ? error.message : "Failed to save file",
         );
       }
+      return false;
     } finally {
       setSaving(false);
     }
-  }, [dirty, path, saving]);
+  }, [dirty, path, project, saving]);
   saveRef.current = save;
+
+  // The extension host's editor port (add-browser-extension-host, task 6.1)
+  // sees this editor through the registry: the live Monaco objects, the
+  // unsaved-changes marker, and the save above.
+  const dirtyRef = useRef(false);
+  dirtyRef.current = dirty;
+  const unregisterRef = useRef<(() => void) | null>(null);
+  const onEditorReady = useCallback(
+    (handle: CodeEditorHandle | null) => {
+      unregisterRef.current?.();
+      unregisterRef.current = null;
+      if (!handle) return;
+      unregisterRef.current = editorRegistry.register({
+        path,
+        handle,
+        isDirty: () => dirtyRef.current,
+        save: () => saveRef.current(),
+      });
+    },
+    [path],
+  );
 
   const overwrite = useCallback(async () => {
     try {
-      const current = await fetchFileText(path);
+      const current = await fetchFileText(project, path);
       etagRef.current = current.etag;
       await save();
     } catch (error) {
@@ -189,7 +221,7 @@ export function FileEditor({ path, onPathNavigate }: Props) {
         error instanceof Error ? error.message : "Failed to overwrite file",
       );
     }
-  }, [path, save]);
+  }, [path, project, save]);
 
   if (loadState.status === "loading") {
     return <PaneState spin>Loading {path}…</PaneState>;
@@ -231,7 +263,7 @@ export function FileEditor({ path, onPathNavigate }: Props) {
               Retry
             </Button>
             <Button asChild size="sm" variant="ghost">
-              <a href={createFileDownloadUrl(path)} download>
+              <a href={createFileDownloadUrl(project, path)} download>
                 Download file
               </a>
             </Button>
@@ -256,6 +288,7 @@ export function FileEditor({ path, onPathNavigate }: Props) {
         setDirty(next !== baselineRef.current);
       }}
       onSave={() => void saveRef.current()}
+      onEditorReady={onEditorReady}
       saveAction={{
         disabled: !dirty || saving,
         label: saving ? "Saving…" : "Save",

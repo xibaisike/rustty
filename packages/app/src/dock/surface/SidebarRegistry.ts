@@ -1,5 +1,10 @@
 import type { ComponentType } from "react";
 import type { SurfaceZone } from "../zone/zoneHosts";
+import {
+  getLeftRailMembers,
+  isLeftRailMember,
+  resetLeftRailMembers,
+} from "./leftRailMembership";
 
 export type SidebarSide = "left" | "right";
 
@@ -34,7 +39,7 @@ export function isLeftRailPanel(panel: SidebarPanelDef): boolean {
 
 /** Whether the panel registers as a surface the zone layout can place. */
 export function isSurfacePanel(panel: SidebarPanelDef): boolean {
-  return !isLeftRailPanel(panel);
+  return !isLeftRailPanel(panel) && !isLeftRailMember(panel.id);
 }
 
 /**
@@ -62,9 +67,14 @@ export function getSidebarPanels(): ReadonlyArray<SidebarPanelDef> {
   return panels;
 }
 
-/** The session sidebar's panels, in registration order. */
+/** The left rail's panels: the registered ones, then the parked ones. */
 export function getLeftRailPanels(): ReadonlyArray<SidebarPanelDef> {
-  return panels.filter(isLeftRailPanel);
+  const parked: SidebarPanelDef[] = [];
+  for (const id of getLeftRailMembers()) {
+    const panel = panels.find((p) => p.id === id);
+    if (panel !== undefined && !isLeftRailPanel(panel)) parked.push(panel);
+  }
+  return [...panels.filter(isLeftRailPanel), ...parked];
 }
 
 /** Every registered surface, in registration order. */
@@ -141,4 +151,5 @@ export function getPanelById(id: string): SidebarPanelDef | undefined {
 /** Reset the registry (for testing). */
 export function resetSidebarRegistry(): void {
   panels.length = 0;
+  resetLeftRailMembers();
 }

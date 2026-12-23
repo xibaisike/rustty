@@ -53,7 +53,7 @@ describe("normalizeFileApiPath", () => {
           { status: 200 },
         ),
       );
-      await expect(fetchFileText("readme.md")).resolves.toMatchObject({
+      await expect(fetchFileText("default", "readme.md")).resolves.toMatchObject({
         content: "# hi",
         etag: "sha256:a",
       });
@@ -70,7 +70,7 @@ describe("normalizeFileApiPath", () => {
           { status: 404 },
         ),
       );
-      await expect(fetchFileText("missing.txt")).rejects.toMatchObject({
+      await expect(fetchFileText("default", "missing.txt")).rejects.toMatchObject({
         name: "FileApiError",
         status: 404,
         code: "not_found",
@@ -90,7 +90,7 @@ describe("normalizeFileApiPath", () => {
         ),
       );
       await expect(
-        saveFileText("a.txt", "new", "sha256:old"),
+        saveFileText("default", "a.txt", "new", "sha256:old"),
       ).rejects.toBeInstanceOf(FileConflictError);
       expect(fetchMock.mock.calls[0][1]).toMatchObject({
         method: "PUT",
@@ -103,8 +103,8 @@ describe("normalizeFileApiPath", () => {
     });
 
     test("builds safe download URLs and uploads raw bodies", async () => {
-      expect(createFileDownloadUrl("dir/a.txt", "session")).toBe(
-        "/api/files/download?path=dir%2Fa.txt&sessionId=session",
+      expect(createFileDownloadUrl("default", "dir/a.txt", "session")).toBe(
+        "/api/files/download?project=default&path=dir%2Fa.txt&sessionId=session",
       );
       vi.spyOn(globalThis, "fetch").mockResolvedValue(
         new Response(
@@ -118,7 +118,7 @@ describe("normalizeFileApiPath", () => {
         ),
       );
       await expect(
-        uploadWorkspaceFile("dir/a.txt", new Blob(["abc"])),
+        uploadWorkspaceFile("default", "dir/a.txt", new Blob(["abc"])),
       ).resolves.toMatchObject({ size: 3 });
     });
 
@@ -126,7 +126,7 @@ describe("normalizeFileApiPath", () => {
       vi.spyOn(globalThis, "fetch").mockResolvedValue(
         new Response(JSON.stringify({ state: "unknown" }), { status: 200 }),
       );
-      await expect(resolveFileNavigation("/workspace")).rejects.toThrow(
+      await expect(resolveFileNavigation("default", "/workspace")).rejects.toThrow(
         "malformed",
       );
     });
@@ -137,7 +137,7 @@ describe("normalizeFileApiPath", () => {
           status: 200,
         }),
       );
-      await expect(resolveFileNavigation("/outside")).resolves.toEqual({
+      await expect(resolveFileNavigation("default", "/outside")).resolves.toEqual({
         state: "outsideWorkspace",
       });
     });
@@ -162,11 +162,11 @@ describe("workspace mutation clients", () => {
     const fetchMock = vi
       .spyOn(globalThis, "fetch")
       .mockResolvedValue(mockJsonResponse({ path: "docs/plans" }));
-    await expect(createWorkspaceDirectory("docs/plans")).resolves.toEqual({
+    await expect(createWorkspaceDirectory("default", "docs/plans")).resolves.toEqual({
       path: "docs/plans",
     });
     expect(fetchMock.mock.calls[0][0]).toBe(
-      "/api/files/mkdir?path=docs%2Fplans",
+      "/api/files/mkdir?project=default&path=docs%2Fplans",
     );
     expect(fetchMock.mock.calls[0][1]).toMatchObject({ method: "POST" });
   });
@@ -178,7 +178,7 @@ describe("workspace mutation clients", () => {
         409,
       ),
     );
-    const error = await createWorkspaceDirectory("docs").catch(
+    const error = await createWorkspaceDirectory("default", "docs").catch(
       (caught: unknown) => caught,
     );
     expect(error).toBeInstanceOf(FileConflictError);
@@ -194,13 +194,13 @@ describe("workspace mutation clients", () => {
       .spyOn(globalThis, "fetch")
       .mockResolvedValue(mockJsonResponse({ path: "lib/a.txt" }));
     await expect(
-      renameWorkspacePath("src/a.txt", "lib/a.txt"),
+      renameWorkspacePath("default", "src/a.txt", "lib/a.txt"),
     ).resolves.toEqual({ path: "lib/a.txt" });
     expect(fetchMock.mock.calls[0][0]).toBe("/api/files/rename");
     expect(fetchMock.mock.calls[0][1]).toMatchObject({
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ path: "src/a.txt", newPath: "lib/a.txt" }),
+      body: JSON.stringify({ project: "default", path: "src/a.txt", newPath: "lib/a.txt" }),
     });
   });
 
@@ -212,7 +212,7 @@ describe("workspace mutation clients", () => {
         404,
       ),
     );
-    const missing = await renameWorkspacePath("gone", "dst").catch(
+    const missing = await renameWorkspacePath("default", "gone", "dst").catch(
       (caught: unknown) => caught,
     );
     expect(missing).toBeInstanceOf(FileApiError);
@@ -225,7 +225,7 @@ describe("workspace mutation clients", () => {
         409,
       ),
     );
-    await expect(renameWorkspacePath("src", "dst")).rejects.toBeInstanceOf(
+    await expect(renameWorkspacePath("default", "src", "dst")).rejects.toBeInstanceOf(
       FileConflictError,
     );
   });
@@ -235,17 +235,17 @@ describe("workspace mutation clients", () => {
     fetchMock
       .mockResolvedValueOnce(mockJsonResponse({ path: "docs" }))
       .mockResolvedValueOnce(mockJsonResponse({ path: "docs/inner" }));
-    await expect(deleteWorkspacePath("docs")).resolves.toEqual({
+    await expect(deleteWorkspacePath("default", "docs")).resolves.toEqual({
       path: "docs",
     });
-    expect(fetchMock.mock.calls[0][0]).toBe("/api/files/text?path=docs");
+    expect(fetchMock.mock.calls[0][0]).toBe("/api/files/text?project=default&path=docs");
     expect(fetchMock.mock.calls[0][1]).toMatchObject({ method: "DELETE" });
 
     await expect(
-      deleteWorkspacePath("docs/inner", { recursive: true }),
+      deleteWorkspacePath("default", "docs/inner", { recursive: true }),
     ).resolves.toEqual({ path: "docs/inner" });
     expect(fetchMock.mock.calls[1][0]).toBe(
-      "/api/files/text?path=docs%2Finner&recursive=1",
+      "/api/files/text?project=default&path=docs%2Finner&recursive=1",
     );
     expect(fetchMock.mock.calls[1][1]).toMatchObject({ method: "DELETE" });
   });
@@ -257,7 +257,7 @@ describe("workspace mutation clients", () => {
         400,
       ),
     );
-    await expect(deleteWorkspacePath("docs")).rejects.toMatchObject({
+    await expect(deleteWorkspacePath("default", "docs")).rejects.toMatchObject({
       name: "FileApiError",
       status: 400,
       code: "path_not_file",
@@ -267,14 +267,14 @@ describe("workspace mutation clients", () => {
 
   test("mutation clients reject unsafe paths before fetching", async () => {
     const fetchMock = vi.spyOn(globalThis, "fetch");
-    await expect(createWorkspaceDirectory("../escape")).rejects.toThrow(
-      "Invalid workspace path",
-    );
-    await expect(renameWorkspacePath("ok", "/etc/passwd")).rejects.toThrow(
-      "Invalid workspace path",
-    );
     await expect(
-      deleteWorkspacePath("a\\b", { recursive: true }),
+      createWorkspaceDirectory("default", "../escape"),
+    ).rejects.toThrow("Invalid workspace path");
+    await expect(
+      renameWorkspacePath("default", "ok", "/etc/passwd"),
+    ).rejects.toThrow("Invalid workspace path");
+    await expect(
+      deleteWorkspacePath("default", "a\\b", { recursive: true }),
     ).rejects.toThrow("Invalid workspace path");
     expect(fetchMock).not.toHaveBeenCalled();
   });
@@ -283,7 +283,7 @@ describe("workspace mutation clients", () => {
     vi.spyOn(globalThis, "fetch").mockResolvedValue(
       new Response("proxy said no", { status: 502 }),
     );
-    await expect(createWorkspaceDirectory("docs")).rejects.toMatchObject({
+    await expect(createWorkspaceDirectory("default", "docs")).rejects.toMatchObject({
       name: "FileApiError",
       status: 502,
       code: "request_failed",
@@ -328,7 +328,7 @@ describe("workspace content search and replace clients", () => {
     const fetchMock = vi
       .spyOn(globalThis, "fetch")
       .mockResolvedValue(mockJsonResponse(page));
-    const result = await searchWorkspaceContent("todo", {
+    const result = await searchWorkspaceContent("default", "todo", {
       path: "src",
       matchCase: true,
       wholeWord: true,
@@ -342,7 +342,8 @@ describe("workspace content search and replace clients", () => {
     const [url] = fetchMock.mock.calls[0];
     expect(url).toBe(
       "/api/files/content/search?" +
-        "query=todo&path=src&matchCase=1&wholeWord=1&regex=1&" +
+        "project=default&query=todo&path=src&matchCase=1&wholeWord=1&" +
+        "regex=1&" +
         "include=*.rs%2Cdocs%2F*&exclude=target&limit=50&cursor=c0",
     );
   });
@@ -356,9 +357,9 @@ describe("workspace content search and replace clients", () => {
         skippedLarge: 0,
       }),
     );
-    await searchWorkspaceContent("needle");
+    await searchWorkspaceContent("default", "needle");
     const [url] = fetchMock.mock.calls[0] as [string, RequestInit?];
-    expect(new URL(url, "http://x").search).toBe("?query=needle");
+    expect(new URL(url, "http://x").search).toBe("?project=default&query=needle");
   });
 
   test("searchWorkspaceContent maps structured errors", async () => {
@@ -368,7 +369,7 @@ describe("workspace content search and replace clients", () => {
         400,
       ),
     );
-    await expect(searchWorkspaceContent("(")).rejects.toMatchObject({
+    await expect(searchWorkspaceContent("default", "(")).rejects.toMatchObject({
       name: "FileApiError",
       status: 400,
       code: "bad_request",
@@ -387,6 +388,7 @@ describe("workspace content search and replace clients", () => {
       .spyOn(globalThis, "fetch")
       .mockResolvedValue(mockJsonResponse(outcome));
     const result = await replaceWorkspaceContent(
+      "default",
       [
         {
           path: "a.txt",
@@ -403,6 +405,7 @@ describe("workspace content search and replace clients", () => {
     expect(url).toBe("/api/files/content/replace");
     expect(init.method).toBe("POST");
     expect(JSON.parse(String(init.body))).toEqual({
+      project: "default",
       query: "user_(\\d+)",
       matchCase: true,
       regex: true,
@@ -421,7 +424,7 @@ describe("workspace content search and replace clients", () => {
   test("replaceWorkspaceContent validates paths before fetching", async () => {
     const fetchMock = vi.spyOn(globalThis, "fetch");
     await expect(
-      replaceWorkspaceContent([{ path: "../escape", etag: "x", edits: [] }]),
+      replaceWorkspaceContent("default", [{ path: "../escape", etag: "x", edits: [] }]),
     ).rejects.toThrow("Invalid workspace path");
     expect(fetchMock).not.toHaveBeenCalled();
   });

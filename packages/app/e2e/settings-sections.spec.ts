@@ -356,7 +356,7 @@ test.describe("Rollback (task 8.4)", () => {
     await page.getByRole("button", { name: "Change Find in terminal" }).click();
     await page.keyboard.press("Control+Shift+G");
     await page.getByRole("tab", { name: "Files" }).click();
-    await page.getByLabel("Default open area").selectOption("left");
+    await page.getByLabel("Default open area").selectOption("bottom");
     await page.getByLabel("Suffix or file name").fill("rollback-scope");
     await page.getByRole("button", { name: "Add rule" }).click();
     await expect(page.getByLabel("Remove rollback-scope")).toBeVisible();

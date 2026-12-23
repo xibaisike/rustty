@@ -1,5 +1,9 @@
 import { beforeEach, describe, expect, test, vi } from "vitest";
 import {
+  parkOnLeftRail,
+  unparkFromLeftRail,
+} from "../surface/leftRailMembership";
+import {
   getLeftRailPanels,
   getPanelById,
   getPanelsBySide,
@@ -80,15 +84,15 @@ describe("panel side registration (sidebar-placement delta)", () => {
     expect(getPanelsBySide("left").map((p) => p.id)).toEqual(["sessions"]);
   });
 
-  test("a surface registered with default zone left appears in the rail's visible set", () => {
-    registerSidebarPanel(makePanel("notes", undefined, "left"));
+  test("a surface registered with a default zone appears in the rail's visible set", () => {
+    registerSidebarPanel(makePanel("notes", undefined, "bottom"));
     registerSidebarPanel(makePanel("info"));
 
     const notes = getPanelById("notes")!;
     expect(isSurfacePanel(notes)).toBe(true);
-    expect(panelDefaultZone(notes)).toBe("left");
+    expect(panelDefaultZone(notes)).toBe("bottom");
     // The context rail lists every surface wherever the zone layout places
-    // it: notes opens in the left zone.
+    // it: notes opens in the bottom zone.
     const visible = visibleRightPanels(getSurfacePanels(), {});
     expect(visible.map((p) => p.id)).toEqual(["notes", "info"]);
   });
@@ -110,6 +114,72 @@ describe("panel side registration (sidebar-placement delta)", () => {
 
     expect(getSurfacePanels().map((p) => p.id)).toEqual(["info", "files"]);
     expect(getLeftRailPanels().map((p) => p.id)).toEqual(["sessions"]);
+  });
+});
+
+describe("parked panels (left-rail membership)", () => {
+  beforeEach(() => {
+    resetSidebarRegistry();
+    registerSidebarPanel(makePanel("sessions", "left"));
+    registerSidebarPanel(makePanel("info"));
+    registerSidebarPanel(makePanel("files"));
+    registerSidebarPanel(makePanel("git"));
+  });
+
+  test("a parked panel leaves the surfaces and joins the rail", () => {
+    expect(parkOnLeftRail("git")).toBe(true);
+
+    expect(getSurfacePanels().map((p) => p.id)).toEqual(["info", "files"]);
+    expect(getLeftRailPanels().map((p) => p.id)).toEqual(["sessions", "git"]);
+    expect(isSurfacePanel(getPanelById("git")!)).toBe(false);
+    expect(isLeftRailPanel(getPanelById("git")!)).toBe(false);
+  });
+
+  test("parked panels follow the registered ones, in join order", () => {
+    parkOnLeftRail("git");
+    parkOnLeftRail("info");
+
+    expect(getLeftRailPanels().map((p) => p.id)).toEqual([
+      "sessions",
+      "git",
+      "info",
+    ]);
+    expect(getPanelsBySide("left").map((p) => p.id)).toEqual([
+      "sessions",
+      "git",
+      "info",
+    ]);
+    expect(getPanelsBySide("right").map((p) => p.id)).toEqual(["files"]);
+  });
+
+  test("a returned panel is a surface again", () => {
+    parkOnLeftRail("git");
+    expect(unparkFromLeftRail("git")).toBe(true);
+
+    expect(getSurfacePanels().map((p) => p.id)).toEqual([
+      "info",
+      "files",
+      "git",
+    ]);
+    expect(getLeftRailPanels().map((p) => p.id)).toEqual(["sessions"]);
+  });
+
+  test("a parked panel leaves the rail's visible set", () => {
+    parkOnLeftRail("git");
+
+    expect(visibleRightPanels(getSurfacePanels(), {}).map((p) => p.id)).toEqual(
+      ["info", "files"],
+    );
+  });
+
+  test("resetting the registry clears the parked panels", () => {
+    parkOnLeftRail("git");
+    resetSidebarRegistry();
+    registerSidebarPanel(makePanel("sessions", "left"));
+    registerSidebarPanel(makePanel("git"));
+
+    expect(getLeftRailPanels().map((p) => p.id)).toEqual(["sessions"]);
+    expect(getSurfacePanels().map((p) => p.id)).toEqual(["git"]);
   });
 });
 

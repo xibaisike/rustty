@@ -25,10 +25,10 @@ export { SURFACE_ZONES };
 
 /**
  * Model — zone layout state for the shell's surfaces (design D2/D3): where
- * each surface lives, what each of the three zones shows, the size each
+ * each surface lives, what each of the two zones shows, the size each
  * surface and each host was resized to, and the live tabs of the
  * multi-instance surfaces (editor, diff, terminal) — one ordered list per
- * host (the three dock zones, the center, and the floating zone), mixing the
+ * host (the two dock zones, the center, and the floating zone), mixing the
  * surfaces in a single user-controlled order, with the host's active tab as
  * a stored pointer.
  *
@@ -106,7 +106,7 @@ export interface SurfaceZonesState {
    * registered default zone (absent = default zone).
    */
   placement: Readonly<Record<string, SurfaceZone>>;
-  zones: Readonly<{ left: ZoneView; right: ZoneView; bottom: ZoneView }>;
+  zones: Readonly<{ right: ZoneView; bottom: ZoneView }>;
   sizes: Readonly<Record<string, SurfaceSize>>;
   /**
    * A host's remembered size while it shows its tab strip: switching tabs
@@ -233,7 +233,7 @@ export function centerActiveInstance(state: SurfaceZonesState): HostTab | null {
   return visibleTab(state, "center");
 }
 
-/** Every live tab of a surface, in host order (left, right, bottom, center, float). */
+/** Every live tab of a surface, in host order (right, bottom, center, float). */
 export function tabsOfSurface(
   state: SurfaceZonesState,
   surfaceId: InstanceSurfaceId,
@@ -636,6 +636,27 @@ export class SurfaceZonesModel {
       expanded: toView.isOpen ? toView.expanded : false,
       activeSurface: surfaceId,
     });
+    this.#commit(settle(next));
+  };
+
+  /**
+   * Drops a surface from the layout (design D3): its placement and every zone
+   * view naming it go, and the settled state commits — a zone showing it
+   * closes rather than falling forward to a surface the user did not ask for.
+   * The caller has already made the id unknown to the registry (parking it on
+   * the left rail), so the settle keeps it out of the zones; the model never
+   * learns what a rail is. Its remembered size stays, so a returning panel
+   * reopens at the width it had.
+   */
+  evictSurface = (surfaceId: string): void => {
+    const current = this.getSnapshot();
+    const placement = { ...current.placement };
+    delete placement[surfaceId];
+    let next: SurfaceZonesState = { ...current, placement };
+    for (const zone of SURFACE_ZONES) {
+      if (next.zones[zone].activeSurface !== surfaceId) continue;
+      next = withZone(next, zone, { ...CLOSED_ZONE_VIEW });
+    }
     this.#commit(settle(next));
   };
 

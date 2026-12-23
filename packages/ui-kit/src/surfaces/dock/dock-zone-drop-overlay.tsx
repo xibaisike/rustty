@@ -65,7 +65,7 @@ export function DockZoneDropOverlay({
   if (!drag) return null;
 
   const labels: Record<DockDropTarget, string> = {
-    left: strings.dock.dropTargetLeft,
+    "left-rail": strings.dock.dropTargetLeftRail,
     bottom: strings.dock.dropTargetBottom,
     right: strings.dock.dropTargetRight,
     center: strings.dock.dropTargetCenter,

@@ -183,7 +183,7 @@ pub async fn handle(mut socket: WebSocket, ctx: WsContext) {
                     .pid_param
                     .clone()
                     .or(jd.pid)
-                    .unwrap_or_else(|| format!("session-{}", ctx.sessions.list_info().len()));
+                    .unwrap_or_else(|| format!("session-{}", ctx.sessions.session_count()));
                 lazy_history = jd.lazy_history.unwrap_or(false);
                 cell_diff = jd.cell_diff.unwrap_or(false);
             }

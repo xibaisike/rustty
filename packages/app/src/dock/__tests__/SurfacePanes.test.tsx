@@ -75,7 +75,6 @@ function renderShell() {
   return render(
     <>
       <div data-workspace-row>
-        <ContextPanel zone="left" />
         <div data-workspace-dock>
           <div data-center-host="" />
           <ContextPanel zone="bottom" />

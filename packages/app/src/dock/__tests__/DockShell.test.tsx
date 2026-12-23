@@ -1,3 +1,5 @@
+import { readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 import {
   act,
   cleanup,
@@ -9,6 +11,12 @@ import {
 import { type ReactNode, useState } from "react";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { __resetHotkeysForTests, setChord } from "../../hotkeys/store";
+import {
+  __installLspCatalogForTests,
+  __resetLspCatalogForTests,
+} from "../../models/LspCatalogModel";
+import { __resetLspStatusForTests } from "../../models/LspStatusModel";
+import type { LspServer } from "../../utils/lspApi";
 import { DockShell } from "../components/shell/DockShell";
 import {
   registerPaneContent,
@@ -95,6 +103,7 @@ beforeEach(() => {
   resetPaneContentForTests();
   localStorage.clear();
   __resetHotkeysForTests();
+  __resetLspStatusForTests();
   resizeObserverTargets = [];
 });
 
@@ -102,11 +111,13 @@ afterEach(() => {
   cleanup();
   resetZoneHostsForTests();
   resetPaneContentForTests();
+  __resetLspCatalogForTests();
+  __resetLspStatusForTests();
   vi.unstubAllGlobals();
 });
 
 function registerDefaultPanels() {
-  registerSidebarPanel(makePanel("sessions", "left"));
+  registerSidebarPanel(makePanel("workspace", "left"));
   registerSidebarPanel(makePanel("info", "right"));
   registerSidebarPanel(makePanel("files", "right"));
   registerSidebarPanel(makePanel("git", "right"));
@@ -163,9 +174,8 @@ describe("DockShell zone layout", () => {
 
     const row = container.querySelector("[data-workspace-row]") as HTMLElement;
     expect(row).not.toBeNull();
-    // [session sidebar][left zone][center column][context rail: right zone]
+    // [session sidebar][center column][context rail: right zone]
     expect(container.querySelector("[data-session-sidebar]")).not.toBeNull();
-    expect(row.querySelector('[data-context-zone="left"]')).not.toBeNull();
     const dockColumn = row.querySelector("[data-workspace-dock]");
     expect(dockColumn).not.toBeNull();
     expect(dockColumn!.querySelector("[data-terminal-strip]")).not.toBeNull();
@@ -214,26 +224,22 @@ describe("DockShell zone layout", () => {
     const right = zoneAside(container, "right");
     expect(right.getAttribute("data-context-panel-open")).toBe("true");
 
-    for (const zone of ["left", "bottom"]) {
+    for (const zone of ["bottom"]) {
       const aside = zoneAside(container, zone);
       expect(aside.getAttribute("data-context-panel-open")).toBe("false");
       expect(aside.querySelector("[data-testid]")).toBeNull();
     }
   });
 
-  test("all three zones can host a surface", () => {
+  test("both zones can host a surface", () => {
     registerDefaultPanels();
     const { container, getByTestId } = render(<DockShell />);
 
     // Drive moves through the store (drag-out and menu moves arrive in
     // section 4); every zone opens on its surface.
-    act(() => moveSurfaceToZone("files", "left"));
-    act(() => moveSurfaceToZone("git", "bottom"));
+    act(() => moveSurfaceToZone("files", "bottom"));
     expect(
-      zoneAside(container, "left").contains(getByTestId("panel-files")),
-    ).toBe(true);
-    expect(
-      zoneAside(container, "bottom").contains(getByTestId("panel-git")),
+      zoneAside(container, "bottom").contains(getByTestId("panel-files")),
     ).toBe(true);
     expect(
       zoneAside(container, "right").contains(getByTestId("panel-info")),
@@ -274,7 +280,7 @@ describe("DockShell zone toggling", () => {
       right.querySelector('[aria-label="info"]') as HTMLButtonElement,
     );
     expect(queryByTestId("panel-info")).toBeNull();
-    expect(getByTestId("panel-sessions")).toBeTruthy();
+    expect(getByTestId("panel-workspace")).toBeTruthy();
     // The session sidebar is untouched by the zone close.
     expect(
       container
@@ -318,7 +324,7 @@ describe("DockShell zone toggling", () => {
     expect(sidebarEl().dataset.sessionSidebarOpen).toBe("false");
     // Collapsed keeps the content mounted (design D4): the panel is gone
     // from interaction, not from the DOM.
-    expect(getByTestId("panel-sessions")).toBeTruthy();
+    expect(getByTestId("panel-workspace")).toBeTruthy();
     expect(sidebarEl().querySelector("aside")?.hasAttribute("inert")).toBe(
       true,
     );
@@ -406,11 +412,6 @@ describe("DockShell zone toggling", () => {
     pressKey("b", { ctrlKey: true });
     expect(shell().dataset.clusterReserve).toBe("strip");
 
-    // With the left zone holding the edge it is that header which reserves,
-    // not the tabs further along the row.
-    act(() => moveSurfaceToZone("files", "left"));
-    expect(shell().dataset.clusterReserve).toBe("zone");
-
     act(() => moveSurfaceToZone("files", "right"));
     expect(shell().dataset.clusterReserve).toBe("strip");
 
@@ -431,12 +432,6 @@ describe("DockShell zone toggling", () => {
     act(() => toggleZoneExpanded("bottom"));
     expect(shell().dataset.clusterReserve).toBe("strip");
 
-    // The left zone at the start edge holds the corner whoever else expands.
-    act(() => moveSurfaceToZone("info", "right"));
-    act(() => moveSurfaceToZone("files", "left"));
-    act(() => toggleZoneExpanded("right"));
-    expect(shell().dataset.clusterReserve).toBe("zone");
-
     // The sidebar open again covers the corner itself.
     pressKey("b", { ctrlKey: true });
     expect(shell().dataset.clusterReserve).toBeUndefined();
@@ -447,7 +442,7 @@ describe("DockShell zone toggling", () => {
     const { container } = render(<DockShell />);
     pressKey("b", { ctrlKey: true });
 
-    act(() => activateSidebarPanel("left", "sessions"));
+    act(() => activateSidebarPanel("left", "workspace"));
     expect(
       (container.querySelector("[data-session-sidebar]") as HTMLElement).dataset
         .sessionSidebarOpen,
@@ -490,7 +485,7 @@ describe("DockShell zone toggling", () => {
   test("the legacy right-side panel id seeds the right zone on first load", () => {
     localStorage.setItem(
       "ttyd-sidebar-active",
-      JSON.stringify({ left: "sessions", right: "files" }),
+      JSON.stringify({ left: "workspace", right: "files" }),
     );
     registerDefaultPanels();
     const { getByTestId, queryByTestId } = render(<DockShell />);
@@ -530,7 +525,7 @@ describe("DockShell sidebar action requests", () => {
 
     act(() => activateSidebarPanel("right", "files"));
     expect(getByTestId("panel-files")).toBeTruthy();
-    expect(getByTestId("panel-sessions")).toBeTruthy();
+    expect(getByTestId("panel-workspace")).toBeTruthy();
     expect(queryByTestId("panel-info")).toBeNull();
   });
 
@@ -569,18 +564,18 @@ describe("DockShell sidebar action requests", () => {
     registerDefaultPanels();
     const { queryByTestId, getByTestId } = render(<DockShell />);
 
-    act(() => activateSidebarPanel("right", "sessions"));
+    act(() => activateSidebarPanel("right", "workspace"));
     expect(getByTestId("panel-info")).toBeTruthy();
     expect(queryByTestId("panel-files")).toBeNull();
 
     act(() => activateSidebarPanel("left", "nope"));
-    expect(getByTestId("panel-sessions")).toBeTruthy();
+    expect(getByTestId("panel-workspace")).toBeTruthy();
   });
 });
 
 describe("DockShell digit surface switching", () => {
   function registerRightThree() {
-    registerSidebarPanel(makePanel("sessions", "left"));
+    registerSidebarPanel(makePanel("workspace", "left"));
     registerSidebarPanel(makePanel("info", "right"));
     registerSidebarPanel(makePanel("files", "right"));
     registerSidebarPanel(makePanel("git", "right"));
@@ -872,7 +867,7 @@ describe("DockShell narrow viewport", () => {
     // Collapse the sessions bar so only the right zone has something to
     // show.
     pressKey("b", { ctrlKey: true });
-    expect(queryByTestId("panel-sessions")).toBeNull();
+    expect(queryByTestId("panel-workspace")).toBeNull();
 
     fireEvent.click(getByLabelText("Toggle sidebar"));
 
@@ -882,7 +877,7 @@ describe("DockShell narrow viewport", () => {
       true,
     );
     expect(getByTestId("panel-info")).toBeTruthy();
-    expect(queryByTestId("panel-sessions")).toBeNull();
+    expect(queryByTestId("panel-workspace")).toBeNull();
   });
 
   test("the overlay prefers the sessions bar the user just used", () => {
@@ -890,7 +885,7 @@ describe("DockShell narrow viewport", () => {
 
     fireEvent.click(container.querySelector(".ttyd-hamburger") as HTMLElement);
     // Left rail is open by default, so the overlay hosts sessions.
-    expect(getByTestId("panel-sessions")).toBeTruthy();
+    expect(getByTestId("panel-workspace")).toBeTruthy();
   });
 
   test("the rail hides; its surfaces become pills that drive the drawer", () => {
@@ -933,7 +928,7 @@ describe("DockShell narrow viewport", () => {
       renderNarrow();
 
     fireEvent.click(getByLabelText("Toggle sidebar"));
-    expect(getByTestId("panel-sessions")).toBeTruthy();
+    expect(getByTestId("panel-workspace")).toBeTruthy();
 
     // Simulate widening past the breakpoint.
     Object.defineProperty(window, "innerWidth", {
@@ -944,7 +939,7 @@ describe("DockShell narrow viewport", () => {
     act(() => mqlListener?.({ matches: false }));
 
     expect(container.querySelector(".ttyd-sidebar-overlay")).toBeNull();
-    expect(getByTestId("panel-sessions")).toBeTruthy();
+    expect(getByTestId("panel-workspace")).toBeTruthy();
     expect(getByTestId("panel-info")).toBeTruthy();
     expect(queryByTestId("panel-files")).toBeNull(); // files was never active
   });
@@ -1288,5 +1283,70 @@ describe("DockShell content-driven rail entries", () => {
     const before = getSurfaceZonesState().zones.right.activeSurface;
     pressKey("4", { ctrlKey: true });
     expect(getSurfaceZonesState().zones.right.activeSurface).toBe(before);
+  });
+});
+
+// ── The shell's floor: the status bar slot (change add-dock-status-bar) ──────
+
+describe("DockShell status bar", () => {
+  const RUST_SERVER: LspServer = {
+    id: "rust-analyzer",
+    name: "rust-analyzer",
+    languages: { rs: "rust" },
+    initializationOptions: null,
+    install: null,
+    detected: "/usr/local/bin/rust-analyzer",
+  };
+
+  beforeEach(() => {
+    __installLspCatalogForTests([RUST_SERVER]);
+    registerPaneContent(EDITOR_SURFACE_ID, (path) => (
+      <TermProbe instanceId={path} />
+    ));
+  });
+
+  test("the bar renders beneath the workspace row, outside the zone system", () => {
+    registerDefaultPanels();
+    const { container } = render(<DockShell />);
+    // No editor tab: the LSP item has nothing to report, so no strip at all.
+    expect(container.querySelector("[data-status-bar]")).toBeNull();
+
+    act(() => {
+      openSurface(EDITOR_SURFACE_ID, "repo/src/main.rs", { home: "right" });
+    });
+
+    const shell = container.querySelector(".ttyd-shell") as HTMLElement;
+    const bar = shell.querySelector("[data-status-bar]") as HTMLElement;
+    expect(bar).not.toBeNull();
+    const row = shell.querySelector("[data-workspace-row]") as HTMLElement;
+    // The strip is the shell's floor: a sibling after the whole row band, not
+    // a zone, a column, or anything inside the row.
+    expect(bar.parentElement).toBe(shell);
+    expect(
+      row.compareDocumentPosition(bar) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(bar.closest("[data-context-zone]")).toBeNull();
+    expect(row.contains(bar)).toBe(false);
+    expect(bar.querySelector("[data-status-bar-item='lsp']")).not.toBeNull();
+
+    // Closing the last editor tab takes the strip away again.
+    act(() => closeInstance(EDITOR_SURFACE_ID, "repo/src/main.rs"));
+    expect(shell.querySelector("[data-status-bar]")).toBeNull();
+  });
+
+  test("no app stylesheet styles the bar's DOM", () => {
+    // Vitest runs from the app package root; jsdom serves modules over http,
+    // so `import.meta.url` is no file path to resolve against.
+    const src = join(process.cwd(), "src");
+    const sheets = readdirSync(src, {
+      recursive: true,
+      encoding: "utf8",
+    }).filter((file) => file.endsWith(".scss") || file.endsWith(".css"));
+    expect(sheets.length).toBeGreaterThan(0);
+    for (const sheet of sheets) {
+      expect(readFileSync(join(src, sheet), "utf8"), sheet).not.toContain(
+        "ttyd-status-bar",
+      );
+    }
   });
 });

@@ -20,6 +20,8 @@ import {
   __installLspCatalogForTests,
   __resetLspCatalogForTests,
 } from "../../../models/LspCatalogModel";
+import { projectsApi } from "../../../projects/ProjectsController";
+import { __resetProjectsForTests } from "../../../projects/projectsStore";
 import {
   __resetLspEnablementForTests,
   setLspEnabled,
@@ -46,6 +48,9 @@ vi.mock("../../../lsp/lspSessionManager", () => ({
   lspSessionManager: {
     acquire: acquireMock,
     workspacePathForUri: resolveUriMock,
+    // The stopped state has its own hook tests; nothing here is stopped.
+    subscribeSessions: () => () => {},
+    isStoppedForDocument: () => false,
   },
 }));
 
@@ -55,10 +60,13 @@ describe("FileEditor", () => {
     __resetLspCatalogForTests();
     __resetLspEnablementForTests();
     __resetRevealIntentForTests();
+    localStorage.clear();
+    __resetProjectsForTests();
   });
   afterEach(() => {
     resetKitMonacoCapture();
     cleanup();
+    __resetProjectsForTests();
   });
 
   it("loads text and renders the editor toolbar", async () => {
@@ -126,7 +134,7 @@ describe("FileEditor", () => {
       { path: "src/main.rs", name: "main.rs", folder: false, current: true },
       { path: "src/nested", name: "nested", folder: true, current: false },
     ]);
-    expect(fetchTree).toHaveBeenCalledWith("src");
+    expect(fetchTree).toHaveBeenCalledWith("default", "src");
   });
 
   it("forwards path navigation to the editor breadcrumbs", async () => {
@@ -157,7 +165,7 @@ describe("FileEditor", () => {
     expect(await screen.findByText("File is not UTF-8")).not.toBeNull();
     expect(
       screen.getByRole("link", { name: "Download file" }).getAttribute("href"),
-    ).toBe("/api/files/download?path=image.bin");
+    ).toBe("/api/files/download?project=default&path=image.bin");
   });
 
   it("offers reload and overwrite after a conflict", async () => {
@@ -209,6 +217,57 @@ describe("FileEditor", () => {
     expect(screen.getByRole("button", { name: "Reload" })).not.toBeNull();
     expect(screen.getByRole("button", { name: "Overwrite" })).not.toBeNull();
   });
+
+  it("reads and saves the file against the active project", async () => {
+    projectsApi.setProjects([
+      { id: "default", alias: "Workspace", path: "/srv/project" },
+      { id: "docs", alias: "Docs", path: "/srv/docs" },
+    ]);
+    projectsApi.chooseProject("docs");
+    const read = stubTextFile();
+    const save = vi.spyOn(fileApi, "saveFileText").mockResolvedValue({
+      path: "src/main.rs",
+      size: 4,
+      mtime: "",
+      etag: "v2",
+    });
+
+    render(<FileEditor path="src/main.rs" />);
+    await screen.findByText("main.rs");
+    expect(read).toHaveBeenCalledWith("docs", "src/main.rs");
+
+    act(() => latestCodeEditorProps()?.onChange?.("next"));
+    await waitFor(() =>
+      expect(
+        (screen.getByRole("button", { name: "Save" }) as HTMLButtonElement)
+          .disabled,
+      ).toBe(false),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+
+    await waitFor(() =>
+      expect(save).toHaveBeenCalledWith("docs", "src/main.rs", "next", "v1"),
+    );
+  });
+
+  it("re-reads the file when the active project changes", async () => {
+    projectsApi.setProjects([
+      { id: "default", alias: "Workspace", path: "/srv/project" },
+      { id: "docs", alias: "Docs", path: "/srv/docs" },
+    ]);
+    projectsApi.chooseProject("default");
+    const read = stubTextFile();
+
+    render(<FileEditor path="src/main.rs" />);
+    await screen.findByText("main.rs");
+    expect(read).toHaveBeenLastCalledWith("default", "src/main.rs");
+
+    act(() => projectsApi.chooseProject("docs"));
+
+    await waitFor(() =>
+      expect(read).toHaveBeenLastCalledWith("docs", "src/main.rs"),
+    );
+  });
 });
 
 const RUST_SERVER: LspServer = {
@@ -218,6 +277,16 @@ const RUST_SERVER: LspServer = {
   initializationOptions: { linkedProjects: ["Cargo.toml"] },
   install: null,
   detected: "/usr/local/bin/rust-analyzer",
+};
+
+/** The reserved entry the server lists first when the backend is ready. */
+const VSCODE_SERVER: LspServer = {
+  id: "vscode",
+  name: "VS Code extensions",
+  languages: { rs: "rust" },
+  initializationOptions: null,
+  install: null,
+  detected: "/home/user/.ttyx/extensions/ttyx.ttyx-language-facade-1.0.0",
 };
 
 function stubTextFile(path = "src/main.rs", content = "fn main() {}") {
@@ -356,6 +425,45 @@ describe("FileEditor LSP wiring", () => {
 
     expect(acquireMock).not.toHaveBeenCalled();
     expect(latestCodeEditorProps()?.lsp).toBeNull();
+  });
+
+  it("serves a file the vscode entry claims, then falls back when it is disabled", async () => {
+    __installLspCatalogForTests([VSCODE_SERVER, RUST_SERVER]);
+    stubTextFile();
+    render(<FileEditor path="src/main.rs" />);
+    await screen.findByText("main.rs");
+
+    await waitFor(() =>
+      expect(acquireMock).toHaveBeenCalledWith(
+        expect.objectContaining({ presetId: "vscode", path: "src/main.rs" }),
+      ),
+    );
+
+    act(() => setLspEnabled("vscode", false));
+    await waitFor(() =>
+      expect(acquireMock).toHaveBeenCalledWith(
+        expect.objectContaining({ presetId: "rust-analyzer" }),
+      ),
+    );
+  });
+
+  it("falls back to the registry preset when the vscode entry is not detected", async () => {
+    __installLspCatalogForTests([
+      { ...VSCODE_SERVER, detected: null },
+      RUST_SERVER,
+    ]);
+    stubTextFile();
+    render(<FileEditor path="src/main.rs" />);
+    await screen.findByText("main.rs");
+
+    await waitFor(() =>
+      expect(acquireMock).toHaveBeenCalledWith(
+        expect.objectContaining({ presetId: "rust-analyzer" }),
+      ),
+    );
+    expect(acquireMock).not.toHaveBeenCalledWith(
+      expect.objectContaining({ presetId: "vscode" }),
+    );
   });
 
   it("stays syntax-only when no preset claims the file", async () => {

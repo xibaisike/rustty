@@ -1,5 +1,5 @@
 // Dock fit planner (change extract-dock-layout-into-ui-kit): the pure
-// `planDockZoneFit` decides fold-first, then displace the opposite side, and
+// `planDockZoneFit` decides fold-first, then displace the side zone, and
 // never below the work-area minimum. Port of the app's zoneFit.test.ts
 // scenarios against the kit's controlled seam.
 import { describe, expect, test } from "vitest";
@@ -12,73 +12,51 @@ describe("planDockZoneFit", () => {
   test("a zone that fits beside the work area changes nothing", () => {
     expect(
       planDockZoneFit({
-        rowWidth: 1600,
-        leftWidth: 480,
+        rowWidth: 1000,
         rightWidth: 540,
         sessionsWidth: 280,
-        opening: "left",
       }),
-    ).toEqual({ collapseSessions: false, displace: null });
+    ).toEqual({ collapseSessions: false, displace: false });
   });
 
   test("the sessions bar folds first when that is enough", () => {
     expect(
       planDockZoneFit({
-        rowWidth: 1300,
-        leftWidth: 480,
+        rowWidth: 900,
         rightWidth: 540,
         sessionsWidth: 280,
-        opening: "left",
       }),
-    ).toEqual({ collapseSessions: true, displace: null });
+    ).toEqual({ collapseSessions: true, displace: false });
   });
 
-  test("the opposite zone gives way only when folding is not enough", () => {
-    expect(
-      planDockZoneFit({
-        rowWidth: 1000,
-        leftWidth: 480,
-        rightWidth: 540,
-        sessionsWidth: 280,
-        opening: "left",
-      }),
-    ).toEqual({ collapseSessions: true, displace: "right" });
-  });
-
-  test("with the sessions bar already folded, the opposite side gives way at once", () => {
-    expect(
-      planDockZoneFit({
-        rowWidth: 1200,
-        leftWidth: 480,
-        rightWidth: 540,
-        sessionsWidth: null,
-        opening: "right",
-      }),
-    ).toEqual({ collapseSessions: false, displace: "left" });
-  });
-
-  test("the displaced side is the one opposite the opening side", () => {
-    expect(
-      planDockZoneFit({
-        rowWidth: 1000,
-        leftWidth: 480,
-        rightWidth: 540,
-        sessionsWidth: null,
-        opening: "right",
-      }),
-    ).toEqual({ collapseSessions: false, displace: "left" });
-  });
-
-  test("nothing is displaced when no zone stands on the other side", () => {
+  test("the side zone gives way only when folding is not enough", () => {
     expect(
       planDockZoneFit({
         rowWidth: 600,
-        leftWidth: 480,
+        rightWidth: 540,
+        sessionsWidth: 280,
+      }),
+    ).toEqual({ collapseSessions: true, displace: true });
+  });
+
+  test("with the sessions bar already folded, the side zone gives way at once", () => {
+    expect(
+      planDockZoneFit({
+        rowWidth: 600,
+        rightWidth: 540,
+        sessionsWidth: null,
+      }),
+    ).toEqual({ collapseSessions: false, displace: true });
+  });
+
+  test("nothing is displaced when no zone stands beside the work area", () => {
+    expect(
+      planDockZoneFit({
+        rowWidth: 600,
         rightWidth: 0,
         sessionsWidth: null,
-        opening: "left",
       }),
-    ).toEqual({ collapseSessions: false, displace: null });
+    ).toEqual({ collapseSessions: false, displace: false });
   });
 
   test("exposes the work-area minimum width", () => {

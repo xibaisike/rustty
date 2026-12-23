@@ -39,12 +39,11 @@ function zonesWith(
     surfaceId: string;
     id: string;
     lastActive: number;
-    host?: "center" | "left" | "right" | "bottom" | "float";
+    host?: "center" | "right" | "bottom" | "float";
   }>,
 ): SurfaceZonesState {
   const hosts = {
     center: [],
-    left: [],
     right: [],
     bottom: [],
     float: [],
@@ -57,7 +56,6 @@ function zonesWith(
     tabs: hosts,
     activeTab: {
       center: null,
-      left: null,
       right: null,
       bottom: null,
       float: null,
@@ -86,7 +84,7 @@ describe("active session derivation", () => {
             surfaceId: TERMINAL_SURFACE_ID,
             id: "b",
             lastActive: 3,
-            host: "left",
+            host: "bottom",
           },
           {
             surfaceId: TERMINAL_SURFACE_ID,
@@ -153,7 +151,7 @@ describe("active session sync", () => {
     expect(activeSessionApi.activeSessionId).toBe("s-a");
 
     // A terminal moved into a zone is still a session, and activating it counts.
-    openSurface(TERMINAL_SURFACE_ID, "s-z", { home: "left" });
+    openSurface(TERMINAL_SURFACE_ID, "s-z", { home: "bottom" });
     expect(activeSessionApi.activeSessionId).toBe("s-z");
   });
 
