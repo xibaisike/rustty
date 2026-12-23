@@ -8,6 +8,7 @@
 import { type RevealPosition, requestReveal } from "../files/revealIntent";
 import { resolveEditor } from "../files/routing";
 import { getFileRouting } from "../files/store";
+import { isVscodeUserSettingsPath } from "../utils/vscodeUserSettings";
 import { openSurface } from "./controller/SurfaceZonesController";
 import { openVimFile } from "./sessionActions";
 import {
@@ -37,7 +38,11 @@ export function openFile(path: string, options?: OpenFileOptions): void {
   // An explicit caller choice wins; otherwise the configured default area
   // (a dock zone, the center, or the floating zone).
   const home = options?.home ?? defaultArea;
-  const editor = resolveEditor(path, rules);
+  // The VS Code user settings file is server-side, so only the in-page editor
+  // can load and save it.
+  const editor = isVscodeUserSettingsPath(path)
+    ? "monaco"
+    : resolveEditor(path, rules);
   if (options?.reveal && editor === "monaco") {
     requestReveal(path, options.reveal);
   }

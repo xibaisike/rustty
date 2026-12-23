@@ -130,6 +130,11 @@ export {
 // Icons
 export { Icon, type IconProps } from "./icon/Icon";
 export type { IconName } from "./icon/icons";
+export {
+  type ProductIconGlyph,
+  ProductIconProvider,
+  type ProductIconResolver,
+} from "./icon/productIcons";
 export { iconSpriteData } from "./icon/sprite";
 // Device seam (read by NumberInput; exported for responsive consumers)
 export {

@@ -2,6 +2,7 @@ import type { ReactElement, ReactNode } from "react";
 
 import {
   iconAssetUrl,
+  iconGlyphUrl,
   resolveFileGlyph,
   resolveFolderGlyph,
 } from "../../themeResolution";
@@ -16,15 +17,17 @@ import type { IconThemeRecord } from "../../utils/themeApi";
 export function ThemeIconImage({
   themeId,
   glyphId,
+  url,
   className,
 }: {
   themeId: string;
   glyphId: string;
+  url?: string;
   className?: string;
 }) {
   return (
     <img
-      src={iconAssetUrl(themeId, glyphId)}
+      src={url ?? iconAssetUrl(themeId, glyphId)}
       width={16}
       height={16}
       alt=""
@@ -33,8 +36,6 @@ export function ThemeIconImage({
     />
   );
 }
-
-
 
 /**
  * The file glyph for `name` under the active icon theme: the theme's resolved
@@ -47,18 +48,14 @@ export function fileGlyphNode(
   name: string,
 ): ReactElement | undefined {
   const glyphId = iconTheme ? resolveFileGlyph(iconTheme, name) : null;
-  return renderIcon(iconTheme, glyphId!); 
+  return renderIcon(iconTheme, glyphId);
 }
 
-export function glyphSelector(
-  iconTheme: IconThemeRecord | null,
-  name: string,) {
-    if (name.startsWith(PREFIX_GLYPH)) {
-     return renderIcon(iconTheme, name.slice(PREFIX_GLYPH.length)); 
-    }
-    return fileGlyphNode(iconTheme, name);
- 
-
+export function glyphSelector(iconTheme: IconThemeRecord | null, name: string) {
+  if (name.startsWith(PREFIX_GLYPH)) {
+    return renderIcon(iconTheme, name.slice(PREFIX_GLYPH.length));
+  }
+  return fileGlyphNode(iconTheme, name);
 }
 
 /** The folder glyph for `name`, reflecting its expansion state. */
@@ -70,19 +67,20 @@ export function folderGlyphNode(
   const glyphId = iconTheme
     ? resolveFolderGlyph(iconTheme, name, expanded)
     : null;
-  return renderIcon(iconTheme, glyphId!); 
+  return renderIcon(iconTheme, glyphId);
 }
 
+const PREFIX_GLYPH = "glyph:";
 
-const PREFIX_GLYPH = 'glyph:';
-
-function renderIcon(iconTheme: IconThemeRecord | null,
-  glyphId: string,) {
-  if (!iconTheme || !glyphId || !iconTheme.glyphs[glyphId]) return undefined;
+function renderIcon(iconTheme: IconThemeRecord | null, glyphId: string | null) {
+  if (!iconTheme || !glyphId) return undefined;
+  const url = iconGlyphUrl(iconTheme, glyphId);
+  if (!url) return undefined;
   return (
     <ThemeIconImage
       themeId={iconTheme.id}
       glyphId={glyphId}
+      url={url}
       className="size-3.5"
     />
   );

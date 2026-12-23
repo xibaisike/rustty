@@ -43,6 +43,7 @@ export function fakeVscode({
   executeCommand = async () => undefined,
 } = {}) {
   const diagnosticListeners = new Set();
+  const channels = [];
   return {
     Uri: { parse: fakeUri },
     workspace: { workspaceFolders: folders, textDocuments: documents },
@@ -54,10 +55,23 @@ export function fakeVscode({
       },
     },
     commands: { executeCommand },
+    window: {
+      createOutputChannel(name) {
+        const channel = {
+          name,
+          lines: [],
+          appendLine: (line) => channel.lines.push(line),
+          dispose() {},
+        };
+        channels.push(channel);
+        return channel;
+      },
+    },
     emitDiagnostics(uris) {
       for (const listener of [...diagnosticListeners]) listener({ uris });
     },
     diagnosticListenerCount: () => diagnosticListeners.size,
+    outputChannels: () => channels,
   };
 }
 

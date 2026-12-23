@@ -126,7 +126,8 @@ function stubServer(overrides: Partial<ServerStub> = {}): ServerStub {
 
 /** The group header's choose control, by project alias. */
 function groupOf(alias: string): HTMLElement {
-  return screen.getByText(alias).closest("button") as HTMLElement;
+  const tree = screen.getByRole("tree", { name: "Projects" });
+  return within(tree).getByText(alias).closest("button") as HTMLElement;
 }
 
 /** The device-local list the client already knows: aliases the server has
@@ -162,9 +163,9 @@ describe("WorkspacePanel", () => {
 
     render(<WorkspacePanel />);
 
-    expect(await screen.findByText("Core")).toBeTruthy();
+    expect(await screen.findByRole("heading", { name: "Core" })).toBeTruthy();
     expect(screen.getByText("/srv/project")).toBeTruthy();
-    expect(screen.getByText("Docs")).toBeTruthy();
+    expect(groupOf("Docs")).toBeTruthy();
     expect(screen.getByText("/srv/docs")).toBeTruthy();
 
     expect(groupOf("Core").getAttribute("aria-current")).toBe("true");
@@ -236,7 +237,7 @@ describe("WorkspacePanel", () => {
 
     render(<WorkspacePanel />);
 
-    expect(await screen.findByText("Core")).toBeTruthy();
+    expect(await screen.findByRole("heading", { name: "Core" })).toBeTruthy();
     const core = screen.getByRole("group", { name: "Sessions in Core" });
     expect(within(core).getByText("No sessions")).toBeTruthy();
   });
@@ -361,6 +362,7 @@ describe("WorkspacePanel", () => {
     await waitFor(() =>
       expect(groupOf("Docs").getAttribute("aria-current")).toBe("true"),
     );
+    expect(screen.getByRole("heading", { name: "Docs" })).toBeTruthy();
     expect(projectsApi.activeId).toBe("project-1");
     expect(groupOf("Core").getAttribute("aria-current")).toBeNull();
   });
@@ -477,7 +479,9 @@ describe("WorkspacePanel", () => {
 
     render(<WorkspacePanel />);
 
-    expect(await screen.findByText("project")).toBeTruthy();
+    expect(
+      await screen.findByRole("heading", { name: "project" }),
+    ).toBeTruthy();
     expect(screen.getByText("/srv/project")).toBeTruthy();
     expect(screen.queryByText("Docs")).toBeNull();
   });

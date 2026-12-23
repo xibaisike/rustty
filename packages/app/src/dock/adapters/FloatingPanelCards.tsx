@@ -19,6 +19,7 @@ import {
 } from "../controller/SurfaceZonesController";
 import { getPanelById } from "../surface/SidebarRegistry";
 import { isInstanceSurface } from "../surface/surfaceInstances";
+import { useSidebarPanelsVersion } from "../surface/useSidebarPanels";
 import {
   clearPanelCardView,
   loadPanelCardView,
@@ -196,8 +197,12 @@ function PanelPopOut({
 /** Every popped-out panel's card, mounted in the shell's floating layer. */
 export function FloatingPanelCards() {
   const { floated } = useFloatingZones();
+  // A popped-out panel can leave the registry at runtime (an extension view
+  // going away): its card goes with it.
+  useSidebarPanelsVersion();
   const panels = Object.entries(floated).filter(
-    ([surfaceId]) => !isInstanceSurface(surfaceId),
+    ([surfaceId]) =>
+      !isInstanceSurface(surfaceId) && getPanelById(surfaceId) !== undefined,
   );
   return (
     <>

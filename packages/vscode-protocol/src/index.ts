@@ -1,3 +1,4 @@
+export { activationEventsOf } from "./activation.js";
 export {
   allocate,
   concat,

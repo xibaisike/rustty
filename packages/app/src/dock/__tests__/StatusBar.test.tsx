@@ -5,6 +5,10 @@
 import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  __resetAppExtensionHostsForTests,
+  appExtensionHosts,
+} from "../../extensionHost/appHosts";
 import { FakeClient, flush, MockSocket } from "../../lsp/__tests__/testSupport";
 import { LspSessionManager } from "../../lsp/sessionManager";
 import { __resetExtStatusBarForTests } from "../../models/ExtStatusBarModel";
@@ -25,11 +29,13 @@ import {
   openSurface,
   resetSurfaceZonesStoreForTests,
 } from "../controller/SurfaceZonesController";
+import { onOutputChannelRequest } from "../outputChannelActions";
 import { resetSidebarRegistry } from "../surface/SidebarRegistry";
 import { EDITOR_SURFACE_ID } from "../surface/surfaceInstances";
 
 const harness = vi.hoisted(() => ({
   manager: null as unknown as LspSessionManager,
+  activateSidebarPanel: vi.fn(),
 }));
 
 vi.mock("../../lsp/lspSessionManager", () => ({
@@ -38,7 +44,12 @@ vi.mock("../../lsp/lspSessionManager", () => ({
   },
 }));
 
+vi.mock("../sidebarActions", () => ({
+  activateSidebarPanel: harness.activateSidebarPanel,
+}));
+
 const RUST = "rust-analyzer";
+const FACADE = "vscode";
 const ROOT = "/srv/workspace/repo";
 const MAIN = "repo/src/main.rs";
 
@@ -54,6 +65,15 @@ const RUST_SERVER: LspServer = {
   detected: "/usr/local/bin/rust-analyzer",
 };
 
+const FACADE_SERVER: LspServer = {
+  id: FACADE,
+  name: "VS Code extensions",
+  languages: { rs: "rust" },
+  initializationOptions: null,
+  install: null,
+  detected: "/srv/extensions/ttyx.language-facade-1.151.0",
+};
+
 let sockets: MockSocket[] = [];
 let clients: FakeClient[] = [];
 let user: ReturnType<typeof userEvent.setup>;
@@ -66,7 +86,9 @@ beforeEach(() => {
   __resetLspEnablementForTests();
   __resetLspStatusForTests();
   __resetExtStatusBarForTests();
+  __resetAppExtensionHostsForTests();
   __installLspCatalogForTests([RUST_SERVER]);
+  harness.activateSidebarPanel.mockClear();
   sockets = [];
   clients = [];
   harness.manager = new LspSessionManager({
@@ -90,6 +112,7 @@ afterEach(() => {
   cleanup();
   __resetLspStatusForTests();
   __resetExtStatusBarForTests();
+  __resetAppExtensionHostsForTests();
   harness.manager.dispose();
   __resetLspCatalogForTests();
   __resetLspEnablementForTests();
@@ -353,6 +376,43 @@ describe("StatusBar menu actions", () => {
   });
 });
 
+describe("StatusBar session log of the facade entry", () => {
+  it("opens the output panel on the facade channel instead of listing a log", async () => {
+    __installLspCatalogForTests([FACADE_SERVER]);
+    openSurface(EDITOR_SURFACE_ID, MAIN);
+    render(<StatusBar />);
+    await act(async () => {
+      harness.manager.acquire({
+        presetId: FACADE,
+        path: MAIN,
+        lspLanguageId: "rust",
+        initializationOptions: null,
+      });
+      sockets[0].ready(ROOT, "/srv/workspace");
+      await flush();
+      clients[0].resolveReady();
+      await flush();
+    });
+    expect(name()).toBe("VS Code extensions: ready");
+
+    await openMenu();
+    // The facade logs to an output channel, so the menu lists nothing inline.
+    expect(screen.queryByTestId("lsp-log-empty")).toBeNull();
+    expect(screen.queryByTestId("lsp-log")).toBeNull();
+
+    const requested: string[] = [];
+    const off = onOutputChannelRequest((name) => requested.push(name));
+    await user.click(screen.getByRole("menuitem", { name: "Session log" }));
+    off();
+
+    expect(requested).toEqual(["facade"]);
+    expect(harness.activateSidebarPanel).toHaveBeenCalledWith(
+      "right",
+      "output",
+    );
+  });
+});
+
 describe("StatusBar extension items", () => {
   const extItem = (id: number | string) =>
     document.querySelector(
@@ -527,5 +587,101 @@ describe("StatusBar extension items", () => {
       await flush();
     });
     expect(extItem(5)).toBeNull();
+  });
+});
+
+describe("StatusBar extension-host items", () => {
+  const hostItem = (entryId: string) =>
+    document.querySelector(
+      `[data-status-bar-item='ext:host:${entryId}']`,
+    ) as HTMLElement | null;
+
+  async function publishHost(entry: {
+    entryId: string;
+    text: string;
+    tooltip?: {
+      markdown: string;
+      trusted: boolean;
+      trustedCommands: readonly string[] | null;
+    };
+    command?: { id: string; arguments: readonly unknown[] } | null;
+    alignLeft?: boolean;
+    priority?: number | null;
+    backgroundColor?: { kind: "theme"; id: string } | null;
+  }) {
+    await act(async () => {
+      appExtensionHosts().statusBar.port.setEntry({
+        entryId: entry.entryId,
+        extensionId: "odangoo.otak-monitor",
+        name: "otak-monitor (Extension)",
+        text: entry.text,
+        tooltip: entry.tooltip ?? null,
+        command: entry.command ?? null,
+        color: null,
+        backgroundColor: entry.backgroundColor ?? null,
+        alignLeft: entry.alignLeft ?? false,
+        priority: entry.priority ?? null,
+        accessibilityLabel: null,
+      });
+    });
+  }
+
+  it("renders a host item without a followed editor and runs its command", async () => {
+    const execute = vi
+      .spyOn(appExtensionHosts(), "executeCommand")
+      .mockResolvedValue(undefined);
+    render(<StatusBar />);
+
+    await publishHost({
+      entryId: "odangoo.otak-monitor",
+      text: "CPU: 04%",
+      command: { id: "otak-monitor.cycleStatusBarView", arguments: [] },
+      priority: 100,
+      backgroundColor: { kind: "theme", id: "statusBarItem.warningBackground" },
+    });
+
+    const node = hostItem("odangoo.otak-monitor");
+    expect(node).not.toBeNull();
+    expect(node?.textContent).toContain("CPU: 04%");
+    expect(node?.getAttribute("data-tone")).toBe("warning");
+    expect(node?.closest("[data-status-bar-group='trailing']")).not.toBeNull();
+
+    await user.click(node as HTMLElement);
+    expect(execute).toHaveBeenCalledWith("otak-monitor.cycleStatusBarView", []);
+  });
+
+  it("runs a trusted tooltip's command link in the extension host", async () => {
+    const execute = vi
+      .spyOn(appExtensionHosts(), "executeCommand")
+      .mockResolvedValue(undefined);
+    render(<StatusBar />);
+
+    await publishHost({
+      entryId: "odangoo.otak-monitor",
+      text: "CPU: 04%",
+      tooltip: {
+        markdown:
+          '[Settings](command:workbench.action.openSettings?%5B%22otakMonitor%22%5D "Open settings")',
+        trusted: true,
+        trustedCommands: null,
+      },
+    });
+
+    await user.hover(hostItem("odangoo.otak-monitor") as HTMLElement);
+    const popover = await waitFor(() => {
+      const node = document.querySelector(
+        "[data-status-bar-hover='ext:host:odangoo.otak-monitor']",
+      );
+      if (node === null) throw new Error("the tooltip popover never opened");
+      return node as HTMLElement;
+    });
+    await user.click(
+      Array.from(popover.querySelectorAll("button")).find(
+        (button) => button.textContent === "Settings",
+      ) as HTMLButtonElement,
+    );
+    expect(execute).toHaveBeenCalledWith("workbench.action.openSettings", [
+      "otakMonitor",
+    ]);
   });
 });

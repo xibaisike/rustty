@@ -1,3 +1,4 @@
+export { LANGUAGE_EXTENSIONS } from "./icon-themes/language-extensions.js";
 export * from "./initialization/index.js";
 export type {
   HostCommands,
@@ -7,6 +8,8 @@ export type {
 } from "./keyboard/index.js";
 export { createKeyboard } from "./keyboard/index.js";
 export type { Chord, HostKeyEvent } from "./keyboard/keys.js";
+export type { ContributedEditorTitleAction } from "./menus/index.js";
+export { contributedEditorTitleActions } from "./menus/index.js";
 export { createHostRpc } from "./rpc.js";
 export type { BrowserUriOptions } from "./services/browser-uri.js";
 export { asBrowserUri, asBrowserUriHandler } from "./services/browser-uri.js";
@@ -123,6 +126,7 @@ export type {
   StatusBarCommand,
   StatusBarEntry,
   StatusBarPort,
+  StatusBarTooltip,
 } from "./services/status-bar/port.js";
 export type {
   StorageServices,

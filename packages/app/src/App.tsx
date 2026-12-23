@@ -4,7 +4,9 @@ import { AppearanceTokensDriver } from "./AppearanceTokensDriver";
 import { ThemedTerminal } from "./components/terminal";
 import type { ClientOptions, FlowControl } from "./components/terminal/xterm";
 import { Env } from "./contants/env";
+import { EditorThemeDriver } from "./EditorThemeDriver";
 import { KitThemeDriver } from "./KitThemeDriver";
+import { ProductIconThemeDriver } from "./ProductIconThemeDriver";
 import { apiUrl, wsUrl } from "./server/endpoint";
 import { defaultGeneralPreferences } from "./settings/general/store";
 import { TerminalThemeDriver } from "./TerminalThemeDriver";
@@ -98,8 +100,9 @@ function AppShell({ children }: { children: ReactNode }) {
       ) : null}
       <KitThemeDriver />
       <AppearanceTokensDriver />
+      <EditorThemeDriver />
       <TerminalThemeDriver />
-      {children}
+      <ProductIconThemeDriver>{children}</ProductIconThemeDriver>
     </div>
   );
 }

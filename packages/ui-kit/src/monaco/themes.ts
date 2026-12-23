@@ -20,6 +20,58 @@ export function currentKitThemeName(): string {
   return isDarkThemeActive() ? KIT_THEME_DARK : KIT_THEME_LIGHT;
 }
 
+/**
+ * A caller-registered editor theme (extension color themes). The shape is
+ * monaco's `IStandaloneThemeData`, restated so consumers do not need the
+ * ambient `monaco` global to describe one.
+ */
+export interface EditorThemeData {
+  base: "vs" | "vs-dark" | "hc-black" | "hc-light";
+  inherit: boolean;
+  rules: Array<{
+    token: string;
+    foreground?: string;
+    background?: string;
+    fontStyle?: string;
+  }>;
+  colors: Record<string, string>;
+}
+
+/** Every runtime the kit has themed, so late registrations reach live editors. */
+const knownRuntimes = new Set<MonacoRuntime>();
+/** Custom themes by their registration name, held until a runtime appears. */
+const customThemes = new Map<string, EditorThemeData>();
+/** The active custom theme name; `null` keeps the kit theme. */
+let activeCustomTheme: string | null = null;
+
+function activeThemeName(): string {
+  return activeCustomTheme ?? currentKitThemeName();
+}
+
+/**
+ * Registers (or replaces) a custom editor theme under a unique name, defining
+ * it on every already-loaded runtime so a selection made before an editor
+ * mounted still applies when one mounts.
+ */
+export function registerEditorTheme(name: string, data: EditorThemeData): void {
+  customThemes.set(name, data);
+  for (const runtime of knownRuntimes) {
+    runtime.editor.defineTheme(name, data);
+    if (activeCustomTheme === name) runtime.editor.setTheme(name);
+  }
+}
+
+/**
+ * Makes a registered custom theme the active editor theme; `null` restores the
+ * kit theme. Unregistered names are ignored, so callers must register first.
+ */
+export function setActiveEditorTheme(name: string | null): void {
+  activeCustomTheme = name !== null && customThemes.has(name) ? name : null;
+  for (const runtime of knownRuntimes) {
+    runtime.editor.setTheme(activeThemeName());
+  }
+}
+
 /** Alpha levels for the fills monaco draws *over* the document. VSCode keeps
  *  its own equivalents in the same range (≈13% line wash, ≈25% word range,
  *  ≈20% hatching, ≈40% slider): opaque values hide the code they mark. */
@@ -181,6 +233,7 @@ function ensureShadowVarMirror(runtime: MonacoRuntime): void {
  * how both variants track the kit's color-mix-derived theme changes.
  */
 export function ensureKitThemeRuntime(runtime: MonacoRuntime): void {
+  knownRuntimes.add(runtime);
   applyTheme(runtime);
   ensureShadowVarMirror(runtime);
   if (documentObservers.has(runtime) || typeof document === "undefined") return;
@@ -194,7 +247,10 @@ export function ensureKitThemeRuntime(runtime: MonacoRuntime): void {
 
 function applyTheme(runtime: MonacoRuntime): void {
   defineKitThemes(runtime);
-  runtime.editor.setTheme(currentKitThemeName());
+  for (const [name, data] of customThemes) {
+    runtime.editor.defineTheme(name, data);
+  }
+  runtime.editor.setTheme(activeThemeName());
   syncShadowVarMirror(runtime);
 }
 
@@ -212,5 +268,12 @@ export function __resetKitThemeWatchers(...runtimes: MonacoRuntime[]): void {
       mirror.style.remove();
       shadowVarMirrors.delete(runtime);
     }
+    knownRuntimes.delete(runtime);
   }
+}
+
+/** Test hook: forget custom themes so tests start from the kit theme alone. */
+export function __resetEditorThemesForTests(): void {
+  customThemes.clear();
+  activeCustomTheme = null;
 }

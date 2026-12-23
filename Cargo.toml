@@ -39,6 +39,15 @@ gix = { version = "=0.87.1", default-features = false, features = ["basic", "sta
 gix-diff = "=0.67.1"
 libc = "0.2"
 
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = [
+    "Win32_Foundation",
+    "Win32_Security",
+    "Win32_System_Diagnostics_ToolHelp",
+    "Win32_System_JobObjects",
+    "Win32_System_Threading",
+] }
+
 [dev-dependencies]
 # WS client for the /ws/agent integration tests. Same version axum 0.7's
 # "ws" feature already pulls in, so the crate resolves from the existing

@@ -3,6 +3,7 @@
 // action reported back. These tests drive the real model over mock sockets.
 import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { ProductIconProvider } from "@ttyx/ui-kit";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { FakeClient, flush, MockSocket } from "../../lsp/__tests__/testSupport";
 import { LspSessionManager } from "../../lsp/sessionManager";
@@ -192,7 +193,7 @@ describe("TreeViewPanel", () => {
   it("shows the empty state until an extension registers a view", async () => {
     openSurface(EDITOR_SURFACE_ID, MAIN);
     await ready();
-    render(<TreeViewPanel />);
+    render(<TreeViewPanel viewId={VIEW} />);
 
     expect(screen.getByText("No extension views")).toBeTruthy();
   });
@@ -201,7 +202,7 @@ describe("TreeViewPanel", () => {
     openSurface(EDITOR_SURFACE_ID, MAIN);
     const { socket, client } = await ready();
 
-    render(<TreeViewPanel />);
+    render(<TreeViewPanel viewId={VIEW} />);
     registerView(client);
     const pull = await answer(socket, [GROUP]);
 
@@ -217,11 +218,36 @@ describe("TreeViewPanel", () => {
     ]);
   });
 
+  it("renders a product icon theme glyph for an otherwise unmapped item codicon", async () => {
+    openSurface(EDITOR_SURFACE_ID, MAIN);
+    const { socket, client } = await ready();
+
+    render(
+      <ProductIconProvider
+        resolver={(_name, codicon) =>
+          codicon === "symbol-constructor"
+            ? { character: "\ue003", fontFamily: "carbon" }
+            : null
+        }
+      >
+        <TreeViewPanel viewId={VIEW} />
+      </ProductIconProvider>,
+    );
+    registerView(client);
+    await answer(socket, [
+      { ...GROUP, themeIcon: { id: "symbol-constructor", color: null } },
+    ]);
+
+    const text = item("group")?.querySelector("svg text");
+    expect(text?.textContent).toBe("\ue003");
+    expect(text?.getAttribute("font-family")).toBe("carbon");
+  });
+
   it("pulls an item's children when it is expanded, and says so", async () => {
     openSurface(EDITOR_SURFACE_ID, MAIN);
     const { socket, client } = await ready();
 
-    render(<TreeViewPanel />);
+    render(<TreeViewPanel viewId={VIEW} />);
     registerView(client);
     await answer(socket, [GROUP]);
 
@@ -246,7 +272,7 @@ describe("TreeViewPanel", () => {
     openSurface(EDITOR_SURFACE_ID, MAIN);
     const { socket, client } = await ready();
 
-    render(<TreeViewPanel />);
+    render(<TreeViewPanel viewId={VIEW} />);
     registerView(client);
     await answer(socket, [
       { ...GROUP, collapsibleState: 0, command: LEAF.command },
@@ -278,7 +304,7 @@ describe("TreeViewPanel", () => {
     openSurface(EDITOR_SURFACE_ID, MAIN);
     const { socket, client } = await ready();
 
-    render(<TreeViewPanel />);
+    render(<TreeViewPanel viewId={VIEW} />);
     registerView(client);
     await answer(socket, [
       { ...GROUP, collapsibleState: 0, checkbox: LEAF.checkbox },
@@ -302,7 +328,7 @@ describe("TreeViewPanel", () => {
     openSurface(EDITOR_SURFACE_ID, MAIN);
     const { socket, client } = await ready();
 
-    render(<TreeViewPanel />);
+    render(<TreeViewPanel viewId={VIEW} />);
     registerView(client);
     await answer(socket, [GROUP]);
     expect(item("group")).toBeTruthy();
@@ -318,7 +344,7 @@ describe("TreeViewPanel", () => {
     openSurface(EDITOR_SURFACE_ID, MAIN);
     const { socket, client } = await ready();
 
-    render(<TreeViewPanel />);
+    render(<TreeViewPanel viewId={VIEW} />);
     registerView(client);
     await answer(socket, [GROUP]);
 

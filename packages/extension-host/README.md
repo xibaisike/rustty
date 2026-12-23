@@ -1,7 +1,7 @@
 # @ttyx/extension-host
 
 The browser side of ttyx's VS Code extension host: it answers the
-`MainThread*` calls the shipped runtime (`@rustty/vscode-server-worker`) makes,
+`MainThread*` calls the shipped runtime (`@rustty/vscode-server-worker-<platform>-<arch>`) makes,
 for both the web-worker and the node extension-host kinds.
 
 ## The service table
@@ -16,8 +16,8 @@ Regenerate it from the two shipped bundles after a runtime bump:
 
 ```
 node scripts/extract-main-thread-methods.mjs --write \
-  ../vscode/node_modules/@rustty/vscode-server-worker/out/vs/workbench/api/worker/extensionHostWorkerMain.js \
-  ../vscode/node_modules/@rustty/vscode-server-worker/out/vs/workbench/api/node/extensionHostProcess.js
+  ../vscode/node_modules/@rustty/vscode-server-worker-linux-x64/out/vs/workbench/api/worker/extensionHostWorkerMain.js \
+  ../vscode/node_modules/@rustty/vscode-server-worker-linux-x64/out/vs/workbench/api/node/extensionHostProcess.js
 ```
 
 The numeric identifiers those services resolve through come from
@@ -69,6 +69,7 @@ drift from the other unnoticed.
 | service | implemented | left to the unsupported policy |
 | ------- | ----------- | ------------------------------ |
 | `MainThreadDocuments` | `$tryOpenDocument`, `$trySaveDocument` | `$tryCreateDocument` |
+| `MainThreadBulkEdits` | `$tryApplyWorkspaceEdit` | `$tryApplyWorkspaceEditSequence` |
 | `MainThreadTextEditors` | `$tryShowTextDocument`, `$tryShowEditor`, `$tryHideEditor`, `$tryApplyEdits`, `$trySetSelections`, `$tryRevealRange`, `$trySetOptions`, `$trySetDecorations`, `$trySetDecorationsFast`, `$getDiffInformation`, `$registerTextEditorDecorationType`, `$removeTextEditorDecorationType` | `$tryInsertSnippet` |
 | `MainThreadClipboard` | `$readText`, `$writeText` | — |
 | `MainThreadCommands` | `$registerCommand`, `$unregisterCommand`, `$getCommands`, `$fireCommandActivationEvent`, `$executeCommand` | — |
@@ -108,6 +109,11 @@ What the implemented services leave out:
 
 - **Snippets.** Inserting a snippet is not implemented, so `$tryInsertSnippet`
   rejects rather than editing a document ttyx cannot expand.
+- **Workspace edits.** `$tryApplyWorkspaceEdit` applies the text edits of a
+  workspace edit to the documents they name, opening a document no editor shows
+  yet. The file operations of a workspace edit — creating, deleting or renaming
+  a file — are not performed: the text edits of such a call are applied, and the
+  call answers with whether they were.
 - **Context keys.** A context key an extension sets is recorded per session and
   read when a contributed keybinding's `when` clause is resolved, beside the
   keys the app reports for the surface the key was pressed in.

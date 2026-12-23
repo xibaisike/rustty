@@ -26,6 +26,10 @@ jobs:
             target: x86_64-unknown-linux-gnu
             bundles: deb
             artifact: tauri-linux-x86_64
+          - runner: windows-latest
+            target: x86_64-pc-windows-msvc
+            bundles: nsis
+            artifact: tauri-windows-x86_64
     runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@v4
@@ -38,7 +42,7 @@ jobs:
 
       - uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version: 24
           cache: pnpm
           cache-dependency-path: pnpm-lock.yaml
 
@@ -70,6 +74,83 @@ jobs:
       - name: Install workspace dependencies
         run: pnpm install --frozen-lockfile
 
+      - name: Import macOS signing certificate
+        if: runner.os == 'macOS'
+        shell: bash
+        env:
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+        run: |
+          if [[ -z "$APPLE_CERTIFICATE" ]]; then
+            if [[ -n "$APPLE_SIGNING_IDENTITY" ]]; then
+              echo "::error::APPLE_SIGNING_IDENTITY requires APPLE_CERTIFICATE in CI"
+              exit 1
+            fi
+            echo "No Apple signing certificate configured; building an unsigned bundle"
+            exit 0
+          fi
+          if [[ -z "$APPLE_CERTIFICATE_PASSWORD" || -z "$APPLE_SIGNING_IDENTITY" ]]; then
+            echo "::error::APPLE_CERTIFICATE requires APPLE_CERTIFICATE_PASSWORD and APPLE_SIGNING_IDENTITY"
+            exit 1
+          fi
+          cert_path="$RUNNER_TEMP/apple-signing.p12"
+          keychain_path="$RUNNER_TEMP/apple-signing.keychain-db"
+          keychain_password="$(openssl rand -base64 32)"
+          printf '%s' "$APPLE_CERTIFICATE" | base64 --decode > "$cert_path"
+          security create-keychain -p "$keychain_password" "$keychain_path"
+          security set-keychain-settings -lut 21600 "$keychain_path"
+          security unlock-keychain -p "$keychain_password" "$keychain_path"
+          security import "$cert_path" -P "$APPLE_CERTIFICATE_PASSWORD" -A -t cert -f pkcs12 -k "$keychain_path"
+          security set-key-partition-list -S apple-tool:,apple: -s -k "$keychain_password" "$keychain_path" >/dev/null
+          security list-keychains -d user -s "$keychain_path" $(security list-keychains -d user | tr -d '"')
+          if ! security find-identity -v -p codesigning "$keychain_path" | grep -F "$APPLE_SIGNING_IDENTITY" >/dev/null; then
+            echo "::error::Signing identity not found in imported certificate: $APPLE_SIGNING_IDENTITY"
+            exit 1
+          fi
+          rm -f "$cert_path"
+          echo "APPLE_SIGNING_IDENTITY=$APPLE_SIGNING_IDENTITY" >> "$GITHUB_ENV"
+
+      - name: Configure Apple notarization
+        if: runner.os == 'macOS'
+        shell: bash
+        env:
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
+          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+          APPLE_API_KEY_P8: ${{ secrets.APPLE_API_KEY_P8 }}
+        run: |
+          if [[ -n "$APPLE_ID" || -n "$APPLE_PASSWORD" || -n "$APPLE_TEAM_ID" ]]; then
+            if [[ -z "$APPLE_ID" || -z "$APPLE_PASSWORD" || -z "$APPLE_TEAM_ID" ]]; then
+              echo "::error::APPLE_ID, APPLE_PASSWORD and APPLE_TEAM_ID must all be set"
+              exit 1
+            fi
+            {
+              echo "APPLE_ID=$APPLE_ID"
+              echo "APPLE_PASSWORD=$APPLE_PASSWORD"
+              echo "APPLE_TEAM_ID=$APPLE_TEAM_ID"
+            } >> "$GITHUB_ENV"
+            echo "Using Apple ID notarization credentials"
+          elif [[ -n "$APPLE_API_KEY" || -n "$APPLE_API_ISSUER" || -n "$APPLE_API_KEY_P8" ]]; then
+            if [[ -z "$APPLE_API_KEY" || -z "$APPLE_API_ISSUER" || -z "$APPLE_API_KEY_P8" ]]; then
+              echo "::error::APPLE_API_KEY, APPLE_API_ISSUER and APPLE_API_KEY_P8 must all be set"
+              exit 1
+            fi
+            key_path="$RUNNER_TEMP/AuthKey_${APPLE_API_KEY}.p8"
+            printf '%s\n' "$APPLE_API_KEY_P8" > "$key_path"
+            chmod 600 "$key_path"
+            {
+              echo "APPLE_API_KEY=$APPLE_API_KEY"
+              echo "APPLE_API_ISSUER=$APPLE_API_ISSUER"
+              echo "APPLE_API_KEY_PATH=$key_path"
+            } >> "$GITHUB_ENV"
+            echo "Using App Store Connect API key notarization credentials"
+          else
+            echo "No Apple notarization credentials configured; skipping notarization"
+          fi
+
       - name: Build workspace packages
         run: pnpm run build
 
@@ -90,6 +171,7 @@ jobs:
 
       - name: Build Tauri bundles
         working-directory: tauri
+        shell: bash
         env:
           RELEASE_TAG: ${{ steps.release-tag.outputs.tag }}
         run: |
@@ -102,6 +184,8 @@ jobs:
           path: |
             tauri/target/${{ matrix.target }}/release/bundle/**/*.dmg
             tauri/target/${{ matrix.target }}/release/bundle/**/*.deb
+            tauri/target/${{ matrix.target }}/release/bundle/**/*.exe
+            tauri/target/${{ matrix.target }}/release/bundle/**/*.msi
           if-no-files-found: error
 
   release:
@@ -122,3 +206,5 @@ jobs:
           files: |
             release-artifacts/**/*.dmg
             release-artifacts/**/*.deb
+            release-artifacts/**/*.exe
+            release-artifacts/**/*.msi

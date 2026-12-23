@@ -34,6 +34,8 @@ export interface EditorAction {
   /** Stable key; also the hook a caller uses to replace a built-in action. */
   id: string;
   icon: EditorActionIcon;
+  /** The exact VS Code codicon id when the icon came from one. */
+  codicon?: string;
   /** Accessible name and hover text. The caller's strings, not the kit's. */
   label: string;
   onSelect?: () => void;
@@ -97,9 +99,15 @@ type CopyState = "idle" | "copied" | "failed";
  * later document never inherits the previous one's "copied" label. */
 type CopyFeedback = { path: string; state: Exclude<CopyState, "idle"> } | null;
 
-function ActionIcon({ icon }: { icon: EditorActionIcon }) {
+function ActionIcon({
+  icon,
+  codicon,
+}: {
+  icon: EditorActionIcon;
+  codicon?: string;
+}) {
   return typeof icon === "string" ? (
-    <Icon name={icon} className="size-3.5" />
+    <Icon name={icon} codicon={codicon} className="size-3.5" />
   ) : (
     icon
   );
@@ -126,7 +134,7 @@ function ActionButton({ action }: { action: EditorAction }) {
       disabled={action.disabled}
       onClick={() => action.onSelect?.()}
     >
-      <ActionIcon icon={action.icon} />
+      <ActionIcon icon={action.icon} codicon={action.codicon} />
     </Button>
   );
 }

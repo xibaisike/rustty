@@ -1,15 +1,17 @@
 {
-  "source": "node_modules/@rustty/vscode-server-worker",
+  "source": "node_modules/@rustty/vscode-server-worker-<platform>-<arch>",
   "sourceRevision": "60bef720f8892e2e93cb054d9b96f8b7a0eedfd0",
   "runtimeVersion": "1.151.0",
   "runtimeDistro": "60bef720f8892e2e93cb054d9b96f8b7a0eedfd0",
+  "workerPackageVersion": "1.151.1",
   "dependencyEvidence": [
-    "node_modules/@rustty/vscode-server-worker/package.json: declared dependency closure of the published runtime",
-    "node_modules/@rustty/vscode-server-worker/out: node bundles the launcher loads and the runtime spawns"
+    "node_modules/@rustty/vscode-server-worker-<platform>-<arch>/package.json: declared dependency closure of the published runtime",
+    "node_modules/@rustty/vscode-server-worker-<platform>-<arch>/out: node bundles the launcher loads and the runtime spawns"
   ],
   "computedLoaders": {
     "importAMDNodeModule": "Literal package callers are declared dependencies; generated fs/vm/module imports are Node builtins.",
     "vsda": "Optional upstream signing module, enabled only when present; absent from the published worker.",
+    "@vscode/vsce-sign": "Optional extension signature verification module, loaded lazily; absent from the published worker.",
     "electron": "Optional Electron-only branch; launcher runs host Node, not Electron.",
     "windows": "@vscode/windows-process-tree and @vscode/windows-registry are absent from the published worker and load only on Windows.",
     "jschardet": "Absent from the published worker; only the automatic encoding guess of a non-UTF-8 file reaches it.",

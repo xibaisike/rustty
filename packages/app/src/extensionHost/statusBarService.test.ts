@@ -31,10 +31,26 @@ describe("extension status bar service", () => {
     const service = createExtensionStatusBarService();
 
     service.port.setEntry(entry({ text: "NORMAL" }));
-    service.port.setEntry(entry({ text: "INSERT", tooltip: "**insert**" }));
+    service.port.setEntry(
+      entry({
+        text: "INSERT",
+        tooltip: {
+          markdown: "**insert**",
+          trusted: true,
+          trustedCommands: null,
+        },
+      }),
+    );
 
     expect(service.getSnapshot().entries).toEqual([
-      entry({ text: "INSERT", tooltip: "**insert**" }),
+      entry({
+        text: "INSERT",
+        tooltip: {
+          markdown: "**insert**",
+          trusted: true,
+          trustedCommands: null,
+        },
+      }),
     ]);
   });
 

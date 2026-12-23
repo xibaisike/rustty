@@ -22,15 +22,18 @@ import { chromium } from "playwright-core";
 const PAGE = fileURLToPath(
   new URL("../tests/browser/worker-bundle-page.ts", import.meta.url),
 );
+const WORKER_BUNDLE = "out/vs/workbench/api/worker/extensionHostWorkerMain.js";
+const bundleCandidates = [
+  `../../vscode/node_modules/@rustty/vscode-server-worker-${process.platform}-${process.arch}/${WORKER_BUNDLE}`,
+  `../../vscode/node_modules/@rustty/vscode-server-worker/${WORKER_BUNDLE}`,
+];
 const BUNDLE =
   process.argv[2] ??
   process.env.TTYX_WORKER_BUNDLE ??
-  fileURLToPath(
-    new URL(
-      "../../vscode/node_modules/@rustty/vscode-server-worker/out/vs/workbench/api/worker/extensionHostWorkerMain.js",
-      import.meta.url,
-    ),
-  );
+  bundleCandidates
+    .map((relative) => fileURLToPath(new URL(relative, import.meta.url)))
+    .find(existsSync) ??
+  fileURLToPath(new URL(bundleCandidates[0], import.meta.url));
 
 /** The one-byte frames the bundle exchanges before the call protocol. */
 const READY = 2;

@@ -252,6 +252,112 @@ test("a log channel carries the id its logger was created with", async (t) => {
   await close(session, facade);
 });
 
+test("loggers under the ttyx log scheme stay distinct by path", async (t) => {
+  const { fixture, session, facade, exthost } = await pairedFixture(t);
+  const logs = "/fixture/logs/20261220T101550";
+  const logger = (path) => ({
+    $mid: 1,
+    scheme: "ttyx-log",
+    authority: "",
+    path,
+    query: "",
+    fragment: "",
+  });
+  const host = logger(`${logs}/remoteexthost.log`);
+  const extension = logger(`${logs}/fixture.language/remoteexthost.log`);
+
+  await exthost.rpc.call(NID.MainThreadLogger, "$createLogger", [
+    host,
+    { id: "remoteexthost", name: "Extension Host (Remote)" },
+  ]);
+  await exthost.rpc.call(NID.MainThreadLogger, "$createLogger", [
+    extension,
+    {
+      id: "fixture.language.remoteexthost.log",
+      name: "Fixture",
+      extensionId: "fixture.language",
+    },
+  ]);
+  await session.client.waitFor(
+    (message) =>
+      message.method === OUTPUT_REGISTER &&
+      message.params?.id === "fixture.language.remoteexthost.log",
+  );
+  assert.deepEqual(
+    session.client.messages
+      .filter((message) => message.method === OUTPUT_REGISTER)
+      .map((message) => message.params.id),
+    ["remoteexthost", "fixture.language.remoteexthost.log"],
+  );
+
+  await exthost.rpc.call(NID.MainThreadLogger, "$log", [
+    extension,
+    [[3, "fixture line"]],
+  ]);
+  const appended = await session.client.waitFor(
+    (message) => message.method === OUTPUT_APPEND,
+  );
+  assert.deepEqual(appended.params, {
+    id: "fixture.language.remoteexthost.log",
+    text: "fixture line\n",
+  });
+
+  await close(session, facade);
+});
+
+test("the extension host's log is a channel of one line per message, capped at a tail", async (t) => {
+  const { fixture, session, facade, exthost } = await pairedFixture(t);
+  const file = {
+    $mid: 1,
+    scheme: "ttyx-log",
+    authority: "",
+    path: "/fixture/logs/20261220T101550/remoteexthost.log",
+    query: "",
+    fragment: "",
+  };
+
+  await exthost.rpc.call(NID.MainThreadLogger, "$createLogger", [
+    file,
+    { id: "remoteexthost", name: "Extension Host (Remote)" },
+  ]);
+  const registered = await session.client.waitFor(
+    (message) => message.method === OUTPUT_REGISTER,
+  );
+  assert.deepEqual(registered.params, {
+    id: "remoteexthost",
+    name: "Extension Host (Remote)",
+    languageId: null,
+    extensionId: null,
+    log: true,
+  });
+
+  await exthost.rpc.call(NID.MainThreadLogger, "$log", [
+    file,
+    [
+      [3, "Extension host started"],
+      [4, "Activating fixture failed"],
+    ],
+  ]);
+  const appended = await session.client.waitFor(
+    (message) => message.method === OUTPUT_APPEND,
+  );
+  assert.deepEqual(appended.params, {
+    id: "remoteexthost",
+    text: "Extension host started\nActivating fixture failed\n",
+  });
+
+  const long = "x".repeat(600 * 1024);
+  await exthost.rpc.call(NID.MainThreadLogger, "$log", [file, [[3, long]]]);
+  const snapshot = await session.client.waitFor(
+    (message) => message.method === OUTPUT_SET,
+  );
+  assert.equal(snapshot.params.id, "remoteexthost");
+  assert.equal(snapshot.params.content.length, 512 * 1024);
+  assert.ok(snapshot.params.content.endsWith("x\n"));
+
+  await close(session, facade);
+});
+
 test("the editor clearing a channel drops what the relay retained", async (t) => {
   const { fixture, session, facade, exthost } = await pairedFixture(t);
   const channel = await openChannel(exthost, fixture.runtime);

@@ -1,12 +1,13 @@
 /**
  * Persistence for the appearance store (change register-builtin-theme-catalog,
- * design D9): the selected appearance mode, catalog theme id, and catalog
- * icon-theme id survive restarts via the `ttyd-appearance` localStorage key,
- * following the dock modules' storage conventions (JSON payload, try/catch
- * around every access).
+ * design D9): the selected appearance mode, catalog theme id, catalog
+ * icon-theme id, and extension product-icon-theme id survive restarts via the
+ * `ttyd-appearance` localStorage key, following the dock modules' storage
+ * conventions (JSON payload, try/catch around every access).
  *
- * The payload is versioned. v2 (`{v: 2, mode, theme, iconTheme}`) loads
- * verbatim; v1 (`{v: 1, mode, family, iconTheme}`) migrates through the
+ * The payload is versioned. v2 (`{v: 2, mode, theme, iconTheme,
+ * productIconTheme}`) loads verbatim; v1 (`{v: 1, mode, family, iconTheme}`)
+ * migrates through the
  * static alias table below, keeping the mode. Validation is two-phase by
  * design: the catalog has not loaded when storage is read, so any *string* id
  * is accepted here and `themeResolution` resolves unknowns to the defaults at
@@ -25,6 +26,8 @@ export interface AppearanceSelection {
   theme: string;
   /** Catalog icon-theme id (`icon-themes.json`); the default is `webstorm`. */
   iconTheme: string;
+  /** Extension product-icon-theme id; the built-in codicon set is `default`. */
+  productIconTheme: string;
 }
 
 interface PersistedAppearanceV2 extends AppearanceSelection {
@@ -44,11 +47,13 @@ const STORAGE_KEY = "ttyd-appearance";
 /** The catalog's pinned defaults (design D5/D9). */
 export const DEFAULT_THEME_ID = "terax-default";
 export const DEFAULT_ICON_THEME_ID = "webstorm";
+export const DEFAULT_PRODUCT_ICON_THEME_ID = "default";
 
 export const DEFAULT_APPEARANCE: AppearanceSelection = {
   mode: "system",
   theme: DEFAULT_THEME_ID,
   iconTheme: DEFAULT_ICON_THEME_ID,
+  productIconTheme: DEFAULT_PRODUCT_ICON_THEME_ID,
 };
 
 /**
@@ -111,6 +116,8 @@ export function loadAppearance(): AppearanceSelection {
         mode: parsed.mode,
         theme: asString(v2.theme) ?? DEFAULT_THEME_ID,
         iconTheme: asString(v2.iconTheme) ?? DEFAULT_ICON_THEME_ID,
+        productIconTheme:
+          asString(v2.productIconTheme) ?? DEFAULT_PRODUCT_ICON_THEME_ID,
       };
     }
     if (parsed.v === 1) {
@@ -124,6 +131,7 @@ export function loadAppearance(): AppearanceSelection {
           iconTheme === null
             ? DEFAULT_ICON_THEME_ID
             : migrateIconThemeId(iconTheme),
+        productIconTheme: DEFAULT_PRODUCT_ICON_THEME_ID,
       };
     }
   } catch {

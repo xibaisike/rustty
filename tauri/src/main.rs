@@ -39,19 +39,26 @@ fn bundled_path(app: &tauri::AppHandle, name: &str, repo_relative: &str) -> Opti
 }
 
 /// The `--log` value the desktop server logs with: `info` level, written to a
-/// file under the system temp directory. A packaged app has no terminal to
-/// print to, so the file is the only durable trace of a server run.
+/// file under the app log directory (falling back to the system temp
+/// directory). A packaged app has no terminal to print to, so the file is the
+/// only durable trace of a server run.
 ///
 /// The `level:file` form is used deliberately: the server splits the value at
 /// the first `:`, so a bare Windows path (`C:\...`) would be read as a level
 /// and the `level:` prefix keeps the drive letter inside the file part.
-///
+fn desktop_log_option(app: &tauri::AppHandle) -> String {
+    let dir = app
+        .path()
+        .app_log_dir()
+        .unwrap_or_else(|_| std::env::temp_dir().join("rustty"));
+    log_option_in(&dir)
+}
+
 /// The log writer creates the file but not its parent directory, so the
 /// directory is created here; when that fails the file falls back to the temp
 /// directory itself, which always exists.
-fn desktop_log_option() -> String {
-    let dir = std::env::temp_dir().join("rustty");
-    if std::fs::create_dir_all(&dir).is_ok() {
+fn log_option_in(dir: &Path) -> String {
+    if std::fs::create_dir_all(dir).is_ok() {
         format!("info:{}", dir.join("desktop.log").display())
     } else {
         format!(
@@ -78,6 +85,15 @@ fn vscode_package(app: &tauri::AppHandle) -> Option<PathBuf> {
         .find(|package| package.join("server").join("server.mjs").is_file())
 }
 
+/// The Node.js binary staged inside the artifact beside the worker. A
+/// development checkout has none, so the supervisor keeps using `node` from
+/// `PATH` there.
+fn vscode_node_binary(package: &Path) -> Option<PathBuf> {
+    let binary = if cfg!(windows) { "node.exe" } else { "node" };
+    let path = package.join("runtime").join("node").join(binary);
+    path.is_file().then_some(path)
+}
+
 /// The server the desktop shell starts. The appearance catalog and the LSP
 /// preset registry come from bundled resources (`catalog/` and
 /// `config.json`), falling back to the repository copies when running
@@ -86,6 +102,10 @@ fn vscode_package(app: &tauri::AppHandle) -> Option<PathBuf> {
 /// routes answer 503 `theme_catalog_unavailable` and the index falls back to
 /// the built-in shell.
 fn desktop_config(app: &tauri::AppHandle, port: u16) -> tty_rust::Config {
+    let vscode = vscode_package(app);
+    let vscode_node = vscode.as_deref().and_then(vscode_node_binary);
+    let data_dir = app.path().app_data_dir().ok();
+    let data_path = |leaf: &str| data_dir.as_ref().map(|dir| dir.join(leaf));
     tty_rust::Config {
         port,
         // The webview calls this server cross-origin over loopback; nothing
@@ -117,6 +137,7 @@ fn desktop_config(app: &tauri::AppHandle, port: u16) -> tty_rust::Config {
                 .into_owned(),
         ),
         file_root: app.path().home_dir().ok(),
+        projects_parent: None,
         ignore_pattern: None,
         file_text_limit: 2 * 1024 * 1024,
         file_upload_limit: 100 * 1024 * 1024,
@@ -128,12 +149,13 @@ fn desktop_config(app: &tauri::AppHandle, port: u16) -> tty_rust::Config {
         ssl_cert: None,
         ssl_key: None,
         debug: 3,
-        // The desktop shell logs at `info` into the system temp directory:
+        // The desktop shell logs at `info` into the platform app log dir:
         // a packaged app has no console, so the log file is the only trace
         // of a server run.
-        log: Some(desktop_log_option()),
-        // None = platform default ($XDG_DATA_HOME/rustty/snapshots layout).
-        snapshot_dir: None,
+        log: Some(desktop_log_option(app)),
+        // Desktop state lives under the platform app data dir (XDG data home
+        // on Linux, Application Support on macOS, %APPDATA% on Windows).
+        snapshot_dir: data_path("snapshots"),
         // Desktop ships without an engines registry file: None = empty
         // registry (agent-run endpoints stay mounted and reject every engine
         // name).
@@ -144,15 +166,14 @@ fn desktop_config(app: &tauri::AppHandle, port: u16) -> tty_rust::Config {
         // Test-only seam (`--arg(skip)` in the server crate); the desktop shell
         // always uses the real PATH.
         lsp_detect_path: None,
-        // None = platform default ($XDG_DATA_HOME/rustty/agent-runs).
-        agent_log_dir: None,
+        agent_log_dir: data_path("agent-runs"),
         // Bundled appearance catalog; the repo copy keeps `cargo run` working.
         themes_dir: bundled_path(app, "catalog", "build-in/catalog"),
-        vscode_server: vscode_package(app),
-        vscode_node: None,
-        vscode_extensions_dir: None,
-        vscode_user_data_dir: None,
-        vscode_vsix_dir: None,
+        vscode_server: vscode,
+        vscode_node,
+        vscode_extensions_dir: data_path("extensions"),
+        vscode_user_data_dir: data_path("data"),
+        vscode_vsix_dir: data_path("vsix"),
         vscode_server_port: 0,
         vscode_lsp_port: 0,
         command: vec![],
@@ -252,20 +273,24 @@ mod tests {
     /// level as a prefix and the file path behind it — a bare path would be
     /// read as a level on Windows (`C:\...`).
     #[test]
-    fn log_option_is_info_level_with_a_file_inside_the_temp_dir() {
-        let option = desktop_log_option();
+    fn log_option_is_info_level_with_a_file_inside_the_given_directory() {
+        let dir = std::env::temp_dir()
+            .join(format!("rustty-log-test-{}", std::process::id()))
+            .join("logs");
+        let option = log_option_in(&dir);
         let (level, file) = option.split_once(':').expect("`level:file` form");
         assert_eq!(level, "info");
 
         let path = Path::new(file);
         assert_eq!(path.file_name().unwrap(), "desktop.log");
-        assert!(
-            path.starts_with(std::env::temp_dir()),
-            "{path:?} must live under the system temp directory"
-        );
+        assert!(path.starts_with(&dir), "{path:?} must live under {dir:?}");
         assert!(
             path.parent().unwrap().is_dir(),
             "the log directory must exist before the server opens the file"
         );
+        let _ = std::fs::remove_dir_all(std::env::temp_dir().join(format!(
+            "rustty-log-test-{}",
+            std::process::id()
+        )));
     }
 }

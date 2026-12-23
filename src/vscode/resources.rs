@@ -1,4 +1,4 @@
-use super::{builtin_extensions_dir, process, BUILTIN_ROOT, GLOBAL_ROOT, WORKER_PACKAGE};
+use super::{builtin_extensions_dir, process, worker_package, BUILTIN_ROOT, GLOBAL_ROOT};
 use crate::{AppState, Config};
 use axum::{
     extract::{Path, State},
@@ -59,12 +59,7 @@ pub(crate) async fn worker_bundle(State(state): State<AppState>) -> Response {
     let Ok(Some(launcher)) = state.config.vscode_launcher() else {
         return StatusCode::NOT_FOUND.into_response();
     };
-    serve(
-        process::working_directory(&launcher)
-            .join(WORKER_PACKAGE)
-            .join(WORKER_BUNDLE),
-    )
-    .await
+    serve(worker_package(process::working_directory(&launcher)).join(WORKER_BUNDLE)).await
 }
 
 /// The canonical path of an installed extension directory, or the refusal the
@@ -113,7 +108,7 @@ async fn serve(path: PathBuf) -> Response {
 mod tests {
     use super::*;
     use crate::{
-        vscode::{Manager, ServerState, Status},
+        vscode::{Manager, ServerState, Status, WORKER_PACKAGE},
         Config,
     };
     use axum::{

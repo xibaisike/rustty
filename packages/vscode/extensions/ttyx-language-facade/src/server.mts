@@ -143,6 +143,7 @@ export interface RequestHandlerOptions {
   close: () => void;
   version: string;
   onDocumentOpened: (uri: string) => void;
+  log?: (message: string) => void;
 }
 
 type RequestId = Frame["id"];
@@ -154,6 +155,7 @@ export function createRequestHandler({
   close,
   version,
   onDocumentOpened,
+  log = () => {},
 }: RequestHandlerOptions): (message: Frame) => Promise<void> | undefined {
   const reply = (id: RequestId, result: unknown) =>
     send({ jsonrpc: "2.0", id, result });
@@ -166,6 +168,7 @@ export function createRequestHandler({
     params: RequestParams | undefined,
   ): Promise<void> {
     if (method === "initialize") {
+      log(`initialize (facade ${version})`);
       reply(id, {
         capabilities: capabilities(),
         serverInfo: { name: SERVER_NAME, version },
@@ -173,16 +176,19 @@ export function createRequestHandler({
       return;
     }
     if (method === "shutdown") {
+      log("shutdown");
       reply(id, null);
       return;
     }
     const feature = FEATURES[method];
     if (!feature) {
+      log(`unhandled method ${method}`);
       fail(id, METHOD_NOT_FOUND, `Unhandled method ${method}`);
       return;
     }
     const uri = params?.textDocument?.uri;
     if (typeof uri !== "string" || uri === "") {
+      log(`${method}: textDocument.uri is required`);
       fail(id, INVALID_PARAMS, "textDocument.uri is required");
       return;
     }
@@ -190,6 +196,7 @@ export function createRequestHandler({
     if (feature.position) {
       const position = params?.position;
       if (!isPosition(position)) {
+        log(`${method}: position is required`);
         fail(id, INVALID_PARAMS, "position is required");
         return;
       }
@@ -218,6 +225,7 @@ export function createRequestHandler({
       );
       reply(id, feature.convert(result));
     } catch (error) {
+      log(`${method} failed: ${errorMessage(error)}`);
       fail(id, INTERNAL_ERROR, errorMessage(error));
     }
   }
@@ -227,12 +235,16 @@ export function createRequestHandler({
     switch (method) {
       case "textDocument/didOpen":
         if (typeof uri === "string" && uri !== "") {
+          log(`opened ${uri}`);
           documents.open(uri);
           onDocumentOpened(uri);
         }
         return;
       case "textDocument/didClose":
-        if (typeof uri === "string") documents.close(uri);
+        if (typeof uri === "string") {
+          log(`closed ${uri}`);
+          documents.close(uri);
+        }
         return;
       // The relay mirrors editor content into the extension host, so the facade
       // only tracks which documents are open.
@@ -240,6 +252,7 @@ export function createRequestHandler({
       case "textDocument/didSave":
         return;
       case "exit":
+        log("exit");
         close();
         return;
       default:
@@ -258,6 +271,7 @@ export function createRequestHandler({
       message.method,
       message.params as RequestParams | undefined,
     ).catch((error) => {
+      log(`${message.method} failed: ${errorMessage(error)}`);
       fail(message.id, INTERNAL_ERROR, errorMessage(error));
     });
   };

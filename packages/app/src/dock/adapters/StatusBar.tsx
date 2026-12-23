@@ -16,20 +16,27 @@ import {
 import type { ReactElement } from "react";
 import { useExtStatusBar } from "../../controller/ExtStatusBarController";
 import { useLspStatus } from "../../controller/LspStatusController";
-import type { LspStatusBarEntry } from "../../lsp/sessionManager";
+import type { ExtStatusBarEntry } from "../../models/ExtStatusBarModel";
 import type {
   LspStatusSnapshot,
   LspStatusState,
 } from "../../models/LspStatusModel";
+import { requestOutputChannel } from "../outputChannelActions";
+import { activateSidebarPanel } from "../sidebarActions";
 import {
   ExtStatusBarTooltip,
   labelText,
   leadingIcons,
   statusColors,
 } from "./extStatusBarContent";
+import { OUTPUT_PANEL_ID } from "./OutputPanel";
 
 const LSP_ITEM_KEY = "lsp";
 const EXT_ITEM_PREFIX = "ext:";
+/** The reserved catalog entry served by the VS Code facade. */
+const FACADE_PRESET_ID = "vscode";
+/** The output channel the facade writes its session log to. */
+const FACADE_CHANNEL = "facade";
 
 const TONE: Record<LspStatusState, DockStatusBarTone> = {
   none: "neutral",
@@ -68,7 +75,7 @@ type LspStatusApi = LspStatusSnapshot & {
 
 /** The item's menu: the actions valid for its state, then the session's log. */
 function LspStatusMenu({ status }: { status: LspStatusApi }): ReactElement {
-  const { state, root, serverName, install, failure, log } = status;
+  const { state, root, presetId, serverName, install, failure, log } = status;
   // A session with no reported root yet has no identity to act on.
   const identified = root !== null;
   const live = state === "ready" || state === "connecting";
@@ -125,35 +132,49 @@ function LspStatusMenu({ status }: { status: LspStatusApi }): ReactElement {
         </DropdownMenuLabel>
       ) : null}
       <DropdownMenuSeparator />
-      <DropdownMenuLabel>Session log</DropdownMenuLabel>
-      {log.length === 0 ? (
-        <div
-          className="px-2 py-1 typography-ui-label text-muted-foreground"
-          data-testid="lsp-log-empty"
+      {presetId === FACADE_PRESET_ID ? (
+        // The facade logs to an output channel, not to this session's buffer.
+        <DropdownMenuItem
+          onSelect={() => {
+            activateSidebarPanel("right", OUTPUT_PANEL_ID);
+            requestOutputChannel(FACADE_CHANNEL);
+          }}
         >
-          This session logged nothing.
-        </div>
+          Session log
+        </DropdownMenuItem>
       ) : (
-        <div
-          className="max-h-64 overflow-y-auto px-2 py-1 font-mono typography-micro"
-          data-testid="lsp-log"
-        >
-          {log.map((entry, index) => (
+        <>
+          <DropdownMenuLabel>Session log</DropdownMenuLabel>
+          {log.length === 0 ? (
             <div
-              key={`${entry.at}-${index}`}
-              data-log-source={entry.source}
-              className="whitespace-pre-wrap break-words"
+              className="px-2 py-1 typography-ui-label text-muted-foreground"
+              data-testid="lsp-log-empty"
             >
-              {entry.text}
+              This session logged nothing.
             </div>
-          ))}
-        </div>
+          ) : (
+            <div
+              className="max-h-64 overflow-y-auto px-2 py-1 font-mono typography-micro"
+              data-testid="lsp-log"
+            >
+              {log.map((entry, index) => (
+                <div
+                  key={`${entry.at}-${index}`}
+                  data-log-source={entry.source}
+                  className="whitespace-pre-wrap break-words"
+                >
+                  {entry.text}
+                </div>
+              ))}
+            </div>
+          )}
+        </>
       )}
     </>
   );
 }
 
-function extTone(entry: LspStatusBarEntry): DockStatusBarTone {
+function extTone(entry: ExtStatusBarEntry): DockStatusBarTone {
   if (entry.backgroundColor === "statusBarItem.errorBackground")
     return "danger";
   if (entry.backgroundColor === "statusBarItem.warningBackground")
@@ -162,14 +183,14 @@ function extTone(entry: LspStatusBarEntry): DockStatusBarTone {
 }
 
 function extItem(
-  entry: LspStatusBarEntry,
+  entry: ExtStatusBarEntry,
   runCommand: (command: { id: string; arguments?: readonly unknown[] }) => void,
 ): DockStatusBarItem {
   const tooltip = entry.tooltip ? (
     <ExtStatusBarTooltip tooltip={entry.tooltip} onCommand={runCommand} />
   ) : null;
   return {
-    key: `${EXT_ITEM_PREFIX}${entry.entryId}`,
+    key: `${EXT_ITEM_PREFIX}${entry.key}`,
     label: labelText(entry.text) || entry.name || "Extension",
     icon: leadingIcons(entry.text),
     tone: extTone(entry),
@@ -200,20 +221,22 @@ export function StatusBar(): ReactElement | null {
 
   const extLeft = ext.entries
     .filter((entry) => entry.alignment === "left")
-    .map((entry) => extItem(entry, ext.runCommand));
+    .map((entry) =>
+      extItem(entry, (command) => ext.runCommand(entry.source, command)),
+    );
   const extRight = ext.entries
     .filter((entry) => entry.alignment === "right")
-    .map((entry) => extItem(entry, ext.runCommand));
+    .map((entry) =>
+      extItem(entry, (command) => ext.runCommand(entry.source, command)),
+    );
 
   const leading = lspItem ? [lspItem, ...extLeft] : extLeft;
   if (leading.length === 0 && extRight.length === 0) return null;
 
   const onActivate = (key: string): void => {
     if (!key.startsWith(EXT_ITEM_PREFIX)) return;
-    const entryId = key.slice(EXT_ITEM_PREFIX.length);
-    const entry = ext.entries.find(
-      (candidate) => String(candidate.entryId) === entryId,
-    );
+    const entryKey = key.slice(EXT_ITEM_PREFIX.length);
+    const entry = ext.entries.find((candidate) => candidate.key === entryKey);
     if (entry) ext.activate(entry);
   };
 

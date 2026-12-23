@@ -29,21 +29,23 @@ describe("default sidebar placement (sidebar-placement spec)", () => {
     const surfaces = getSurfacePanels();
     // The stage-3 multi-instance surfaces trail the user panels (default
     // right); notebook joins them (add-agent-notebook-mvp, 10.1); the
-    // extension surfaces follow git (createOutputChannel / createTreeView).
+    // extension output surface follows git (createOutputChannel) — the views
+    // they contribute register per view, as they come and go.
     expect(surfaces.map((p) => p.id)).toEqual([
       "info",
       "files",
       "search",
       "git",
       "output",
-      "ext-views",
       "editor",
       "diff",
       "terminal",
       "notebook",
     ]);
     for (const surface of surfaces) {
-      expect(panelDefaultZone(surface)).toBe("right");
+      expect(panelDefaultZone(surface)).toBe(
+        surface.id === "output" ? "bottom" : "right",
+      );
     }
   });
 

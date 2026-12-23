@@ -12,6 +12,7 @@
 
 import {
   type BrowserUriOptions,
+  type ConfigurationStore,
   contributedDefaults,
   createExtensionHostWorker,
   resolveHostKind,
@@ -25,8 +26,22 @@ import {
   type HostApplication,
   type HostTransports,
 } from "@ttyx/vscode/browser";
-
-import { activeProjectId, subscribeActiveProject } from "../projects/projectsStore";
+import {
+  __resetExtensionColorThemesForTests,
+  extensionColorThemeModel,
+} from "../models/ExtensionColorThemeModel";
+import {
+  __resetExtensionIconThemesForTests,
+  extensionIconThemeModel,
+} from "../models/ExtensionIconThemeModel";
+import {
+  __resetProductIconThemesForTests,
+  productIconThemeModel,
+} from "../models/ProductIconThemeModel";
+import {
+  activeProjectId,
+  subscribeActiveProject,
+} from "../projects/projectsStore";
 import {
   apiUrl,
   getServerEndpoint,
@@ -99,12 +114,24 @@ const sameServer = (
 
 /**
  * The browser kind's list: the scan's descriptions that ship a `browser` entry
- * point, which is the entry the worker kind's runtime loads. The app hosts the
- * browser kind alone, so the rest of the scan starts no session.
+ * point, which is the entry the worker kind's runtime loads.
  */
-const browserExtensions = (scan: ExtensionScan): readonly unknown[] =>
+export const browserExtensions = (scan: ExtensionScan): readonly unknown[] =>
   scan.extensions.filter(
     (description) => resolveHostKind(description, "worker").hosted,
+  );
+
+/**
+ * The node kind's list: the scan's descriptions that ship a `main` entry point
+ * and no `browser` entry point, so an extension the worker cannot run is run
+ * where the workspace is a real directory. An extension that ships both entry
+ * points is hosted by the worker alone.
+ */
+export const nodeExtensions = (scan: ExtensionScan): readonly unknown[] =>
+  scan.extensions.filter(
+    (description) =>
+      resolveHostKind(description, "node").hosted &&
+      !resolveHostKind(description, "worker").hosted,
   );
 
 export interface AppExtensionHosts {
@@ -115,6 +142,10 @@ export interface AppExtensionHosts {
   rebootstrap(): Promise<ExtensionHostState>;
   /** Ends every session with the reason given. */
   end(reason: string): void;
+  /** Runs a command in the host that declares or registered it. */
+  executeCommand(id: string, args?: readonly unknown[]): Promise<unknown>;
+  /** The configuration the hosts answer from; null before the first bootstrap. */
+  configuration(): ConfigurationStore | null;
   readonly window: ExtensionWindowService;
   readonly statusBar: ExtensionStatusBarService;
   readonly output: ExtensionOutputService;
@@ -150,6 +181,7 @@ export function createAppExtensionHosts(
   const statusBarService = createExtensionStatusBarService();
   const outputService = createExtensionOutputService();
   let authorization: string | undefined;
+  let configuration: ConfigurationStore | null = null;
 
   const endpoint = getServerEndpoint();
   const origin =
@@ -203,7 +235,9 @@ export function createAppExtensionHosts(
     // is read at every bootstrap rather than captured once: a project
     // switch bootstraps again against the new root.
     fileRootUrl: () =>
-      apiUrl(`/api/files/root?project=${encodeURIComponent(activeProjectId())}`),
+      apiUrl(
+        `/api/files/root?project=${encodeURIComponent(activeProjectId())}`,
+      ),
     transports,
     createPorts: (folders: readonly WorkspaceFolder[]): ExtensionHostPorts => {
       const root = folders[0].uri;
@@ -230,16 +264,29 @@ export function createAppExtensionHosts(
     },
     // ttyx persists the configuration layers per workspace root, so the store
     // is minted once the folder is known and released when the sessions end.
-    createConfiguration: ({ folders, scan }) =>
-      createExtensionConfiguration({
+    createConfiguration: ({ folders, scan }) => {
+      const minted = createExtensionConfiguration({
         root: folders[0].uri,
         defaults: contributedDefaults(scan.extensions),
-      }),
+      });
+      configuration = minted.store;
+      return {
+        store: minted.store,
+        dispose: () => {
+          if (configuration === minted.store) configuration = null;
+          minted.dispose();
+        },
+      };
+    },
     browserUri,
-    // The app hosts the browser kind alone: the worker is initialized with the
-    // descriptions that ship a `browser` entry point, and no node session — and
-    // no socket — is started for the rest.
-    selectHosted: (scan) => ({ worker: browserExtensions(scan) }),
+    // The app hosts both kinds: the worker is initialized with the
+    // descriptions that ship a `browser` entry point, and the node session —
+    // and the socket it runs over — serves the ones that ship a `main` entry
+    // point alone.
+    selectHosted: (scan) => ({
+      worker: browserExtensions(scan),
+      node: nodeExtensions(scan),
+    }),
     roots,
     application: APPLICATION,
     log,
@@ -252,8 +299,14 @@ export function createAppExtensionHosts(
   // A reader by reference (`useSyncExternalStore`) needs the same object until
   // something changes; the bootstrap mints a fresh state on every publish.
   let snapshot = bootstrap.state();
+  void extensionIconThemeModel.sync(snapshot.scan, roots);
+  void extensionColorThemeModel.sync(snapshot.scan, roots);
+  void productIconThemeModel.sync(snapshot.scan, roots);
   bootstrap.subscribe((state) => {
     snapshot = state;
+    void extensionIconThemeModel.sync(state.scan, roots);
+    void extensionColorThemeModel.sync(state.scan, roots);
+    void productIconThemeModel.sync(state.scan, roots);
   });
 
   const rebootstrap = async (): Promise<ExtensionHostState> => {
@@ -274,6 +327,16 @@ export function createAppExtensionHosts(
     subscribe: bootstrap.subscribe,
     rebootstrap,
     end: bootstrap.end,
+    executeCommand: (id, args) => {
+      const keyboard = bootstrap.keyboard();
+      if (!keyboard) {
+        return Promise.reject(
+          new Error(`no extension host is running to run ${id}`),
+        );
+      }
+      return keyboard.execute(id, args);
+    },
+    configuration: () => configuration,
     window: windowService,
     statusBar: statusBarService,
     output: outputService,
@@ -344,4 +407,7 @@ export function __resetAppExtensionHostsForTests(): void {
   stopProjectWatch?.();
   stopProjectWatch = null;
   current = null;
+  __resetExtensionIconThemesForTests();
+  __resetExtensionColorThemesForTests();
+  __resetProductIconThemesForTests();
 }

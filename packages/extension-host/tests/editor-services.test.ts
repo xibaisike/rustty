@@ -75,12 +75,13 @@ describe("editor services", () => {
     await services.sync();
     await services.sync();
 
-    expect(pushes).toHaveLength(1);
-    expect(pushes[0]).toMatchObject({
+    const deltas = pushesOf(pushes, "$acceptDocumentsAndEditorsDelta");
+    expect(deltas).toHaveLength(1);
+    expect(deltas[0]).toMatchObject({
       nid: NID.ExtHostDocumentsAndEditors,
       method: "$acceptDocumentsAndEditorsDelta",
     });
-    expect(pushes[0].args).toEqual([
+    expect(deltas[0].args).toEqual([
       {
         addedDocuments: [
           {
@@ -109,6 +110,32 @@ describe("editor services", () => {
     ]);
   });
 
+  it("activates the extensions a document's language declares before it announces the document", async () => {
+    const port = new FakeEditorPort();
+    const { rpc, pushes } = stubRpc();
+    const services = createEditorServices({ port, rpc });
+    const other = fileUri("/workspace/other.ts");
+    port.addDocument({ uri, text: "one", languageId: "plaintext" });
+    port.addDocument({ uri: other, text: "two", languageId: "typescript" });
+
+    await services.sync();
+    port.addDocument({ uri: fileUri("/workspace/second.txt"), text: "three" });
+    port.addDocument({ uri: fileUri("/workspace/third.ts"), text: "four" });
+    await services.sync();
+
+    const activations = pushesOf(pushes, "$activateByEvent");
+    expect(activations.map((push) => push.args)).toEqual([
+      ["onLanguage:plaintext"],
+      ["onLanguage:typescript"],
+    ]);
+    // The extensions a language declares activate before the document that
+    // names it reaches them, so one that subscribes while it activates sees
+    // the document open.
+    expect(pushes.indexOf(activations[0])).toBeLessThan(
+      pushes.indexOf(pushesOf(pushes, "$acceptDocumentsAndEditorsDelta")[0]),
+    );
+  });
+
   it("reports a document the extension host opens before it answers", async () => {
     const port = new FakeEditorPort();
     const { rpc, pushes } = stubRpc();
@@ -122,6 +149,7 @@ describe("editor services", () => {
 
     expect(opened).toEqual(uri);
     expect(pushes.map((push) => push.method)).toEqual([
+      "$activateByEvent",
       "$acceptDocumentsAndEditorsDelta",
     ]);
   });
@@ -471,6 +499,7 @@ describe("editor services", () => {
     running = false;
 
     expect(pushes.map((push) => push.method)).toEqual([
+      "$activateByEvent",
       "$acceptDocumentsAndEditorsDelta",
     ]);
     expect(JSON.parse(decodeUtf8(reply.body, 4))).toEqual(uri);

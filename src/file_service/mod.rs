@@ -6,6 +6,9 @@ mod search;
 mod service;
 mod types;
 mod util;
+
+pub(crate) use service::atomic_replace;
+pub(crate) use util::{etag, format_time};
 mod watch;
 
 #[allow(unused_imports)]

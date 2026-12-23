@@ -1,5 +1,6 @@
 import { NID, type Rpc } from "@ttyx/vscode-protocol";
 import type { ServiceHandler } from "../registry.js";
+import { createBulkEditHandlers } from "./bulk-edits.js";
 import { createDocumentHandlers } from "./documents.js";
 import { EditorMirror } from "./mirror.js";
 import type {
@@ -20,6 +21,7 @@ export interface EditorServicesOptions {
 export interface EditorServices {
   /** The handlers to implement the editor's main-thread services with. */
   readonly handlers: {
+    readonly MainThreadBulkEdits: Record<string, ServiceHandler>;
     readonly MainThreadDocuments: Record<string, ServiceHandler>;
     readonly MainThreadTextEditors: Record<string, ServiceHandler>;
   };
@@ -86,6 +88,23 @@ export function createEditorServices({
       () => undefined,
     );
 
+  /**
+   * Asks the extension host to activate the extensions that declare
+   * `onLanguage:<id>` for a language a document resolves to. The host answers
+   * an event it has already activated at once, so one call per language is
+   * enough; the call is made before the document is announced, so an extension
+   * that subscribes to open documents while it activates sees the document
+   * open.
+   */
+  const activated = new Set<string>();
+  const activateLanguage = async (languageId: string): Promise<void> => {
+    if (languageId === "" || activated.has(languageId)) return;
+    activated.add(languageId);
+    await push(NID.ExtHostExtensionService, "$activateByEvent", [
+      `onLanguage:${languageId}`,
+    ]);
+  };
+
   /** Reports the editor's state; only ever runs inside the push queue. */
   const syncNow = async (): Promise<void> => {
     const diff = mirror.apply(port.state());
@@ -106,6 +125,9 @@ export function createEditorServices({
       delta.newActiveEditor = diff.activeEditor.id;
     }
     if (Object.keys(delta).length > 0) {
+      for (const document of diff.addedDocuments) {
+        await activateLanguage(document.languageId);
+      }
       await push(
         NID.ExtHostDocumentsAndEditors,
         "$acceptDocumentsAndEditorsDelta",
@@ -114,6 +136,7 @@ export function createEditorServices({
     }
     for (const change of diff.changedDocuments) {
       if (change.languageChanged) {
+        await activateLanguage(change.document.languageId);
         await push(NID.ExtHostDocuments, "$acceptModelLanguageChanged", [
           change.document.uri,
           change.document.languageId,
@@ -189,6 +212,11 @@ export function createEditorServices({
 
   return {
     handlers: {
+      MainThreadBulkEdits: createBulkEditHandlers({
+        port,
+        report,
+        settle: () => tail,
+      }),
       MainThreadDocuments: createDocumentHandlers({
         port,
         report,

@@ -54,6 +54,8 @@ export interface HostKeyboard {
   ): KeyResolution | null;
   /** Whether a hosted extension registered the command. */
   contributed(id: string): boolean;
+  /** Whether one of this host's extensions declares the command. */
+  declares(id: string): boolean;
   /** Runs a command in this host. */
   execute(id: string, args?: readonly unknown[]): Promise<unknown>;
 }
@@ -112,12 +114,28 @@ function bindingsOf(
   return bindings;
 }
 
+/** The commands the descriptions declare, whether or not a key takes them. */
+function declaredCommandsOf(extensions: readonly unknown[]): Set<string> {
+  const declared = new Set<string>();
+  for (const extension of extensions) {
+    const contributes = asObject(asObject(extension)?.contributes);
+    const contributed = contributes?.commands;
+    if (!Array.isArray(contributed)) continue;
+    for (const entry of contributed) {
+      const command = asObject(entry)?.command;
+      if (typeof command === "string") declared.add(command);
+    }
+  }
+  return declared;
+}
+
 export function createKeyboard({
   extensions,
   commands,
   commandKey = defaultCommandKey(),
 }: HostKeyboardOptions): HostKeyboard {
   const bindings = bindingsOf(extensions, commandKey);
+  const declared = declaredCommandsOf(extensions);
   let progress = new Map<Binding, number>();
   let advancedAt = 0;
 
@@ -161,6 +179,7 @@ export function createKeyboard({
       return null;
     },
     contributed: (id) => commands.contributed(id),
+    declares: (id) => declared.has(id),
     execute: (id, args) => commands.execute(id, args),
   };
 }

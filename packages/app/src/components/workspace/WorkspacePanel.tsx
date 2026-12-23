@@ -250,6 +250,8 @@ export function WorkspacePanel() {
     }
   };
 
+  const activeProject = projects.find((project) => project.id === activeId);
+
   const renderSession = (session: Session, key: string) => (
     <SessionRow
       key={session.name}
@@ -268,8 +270,8 @@ export function WorkspacePanel() {
       className="flex h-full min-h-0 flex-col text-foreground"
     >
       <header className="flex h-9 shrink-0 items-center gap-1 border-b pr-1 pl-2">
-        <h2 className="flex-1 typography-meta font-medium text-muted-foreground">
-          Workspace
+        <h2 className="min-w-0 flex-1 truncate typography-meta font-medium text-muted-foreground">
+          {activeProject?.alias ?? "Workspace"}
         </h2>
         <Button
           size="icon"
@@ -319,8 +321,6 @@ export function WorkspacePanel() {
                 tabIndex={cursor === key ? 0 : -1}
                 className={cn(
                   "group/project flex items-center gap-1 rounded-md pr-1 pl-2 hover:bg-interactive-hover",
-                  active &&
-                    "bg-interactive-selection hover:bg-interactive-selection",
                   FOCUS_RING,
                 )}
                 onClick={(event) => {
@@ -354,7 +354,12 @@ export function WorkspacePanel() {
                     className="size-3.5 shrink-0 text-muted-foreground"
                   />
                   <span className="flex min-w-0 flex-1 flex-col">
-                    <span className="truncate typography-meta">
+                    <span
+                      className={cn(
+                        "truncate typography-meta",
+                        active && "font-medium text-[var(--primary-text)]",
+                      )}
+                    >
                       {project.alias}
                     </span>
                     <span className="truncate typography-micro text-muted-foreground">

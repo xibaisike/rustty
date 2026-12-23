@@ -1,3 +1,4 @@
+import { act, renderHook } from "@testing-library/react";
 import { afterEach, describe, expect, test, vi } from "vitest";
 
 import { testThemeCatalog } from "../testkit/themeCatalog";
@@ -226,6 +227,7 @@ describe("appearance persistence", () => {
       mode: "system",
       theme: "terax-default",
       iconTheme: "webstorm",
+      productIconTheme: "default",
     });
     expect(theme.getTheme()).toBe("dark");
 
@@ -285,6 +287,7 @@ describe("icon theme selection", () => {
       mode: "dark",
       theme: "dracula",
       iconTheme: "symbols",
+      productIconTheme: "default",
     });
   });
 
@@ -308,6 +311,7 @@ describe("icon theme selection", () => {
       mode: "dark",
       theme: "dracula",
       iconTheme: "user:gone",
+      productIconTheme: "default",
     });
 
     // The next explicit choice overwrites storage with a valid id.
@@ -334,5 +338,274 @@ describe("icon theme selection", () => {
     theme.setIconTheme("symbols");
     expect(theme.getAppearance()).not.toBe(snapshot);
     expect(theme.getAppearance()).toBe(theme.getAppearance());
+  });
+
+  test("resolves and repaints a selected extension icon theme", async () => {
+    prefersDark = false;
+    mockSystemPreference();
+    const { theme } = await importStore();
+    const extensionModel = await import("../models/ExtensionIconThemeModel");
+    const extensionTheme = {
+      id: "catppuccin-mocha",
+      name: "Catppuccin Mocha",
+      glyphs: {
+        file: {
+          asset: "file.svg",
+          url: "/api/vscode/ext/$GLOBAL/icons/dist/mocha/icons/file.svg",
+        },
+      },
+      defaults: {
+        file: "file",
+        folder: null,
+        folderExpanded: null,
+        rootFolder: null,
+        rootFolderExpanded: null,
+      },
+      fileNames: {},
+      fileExtensions: {},
+      folderNames: {},
+      folderNamesExpanded: {},
+    };
+
+    const { result } = renderHook(() => theme.useResolvedIconTheme());
+    // Before the extension provides the selected theme id, the built-in
+    // default remains the rendered fallback.
+    act(() => {
+      theme.setIconTheme("catppuccin-mocha");
+    });
+    expect(result.current?.id).toBe("webstorm");
+
+    act(() => {
+      extensionModel.__installExtensionIconThemesForTests([extensionTheme]);
+    });
+    expect(result.current).toBe(extensionTheme);
+    expect(theme.getAppearance().iconTheme).toBe("catppuccin-mocha");
+
+    // Withdrawing the extension falls back to the built-in default again.
+    act(() => {
+      extensionModel.__resetExtensionIconThemesForTests();
+    });
+    expect(result.current?.id).toBe("webstorm");
+  });
+
+  test("an extension theme resolves while the built-in catalog is unavailable", async () => {
+    prefersDark = false;
+    mockSystemPreference();
+    const { theme } = await importStore({ withCatalog: false });
+    const extensionModel = await import("../models/ExtensionIconThemeModel");
+    const extensionTheme = {
+      id: "catppuccin-mocha",
+      name: "Catppuccin Mocha",
+      glyphs: {},
+      defaults: {
+        file: null,
+        folder: null,
+        folderExpanded: null,
+        rootFolder: null,
+        rootFolderExpanded: null,
+      },
+      fileNames: {},
+      fileExtensions: {},
+      folderNames: {},
+      folderNamesExpanded: {},
+    };
+
+    theme.setIconTheme("catppuccin-mocha");
+    const { result } = renderHook(() => theme.useResolvedIconTheme());
+    expect(result.current).toBeNull();
+
+    act(() => {
+      extensionModel.__installExtensionIconThemesForTests([extensionTheme]);
+    });
+    expect(result.current).toBe(extensionTheme);
+  });
+});
+
+describe("product icon theme selection", () => {
+  const carbonTheme = {
+    id: "icons-carbon",
+    name: "Carbon Icons",
+    fonts: [
+      {
+        family: "ttyx-product-icon-carbon-0",
+        sources: [
+          {
+            url: "/api/vscode/ext/$GLOBAL/antfu.icons-carbon-0.1.0/icons-carbon.woff",
+            format: "woff",
+          },
+        ],
+        weight: "normal",
+        style: "normal",
+      },
+    ],
+    glyphs: {
+      files: {
+        character: "\ue000",
+        fontFamily: "ttyx-product-icon-carbon-0",
+        fontWeight: "normal",
+        fontStyle: "normal",
+      },
+    },
+  };
+
+  test("defaults to the kit's sprite icons", async () => {
+    prefersDark = false;
+    mockSystemPreference();
+    const { theme } = await importStore();
+
+    expect(theme.getAppearance().productIconTheme).toBe("default");
+  });
+
+  test("setProductIconTheme applies and persists, surviving a restart", async () => {
+    prefersDark = false;
+    mockSystemPreference();
+    const { theme } = await importStore();
+
+    theme.setProductIconTheme("icons-carbon");
+    expect(theme.getAppearance().productIconTheme).toBe("icons-carbon");
+    expect(storedAppearance()).toMatchObject({
+      productIconTheme: "icons-carbon",
+    });
+
+    vi.resetModules();
+    const restarted = await importStore();
+    expect(restarted.theme.getAppearance().productIconTheme).toBe(
+      "icons-carbon",
+    );
+  });
+
+  test("setProductIconTheme keeps the other appearance dimensions intact", async () => {
+    prefersDark = false;
+    mockSystemPreference();
+    const { theme } = await importStore();
+
+    theme.setMode("dark");
+    theme.setTheme("dracula");
+    theme.setIconTheme("symbols");
+    theme.setProductIconTheme("icons-carbon");
+    expect(theme.getAppearance()).toEqual({
+      mode: "dark",
+      theme: "dracula",
+      iconTheme: "symbols",
+      productIconTheme: "icons-carbon",
+    });
+  });
+
+  test("the appearance snapshot tracks product icon selection changes", async () => {
+    prefersDark = false;
+    mockSystemPreference();
+    const { theme } = await importStore();
+
+    const snapshot = theme.getAppearance();
+    expect(theme.getAppearance()).toBe(snapshot);
+    theme.setProductIconTheme("default");
+    expect(theme.getAppearance()).toBe(snapshot);
+    theme.setProductIconTheme("icons-carbon");
+    expect(theme.getAppearance()).not.toBe(snapshot);
+    expect(theme.getAppearance()).toBe(theme.getAppearance());
+  });
+
+  test("resolves a selected extension product icon theme and falls back when withdrawn", async () => {
+    prefersDark = false;
+    mockSystemPreference();
+    const { theme } = await importStore();
+    const productModel = await import("../models/ProductIconThemeModel");
+
+    const { result } = renderHook(() => theme.useResolvedProductIconTheme());
+    expect(result.current).toBeNull();
+
+    act(() => {
+      theme.setProductIconTheme("icons-carbon");
+    });
+    // Selected before the extension publishes the theme: sprites still render.
+    expect(result.current).toBeNull();
+
+    act(() => {
+      productModel.__installProductIconThemesForTests([carbonTheme]);
+    });
+    expect(result.current).toBe(carbonTheme);
+
+    act(() => {
+      theme.setProductIconTheme("default");
+    });
+    expect(result.current).toBeNull();
+
+    act(() => {
+      theme.setProductIconTheme("icons-carbon");
+    });
+    expect(result.current).toBe(carbonTheme);
+
+    act(() => {
+      productModel.__resetProductIconThemesForTests();
+    });
+    expect(result.current).toBeNull();
+    expect(theme.getAppearance().productIconTheme).toBe("icons-carbon");
+  });
+});
+
+describe("extension color theme selection", () => {
+  const extensionColorTheme = {
+    record: {
+      id: "github-dark-default",
+      name: "GitHub Dark Default",
+      description: null,
+      variants: {
+        light: null,
+        dark: {
+          editorTheme: "ttyx-ext-github-dark-default",
+          inheritsDefaults: false,
+          tokens: { background: "#0d1117", foreground: "#c9d1d9" },
+          terminal: {
+            background: "#0d1117",
+            foreground: "#c9d1d9",
+            cursor: "#c9d1d9",
+            cursorAccent: "#0d1117",
+            selection: "#163356",
+            ansi: Array.from({ length: 16 }, () => "#c9d1d9"),
+          },
+        },
+      },
+    },
+    editorThemeName: "ttyx-ext-github-dark-default",
+    editorTheme: {
+      base: "vs-dark" as const,
+      inherit: true,
+      rules: [],
+      colors: {},
+    },
+  };
+
+  test("a selected extension color theme resolves its terminal palette", async () => {
+    prefersDark = true;
+    mockSystemPreference();
+    const { theme } = await importStore();
+    const extensionModel = await import("../models/ExtensionColorThemeModel");
+
+    // Selected before the extension publishes it: the unknown id renders the
+    // built-in default's dark palette.
+    theme.setTheme("github-dark-default");
+    expect(theme.getTerminalTheme("dark").background).toBe("#222222");
+
+    extensionModel.__installExtensionColorThemesForTests([extensionColorTheme]);
+    expect(theme.getTerminalTheme("dark").background).toBe("#0d1117");
+    expect(theme.getTerminalTheme("dark").foreground).toBe("#c9d1d9");
+
+    // A dark-only extension theme in light mode renders the default's light
+    // palette — never a mix.
+    expect(theme.getTerminalTheme("light").background).toBe("#f8f9fa");
+  });
+
+  test("withdrawing the extension theme falls back to the default again", async () => {
+    prefersDark = true;
+    mockSystemPreference();
+    const { theme } = await importStore();
+    const extensionModel = await import("../models/ExtensionColorThemeModel");
+
+    extensionModel.__installExtensionColorThemesForTests([extensionColorTheme]);
+    theme.setTheme("github-dark-default");
+    expect(theme.getTerminalTheme("dark").background).toBe("#0d1117");
+
+    extensionModel.__resetExtensionColorThemesForTests();
+    expect(theme.getTerminalTheme("dark").background).toBe("#222222");
   });
 });

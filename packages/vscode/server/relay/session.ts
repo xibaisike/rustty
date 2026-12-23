@@ -1,9 +1,9 @@
 import { createHash } from "node:crypto";
-import { readFile } from "node:fs/promises";
-import { basename, join } from "node:path";
+import { basename } from "node:path";
 import type { Notifier, RemoteUri } from "@ttyx/vscode-protocol";
 
 import {
+  activationEventsOf,
   asObject,
   ChannelClient,
   encodeUtf8,
@@ -21,6 +21,7 @@ import type { Mirror } from "./documents.js";
 import { createMirror } from "./documents.js";
 import type { MainThread } from "./main-thread.js";
 import { createMainThread } from "./main-thread.js";
+import type { OutputChannels } from "./output-channels.js";
 import {
   configurationModel,
   contributedDefaults,
@@ -77,14 +78,25 @@ interface EnvironmentData {
   workspaceStorageHome?: string;
 }
 
-async function logTail(logsPath: string | undefined): Promise<string> {
-  if (!logsPath) return "";
-  try {
-    const text = await readFile(join(logsPath, "remoteexthost.log"), "utf8");
-    return text.slice(-LOG_TAIL);
-  } catch {
-    return "";
-  }
+/**
+ * The extension host writes a `file:` log address with its own file logger
+ * and never reports a line of it; under any other scheme every logger reports
+ * over the call protocol, where the relay mirrors it into an output channel.
+ */
+const LOG_SCHEME = "ttyx-log";
+
+function logLocation(value: unknown): unknown {
+  const record = value && typeof value === "object" ? (value as Record<string, unknown>) : null;
+  return typeof record?.path === "string" ? { ...record, scheme: LOG_SCHEME } : value;
+}
+
+/** The id the extension host's own log channel registers under. */
+const HOST_LOG_ID = "remoteexthost";
+
+/** The last lines the extension host logged, for a startup failure's reason. */
+function logTail(channels: OutputChannels | null): string {
+  const content = channels?.contentOf(HOST_LOG_ID);
+  return content ? content.slice(-LOG_TAIL) : "";
 }
 
 function extensionId(extension: unknown): unknown {
@@ -140,7 +152,7 @@ export async function startSession({
     timeoutMs: limits.connect,
   });
   let exthost: OpenedWire | null = null;
-  let environment: EnvironmentData | null = null;
+  let outputChannels: OutputChannels | null = null;
   try {
     const answer = await handshake(
       management.wire,
@@ -157,7 +169,7 @@ export async function startSession({
       serialize({ clientId: "renderer", remoteAuthority: authority }),
     );
     await channel.initialized;
-    environment = await channel.call<EnvironmentData>(
+    const environment = await channel.call<EnvironmentData>(
       "remoteextensionsenvironment",
       "getEnvironmentData",
       { remoteAuthority: authority },
@@ -212,7 +224,7 @@ export async function startSession({
       const id = extensionId(extension);
       if (!id) continue;
       activationEvents[String(id).toLowerCase()] =
-        asObject(extension)?.activationEvents ?? [];
+        activationEventsOf(extension);
       myExtensions.push(id);
     }
     const initData = {
@@ -222,7 +234,7 @@ export async function startSession({
       uiKind: 1,
       logLevel: 3,
       loggers: [],
-      logsLocation: environment.logsPath,
+      logsLocation: logLocation(environment.logsPath),
       consoleForward: { includeStack: false, logNative: false },
       remote: { authority, isRemote: true, connectionData: null },
       telemetryInfo: {
@@ -282,6 +294,7 @@ export async function startSession({
       notify,
       contributedViews: contributedViews(allExtensions),
     });
+    outputChannels = mainThread.outputChannels;
 
     const { settings } = await readUserSettings(userDataDir, log);
     const empty = emptyConfigurationModel();
@@ -349,7 +362,7 @@ export async function startSession({
     exthost?.wire.dispose();
     management.wire.dispose();
     if (error instanceof RpcTimeoutError && error.acknowledged === false) {
-      const tail = await logTail(environment?.logsPath);
+      const tail = logTail(outputChannels);
       throw new RpcTimeoutError(
         `${error.message}${tail ? `\n${tail}` : ""}`,
         false,

@@ -81,6 +81,7 @@ function stubHost(): StubHost {
         return resolution;
       },
       contributed: (id) => contributed.has(id),
+      declares: () => false,
       execute: async (id, args) => {
         executed.push(`${id}:${JSON.stringify(args ?? [])}`);
       },

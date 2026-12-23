@@ -91,7 +91,11 @@ describe("status bar service", () => {
       extensionId: "pub.ext",
       name: "Item (Extension)",
       text: "$(check) Ready",
-      tooltip: "**Ready**",
+      tooltip: {
+        markdown: "**Ready**",
+        trusted: false,
+        trustedCommands: null,
+      },
       command: { id: "pub.ext.run", arguments: [1] },
       color: { kind: "theme", id: "statusBarItem.warningBackground" },
       backgroundColor: { kind: "theme", id: "statusBarItem.warningBackground" },
@@ -134,9 +138,41 @@ describe("status bar service", () => {
     call("$setEntry", entryArgs({ 5: "plain", 8: "#ff0000", 10: false }));
 
     expect(bar.entries.get("pub.ext.item")).toMatchObject({
-      tooltip: "plain",
+      tooltip: { markdown: "plain", trusted: false, trustedCommands: null },
       color: { kind: "css", value: "#ff0000" },
       alignLeft: false,
+    });
+  });
+
+  it("keeps the trust a markdown tooltip declared", () => {
+    call(
+      "$setEntry",
+      entryArgs({
+        5: {
+          value: "[Logs](command:pub.ext.logs)",
+          isTrusted: true,
+        },
+      }),
+    );
+    expect(bar.entries.get("pub.ext.item")?.tooltip).toEqual({
+      markdown: "[Logs](command:pub.ext.logs)",
+      trusted: true,
+      trustedCommands: null,
+    });
+
+    call(
+      "$setEntry",
+      entryArgs({
+        5: {
+          value: "[Logs](command:pub.ext.logs)",
+          isTrusted: { enabledCommands: ["pub.ext.logs", 7] },
+        },
+      }),
+    );
+    expect(bar.entries.get("pub.ext.item")?.tooltip).toEqual({
+      markdown: "[Logs](command:pub.ext.logs)",
+      trusted: false,
+      trustedCommands: ["pub.ext.logs"],
     });
   });
 

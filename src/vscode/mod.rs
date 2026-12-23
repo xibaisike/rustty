@@ -8,6 +8,7 @@ pub(crate) mod routes;
 mod scan;
 #[cfg(test)]
 mod tests;
+mod user_settings;
 
 use crate::Config;
 use logs::{LogLine, Logs};
@@ -125,6 +126,40 @@ impl Default for Limits {
 /// extensions.
 const WORKER_PACKAGE: &str = "node_modules/@rustty/vscode-server-worker";
 
+/// The platform-specific published worker package directory name.
+fn platform_worker_package() -> String {
+    let os = match std::env::consts::OS {
+        "macos" => "darwin",
+        "windows" => "win32",
+        other => other,
+    };
+    let arch = match std::env::consts::ARCH {
+        "x86_64" => "x64",
+        "aarch64" => "arm64",
+        other => other,
+    };
+    format!("vscode-server-worker-{os}-{arch}")
+}
+
+/// The worker package under a VS Code package root: staged artifacts normalize
+/// the runtime to the canonical name, while a workspace may hold a
+/// platform-specific published worker package instead.
+pub(crate) fn worker_package(root: &Path) -> PathBuf {
+    let canonical = root.join(WORKER_PACKAGE);
+    if canonical.is_dir() {
+        return canonical;
+    }
+    let platform = root
+        .join("node_modules")
+        .join("@rustty")
+        .join(platform_worker_package());
+    if platform.is_dir() {
+        platform
+    } else {
+        canonical
+    }
+}
+
 /// The root marker the operator-installed extensions are addressed by, in a
 /// resource path and in the scan's extension locations.
 pub(crate) const GLOBAL_ROOT: &str = "$GLOBAL";
@@ -137,11 +172,7 @@ pub(crate) const BUILTIN_ROOT: &str = "$BUILTIN";
 /// no package root, so the root is the directory the launcher sits in.
 pub(crate) fn builtin_extensions_dir(config: &Config) -> Option<PathBuf> {
     let launcher = config.vscode_launcher().ok().flatten()?;
-    Some(
-        process::working_directory(&launcher)
-            .join(WORKER_PACKAGE)
-            .join("extensions"),
-    )
+    Some(worker_package(process::working_directory(&launcher)).join("extensions"))
 }
 
 enum Request {
@@ -450,14 +481,24 @@ impl Supervisor {
         if self.node.components().count() > 1 {
             self.node = absolute(self.node.clone());
         }
+        let launcher = self
+            .launcher
+            .clone()
+            .ok_or("VS Code launcher is unavailable")?;
+        let package = process::working_directory(&launcher);
         let configured = self.config.vscode_server.as_ref().unwrap();
         if configured.is_dir() {
-            for resource in [
-                "vscode/package.json".to_string(),
-                "vscode/product.json".to_string(),
-                format!("vscode/{WORKER_PACKAGE}/out/server-main.js"),
-            ] {
-                if !configured.join(&resource).is_file() {
+            let worker = worker_package(package);
+            let resources = [
+                ("package.json".to_string(), package.join("package.json")),
+                ("product.json".to_string(), package.join("product.json")),
+                (
+                    format!("{WORKER_PACKAGE}/out/server-main.js"),
+                    worker.join("out").join("server-main.js"),
+                ),
+            ];
+            for (resource, path) in resources {
+                if !path.is_file() {
                     return Err(format!(
                         "VS Code package is missing required resource: {resource}"
                     ));

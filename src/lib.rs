@@ -703,18 +703,27 @@ pub async fn start_server(mut cfg: Config) -> anyhow::Result<Server> {
         }
     }
 
-    // --ignore-pattern names a file of prune patterns (one per line); a
+    // --ignore-pattern names a file of prune patterns (one per line). A
     // named-but-unreadable file fails fast so a typo never silently loses
-    // the ignore list.
-    if let Some(ref path) = cfg.ignore_pattern {
-        let text = std::fs::read_to_string(path).map_err(|err| {
-            anyhow::anyhow!("cannot read ignore pattern file {}: {err}", path.display())
-        })?;
-        for line in text.lines() {
-            let pattern = line.trim();
-            if !pattern.is_empty() && !pattern.starts_with('#') {
-                crate::file_service::add_pruned_dir_name(pattern.to_string());
+    // the ignore list; the default `$HOME/.rustty_ignore` is optional and
+    // skipped when absent.
+    let ignore_path = cfg.ignore_pattern();
+    let ignore_explicit = cfg.ignore_pattern.is_some();
+    match std::fs::read_to_string(&ignore_path) {
+        Ok(text) => {
+            for line in text.lines() {
+                let pattern = line.trim();
+                if !pattern.is_empty() && !pattern.starts_with('#') {
+                    crate::file_service::add_pruned_dir_name(pattern.to_string());
+                }
             }
+        }
+        Err(err) if !ignore_explicit && err.kind() == std::io::ErrorKind::NotFound => {}
+        Err(err) => {
+            return Err(anyhow::anyhow!(
+                "cannot read ignore pattern file {}: {err}",
+                ignore_path.display()
+            ));
         }
     }
 

@@ -7,6 +7,7 @@ import {
 } from "@ttyx/ui-kit";
 import { memo, useCallback, useEffect, useRef, useState } from "react";
 import { HostTabsRow } from "../components/surface/HostTabsRow";
+import { PanelTabsRow } from "../components/surface/PanelTabsRow";
 import { ZoneHeaderSlotProvider } from "../components/zone/zoneHeaderSlot";
 import {
   activeSurfaceOfZone,
@@ -25,6 +26,7 @@ import {
 } from "../controller/SurfaceZonesController";
 import { getPanelById } from "../surface/SidebarRegistry";
 import { isInstanceSurface } from "../surface/surfaceInstances";
+import { useSidebarPanelsVersion } from "../surface/useSidebarPanels";
 import {
   loadZoneCardView,
   saveZoneCardView,
@@ -170,6 +172,11 @@ export const ContextPanel = memo(function ContextPanel({
 }) {
   const isVertical = zone === "bottom";
   const floatingZones = useFloatingZones();
+
+  // The shown surface's definition comes from the registry, which changes at
+  // runtime (the extension views): a panel that registers or leaves while the
+  // zone names it must be picked up here.
+  useSidebarPanelsVersion();
 
   // The same primitive-projection selector the frame used to own directly:
   // the frame re-renders only when its own view facts change, never on an
@@ -406,7 +413,12 @@ export const ContextPanel = memo(function ContextPanel({
             </>
           ) : null
         }
-        tabs={<HostTabsRow host={zone} />}
+        tabs={
+          <>
+            {showsTabs ? null : <PanelTabsRow zone={zone} />}
+            <HostTabsRow host={zone} />
+          </>
+        }
         onClose={handleClose}
         onToggleExpanded={handleToggleExpanded}
         onFloat={

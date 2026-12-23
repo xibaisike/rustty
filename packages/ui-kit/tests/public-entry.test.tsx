@@ -14,6 +14,7 @@ const EXPECTED_EXPORTS = [
   "useIsRightToLeft",
   "DEFAULT_STRINGS",
   "Icon",
+  "ProductIconProvider",
   "iconSpriteData",
   "Button",
   "buttonVariants",

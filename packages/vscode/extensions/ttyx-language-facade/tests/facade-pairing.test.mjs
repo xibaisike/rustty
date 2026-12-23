@@ -182,7 +182,78 @@ test("a rejected pairing leaves no session behind", async (t) => {
 
   assert.equal(session, undefined);
   assert.equal(vscode.diagnosticListenerCount(), 0);
+  assert.ok(
+    vscode
+      .outputChannels()[0]
+      .lines.some((line) =>
+        line.includes("failed: no relay session serves this root"),
+      ),
+    vscode.outputChannels()[0].lines.join("\n"),
+  );
   await server.closed;
+});
+
+test("the facade logs its session to a `facade` output channel", async (t) => {
+  const server = await relay(t, {
+    respond: (message) =>
+      message.method === PAIR_METHOD
+        ? { jsonrpc: "2.0", id: message.id, result: { accepted: true } }
+        : null,
+  });
+  const vscode = fakeVscode({
+    folders: [{ uri: fakeUri(ROOT) }],
+    documents: [{ uri: fakeUri(REMOTE_URI) }],
+  });
+
+  const session = await startFacade({
+    vscode,
+    context: { subscriptions: [] },
+    version: "1.103.0",
+    env: { TTYX_LSP_FACADE: server.address },
+  });
+  t.after(() => session?.dispose());
+
+  const [channel] = vscode.outputChannels();
+  assert.equal(channel.name, "facade");
+
+  server.send({ jsonrpc: "2.0", id: 1, method: "initialize", params: {} });
+  await waitFor(() => server.received.length === 2);
+  assert.ok(
+    channel.lines.some((line) => line.includes("paired with the relay")),
+    channel.lines.join("\n"),
+  );
+  assert.ok(
+    channel.lines.some((line) => line.includes("initialize (facade 1.103.0)")),
+    channel.lines.join("\n"),
+  );
+
+  session.dispose();
+  assert.ok(
+    channel.lines.some((line) => line.includes("session closed")),
+    channel.lines.join("\n"),
+  );
+});
+
+test("a session that never starts says why in its channel", async () => {
+  const vscode = fakeVscode({ folders: [] });
+
+  const session = await startFacade({
+    vscode,
+    context: { subscriptions: [] },
+    version: "1.103.0",
+    env: { TTYX_LSP_FACADE: "127.0.0.1:1" },
+    connect: () => {
+      throw new Error("must not connect");
+    },
+  });
+
+  assert.equal(session, undefined);
+  const [channel] = vscode.outputChannels();
+  assert.equal(channel.name, "facade");
+  assert.ok(
+    channel.lines.some((line) => line.includes("no workspace folder is open")),
+    channel.lines.join("\n"),
+  );
 });
 
 test("relay addresses are limited to host and port", () => {
@@ -248,7 +319,7 @@ test("a paired session serves the editor and ends when it is disposed", async (t
   t.after(() => session?.dispose());
 
   assert.notEqual(session, undefined);
-  assert.equal(subscriptions.length, 1);
+  assert.equal(subscriptions.length, 2);
   assert.equal(vscode.diagnosticListenerCount(), 1);
 
   server.send({ jsonrpc: "2.0", id: 1, method: "initialize", params: {} });

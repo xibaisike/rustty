@@ -2,8 +2,9 @@
  * The extension host's window port over ttyx's own prompts (change
  * add-browser-extension-host, task 6.5). A prompt is held here until a surface
  * answers it. Nothing in ttyx shows an extension's message, quick pick or
- * input box yet, so while no surface is mounted a call is refused rather than
- * left waiting for an answer that would never come.
+ * input box yet, so while no surface is mounted a prompt is answered as
+ * dismissed rather than rejected: an extension's notification must not fail
+ * its activation.
  */
 
 import type {
@@ -105,17 +106,9 @@ export function createExtensionWindowService(): ExtensionWindowService {
     cancellation?.onCancelled(() => dismiss(id));
   };
 
-  const requireSurface = (): void => {
-    if (surfaces === 0) {
-      throw new Error(
-        "no window surface is mounted to answer an extension's prompt",
-      );
-    }
-  };
-
   const port: WindowPort = {
     showMessage(request, cancellation) {
-      requireSurface();
+      if (surfaces === 0) return Promise.resolve(undefined);
       const id = ++nextId;
       return new Promise<MessageItem | undefined>((resolve) => {
         open(
@@ -127,7 +120,13 @@ export function createExtensionWindowService(): ExtensionWindowService {
     },
 
     showQuickPick(request, cancellation): QuickPickSession {
-      requireSurface();
+      if (surfaces === 0) {
+        return {
+          setItems: () => {},
+          setError: () => {},
+          result: Promise.resolve(undefined),
+        };
+      }
       const id = ++nextId;
       let settle!: (items: readonly QuickPickItem[] | undefined) => void;
       const result = new Promise<readonly QuickPickItem[] | undefined>(
@@ -162,7 +161,7 @@ export function createExtensionWindowService(): ExtensionWindowService {
     },
 
     showInput(request, cancellation) {
-      requireSurface();
+      if (surfaces === 0) return Promise.resolve(undefined);
       const id = ++nextId;
       return new Promise<string | undefined>((resolve) => {
         open(

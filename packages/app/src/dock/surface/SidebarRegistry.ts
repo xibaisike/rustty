@@ -30,6 +30,12 @@ export interface SidebarPanelDef {
    * panel outlet used to occupy.
    */
   defaultZone?: SurfaceZone;
+  /**
+   * The panel takes no seat on the right rail: no icon, no narrow pill, no
+   * entry in the configure dialog, and no digit position. It opens through
+   * a hotkey or a programmatic panel request.
+   */
+  hiddenFromRail?: boolean;
 }
 
 /** Left-rail panels host in the sessions outlet; every other panel is a surface. */
@@ -52,6 +58,13 @@ export function panelDefaultZone(panel: SidebarPanelDef): SurfaceZone {
 }
 
 const panels: SidebarPanelDef[] = [];
+const listeners = new Set<() => void>();
+let version = 0;
+
+function publish(): void {
+  version += 1;
+  for (const listener of [...listeners]) listener();
+}
 
 export function registerSidebarPanel(panel: SidebarPanelDef): void {
   if (panels.some((p) => p.id === panel.id)) {
@@ -61,6 +74,33 @@ export function registerSidebarPanel(panel: SidebarPanelDef): void {
     return;
   }
   panels.push(panel);
+  publish();
+}
+
+/** Replaces a registered panel in place, keeping its position. */
+export function updateSidebarPanel(panel: SidebarPanelDef): void {
+  const index = panels.findIndex((p) => p.id === panel.id);
+  if (index < 0) return;
+  panels[index] = panel;
+  publish();
+}
+
+export function unregisterSidebarPanel(id: string): void {
+  const index = panels.findIndex((p) => p.id === id);
+  if (index < 0) return;
+  panels.splice(index, 1);
+  publish();
+}
+
+/** Notified whenever a panel is registered, updated or unregistered. */
+export function subscribeSidebarPanels(listener: () => void): () => void {
+  listeners.add(listener);
+  return () => listeners.delete(listener);
+}
+
+/** Bumped on every registry change — the snapshot `useSyncExternalStore` reads. */
+export function getSidebarPanelsVersion(): number {
+  return version;
 }
 
 export function getSidebarPanels(): ReadonlyArray<SidebarPanelDef> {
@@ -152,4 +192,5 @@ export function getPanelById(id: string): SidebarPanelDef | undefined {
 export function resetSidebarRegistry(): void {
   panels.length = 0;
   resetLeftRailMembers();
+  publish();
 }

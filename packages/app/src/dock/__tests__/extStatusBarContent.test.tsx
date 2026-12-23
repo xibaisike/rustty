@@ -2,15 +2,17 @@
 // maps to the token that carries it, a plain CSS color is used as written,
 // and an id the kit does not know is dropped rather than painted.
 import { describe, expect, it } from "vitest";
-import { statusColors } from "../adapters/extStatusBarContent";
+import { codiconIcon, statusColors } from "../adapters/extStatusBarContent";
 
 describe("statusColors", () => {
-  it("resolves a theme background and reads the bar's own color on it", () => {
-    expect(
-      statusColors({ backgroundColor: "statusBarItem.errorBackground" }),
-    ).toEqual({
-      color: "var(--background)",
-      backgroundColor: "var(--error-text)",
+  it.each([
+    ["statusBarItem.warningBackground", "var(--status-warning-background)"],
+    ["statusBarItem.errorBackground", "var(--status-error-background)"],
+    ["statusBarItem.remoteBackground", "var(--status-info-background)"],
+  ])("resolves %s to its semantic background token", (id, token) => {
+    expect(statusColors({ backgroundColor: id })).toEqual({
+      color: undefined,
+      backgroundColor: token,
     });
   });
 
@@ -37,5 +39,21 @@ describe("statusColors", () => {
       color: undefined,
       backgroundColor: undefined,
     });
+  });
+});
+
+describe("codiconIcon", () => {
+  it("keeps the exact codicon id when the kit has no sprite counterpart", () => {
+    expect(codiconIcon("symbol-constructor")).toEqual({
+      icon: null,
+      codicon: "symbol-constructor",
+      spin: false,
+    });
+    expect(codiconIcon("loading~spin")).toEqual({
+      icon: "loader",
+      codicon: "loading",
+      spin: true,
+    });
+    expect(codiconIcon("")).toBeNull();
   });
 });

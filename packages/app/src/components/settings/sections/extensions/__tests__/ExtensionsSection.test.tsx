@@ -23,6 +23,12 @@ import {
   workerInitData,
 } from "../../../../../../../vscode/browser/tests/support.js";
 import {
+  getSurfaceZonesState,
+  resetSurfaceZonesStoreForTests,
+  tabsOfSurface,
+} from "../../../../../dock/controller/SurfaceZonesController";
+import { EDITOR_SURFACE_ID } from "../../../../../dock/surface/surfaceInstances";
+import {
   __resetAppExtensionHostsForTests,
   appExtensionHosts,
 } from "../../../../../extensionHost/appHosts";
@@ -31,6 +37,7 @@ import {
   loadExtensionHostFlag,
 } from "../../../../../extensionHost/hostSessions";
 import type { VscodeStatus } from "../../../../../utils/vscodeApi";
+import { VSCODE_USER_SETTINGS_PATH } from "../../../../../utils/vscodeUserSettings";
 import { ExtensionsSection } from "../ExtensionsSection";
 
 // jsdom has no message ports, which the worker fake carries its frames over,
@@ -69,37 +76,118 @@ function status(overrides: Partial<VscodeStatus> = {}): VscodeStatus {
   };
 }
 
+interface UninstallStub {
+  status: number;
+  body?: unknown;
+  hold: Promise<void> | null;
+}
+
 interface ServerStub {
   readonly urls: string[];
   scanStatus: number;
+  installed: unknown[];
+  readonly uninstall: UninstallStub;
+  configureStatus: number;
+  configureBody?: unknown;
+  configureHold: Promise<void> | null;
+  readonly configureRequests: Record<string, unknown>[];
 }
 
 /** The routes the hosts read, plus the file API they write through. */
 function stubServer(
   extensions: readonly unknown[],
-  overrides: { status?: VscodeStatus; scanStatus?: number } = {},
+  overrides: {
+    status?: VscodeStatus;
+    scanStatus?: number;
+    uninstall?: Partial<UninstallStub>;
+    configure?: {
+      status?: number;
+      body?: unknown;
+      hold?: Promise<void> | null;
+    };
+  } = {},
 ): ServerStub {
   const stub: ServerStub = {
     urls: [],
     scanStatus: overrides.scanStatus ?? 200,
+    installed: [...extensions],
+    uninstall: {
+      status: 200,
+      hold: null,
+      ...overrides.uninstall,
+    },
+    configureStatus: overrides.configure?.status ?? 200,
+    configureBody: overrides.configure?.body,
+    configureHold: overrides.configure?.hold ?? null,
+    configureRequests: [],
   };
   const reported = overrides.status ?? status();
   vi.stubGlobal(
     "fetch",
-    vi.fn(async (url: string) => {
+    vi.fn(async (url: string, init?: RequestInit) => {
       stub.urls.push(url);
-      if (url.endsWith("/api/vscode/status")) return json(reported);
+      const path = url.split("?")[0];
+      if (path.endsWith("/api/vscode/status")) return json(reported);
       if (url.endsWith("/token")) return json({ token: "dXNlcjpwYXNz" });
-      if (url.split("?")[0].endsWith("/api/files/root")) {
+      if (path.endsWith("/api/files/root")) {
         return json({ path: "/srv/root" });
       }
-      if (url.endsWith("/api/vscode/scan-extensions")) {
+      if (path.endsWith("/api/vscode/scan-extensions")) {
         return stub.scanStatus === 200
-          ? json(scanOf(extensions))
+          ? json(scanOf(stub.installed))
           : json(
               { message: "the VS Code server is not running" },
               stub.scanStatus,
             );
+      }
+      if (path.endsWith("/api/vscode/extensions/uninstall")) {
+        if (stub.uninstall.hold) await stub.uninstall.hold;
+        const body = JSON.parse(String(init?.body ?? "{}")) as { id: string };
+        if (stub.uninstall.status !== 200) {
+          return json(
+            stub.uninstall.body ?? {
+              error: "vscode_operation_failed",
+              message: "the VS Code server is not running",
+            },
+            stub.uninstall.status,
+          );
+        }
+        if (stub.uninstall.body !== undefined) return json(stub.uninstall.body);
+        stub.installed = stub.installed.filter(
+          (extension) =>
+            (extension as { identifier: { value: string } }).identifier
+              .value !== body.id,
+        );
+        return json({
+          registry: "https://open-vsx.org",
+          results: [{ id: body.id, version: "1.0.0", ok: true }],
+        });
+      }
+      if (path.endsWith("/api/vscode/user-settings/configure")) {
+        if (stub.configureHold) await stub.configureHold;
+        const body = JSON.parse(String(init?.body ?? "{}")) as {
+          settings?: Record<string, unknown>;
+        };
+        stub.configureRequests.push(body.settings ?? {});
+        if (stub.configureStatus !== 200) {
+          return json(
+            stub.configureBody ?? {
+              error: "bad_request",
+              message: "the VS Code user settings file is not valid JSON",
+            },
+            stub.configureStatus,
+          );
+        }
+        if (stub.configureBody !== undefined) return json(stub.configureBody);
+        const content = `${JSON.stringify(body.settings ?? {}, null, 2)}\n`;
+        return json({
+          path: "/srv/data/User/settings.json",
+          content,
+          encoding: "utf-8",
+          size: content.length,
+          mtime: "",
+          etag: "v2",
+        });
       }
       if (url.includes("/api/files/mkdir")) return json({ path: "" });
       return json({}, 404);
@@ -164,6 +252,7 @@ beforeEach(() => {
   __resetExtensionHostForTests();
   __resetAppExtensionHostsForTests();
   localStorage.clear();
+  resetSurfaceZonesStoreForTests();
   workers.length = 0;
   nodes.length = 0;
   pipeScan = pipeScanOf([]);
@@ -175,6 +264,7 @@ afterEach(() => {
   appExtensionHosts().end("the test ended");
   __resetAppExtensionHostsForTests();
   __resetExtensionHostForTests();
+  resetSurfaceZonesStoreForTests();
   vi.unstubAllGlobals();
   stubNodeRealms();
 });
@@ -292,6 +382,217 @@ describe("ExtensionsSection", () => {
     ).toBeNull();
   });
 
+  it("links a row to its Open VSX page and uninstalls it in one action", async () => {
+    let release: () => void = () => {};
+    const hold = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const server = stubServer([workerExtension, nodeExtension], {
+      uninstall: { hold },
+    });
+    pipeScan = pipeScanOf([workerExtension, nodeExtension]);
+    await loadExtensionHostFlag();
+
+    render(<ExtensionsSection />);
+
+    const row = await screen.findByTestId("extension-row-acme.ui");
+    const detail = within(row).getByTestId("extension-detail-acme.ui");
+    expect(detail.getAttribute("href")).toBe(
+      "https://open-vsx.org/extension/acme/ui",
+    );
+    expect(detail.getAttribute("target")).toBe("_blank");
+    expect(detail.textContent).toBe("Detail");
+    expect(
+      within(row).getByTestId("extension-uninstall-acme.ui").textContent,
+    ).toBe("Uninstall");
+
+    const scans = (): number =>
+      server.urls.filter((url) => url.endsWith("/api/vscode/scan-extensions"))
+        .length;
+    const before = scans();
+    fireEvent.click(within(row).getByTestId("extension-uninstall-acme.ui"));
+
+    expect(
+      await screen.findByTestId("extension-progress-acme.ui"),
+    ).toBeTruthy();
+    expect(within(row).queryByTestId("extension-detail-acme.ui")).toBeNull();
+    expect(within(row).queryByTestId("extension-uninstall-acme.ui")).toBeNull();
+
+    release();
+    await vi.waitFor(() => expect(rowsIn("worker")).toEqual([]));
+    await vi.waitFor(() => expect(scans()).toBe(before + 1));
+    expect(rowsIn("node")).toEqual(["extension-row-acme.workspace"]);
+  });
+
+  it("reports a refused uninstall on the row and leaves the list alone", async () => {
+    const server = stubServer([workerExtension], {
+      uninstall: {
+        body: {
+          registry: "https://open-vsx.org",
+          results: [
+            {
+              id: "acme.ui",
+              version: "1.0.0",
+              ok: false,
+              error:
+                "Cannot uninstall 'acme.ui' extension. 'acme.app' extension depends on this.",
+            },
+          ],
+        },
+      },
+    });
+    await loadExtensionHostFlag();
+
+    render(<ExtensionsSection />);
+
+    const row = await screen.findByTestId("extension-row-acme.ui");
+    const scans = (): number =>
+      server.urls.filter((url) => url.endsWith("/api/vscode/scan-extensions"))
+        .length;
+    const before = scans();
+
+    fireEvent.click(within(row).getByTestId("extension-uninstall-acme.ui"));
+
+    const failure = await screen.findByTestId("extension-error-acme.ui");
+    expect(failure.textContent).toContain("depends on this");
+    expect(rowsIn("worker")).toEqual(["extension-row-acme.ui"]);
+    expect(
+      within(row).getByTestId("extension-uninstall-acme.ui").textContent,
+    ).toBe("Uninstall");
+    expect(scans()).toBe(before);
+  });
+
+  it("configures an extension by opening the user settings file with its items", async () => {
+    const configurable = {
+      ...workerExtension,
+      contributes: {
+        configuration: {
+          title: "Acme UI",
+          properties: {
+            "acme.ui.theme": { type: "string", default: "dark" },
+            "acme.ui.size": { type: "number" },
+          },
+        },
+      },
+    };
+    const server = stubServer([configurable]);
+    await loadExtensionHostFlag();
+
+    render(<ExtensionsSection />);
+
+    const row = await screen.findByTestId("extension-row-acme.ui");
+    fireEvent.click(within(row).getByTestId("extension-configure-acme.ui"));
+
+    await vi.waitFor(() =>
+      expect(server.configureRequests).toEqual([
+        { "acme.ui.theme": "dark", "acme.ui.size": 0 },
+      ]),
+    );
+    await vi.waitFor(() =>
+      expect(
+        tabsOfSurface(getSurfaceZonesState(), EDITOR_SURFACE_ID).map(
+          (tab) => tab.id,
+        ),
+      ).toEqual([VSCODE_USER_SETTINGS_PATH]),
+    );
+    expect(
+      within(row).getByTestId("extension-configure-acme.ui").textContent,
+    ).toBe("Configure");
+  });
+
+  it("opens the user settings file for an extension contributing no settings", async () => {
+    const server = stubServer([workerExtension]);
+    await loadExtensionHostFlag();
+
+    render(<ExtensionsSection />);
+
+    const row = await screen.findByTestId("extension-row-acme.ui");
+    fireEvent.click(within(row).getByTestId("extension-configure-acme.ui"));
+
+    await vi.waitFor(() =>
+      expect(
+        tabsOfSurface(getSurfaceZonesState(), EDITOR_SURFACE_ID).map(
+          (tab) => tab.id,
+        ),
+      ).toEqual([VSCODE_USER_SETTINGS_PATH]),
+    );
+    expect(server.configureRequests).toEqual([]);
+  });
+
+  it("shows Configure progress until the settings are filled, then opens the editor", async () => {
+    const configurable = {
+      ...workerExtension,
+      contributes: {
+        configuration: {
+          properties: { "acme.ui.theme": { type: "string", default: "dark" } },
+        },
+      },
+    };
+    let release: () => void = () => {};
+    const hold = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    stubServer([configurable], { configure: { hold } });
+    await loadExtensionHostFlag();
+
+    render(<ExtensionsSection />);
+
+    const row = await screen.findByTestId("extension-row-acme.ui");
+    fireEvent.click(within(row).getByTestId("extension-configure-acme.ui"));
+
+    expect(
+      (await screen.findByTestId("extension-progress-acme.ui")).textContent,
+    ).toBe("Configuring…");
+    expect(within(row).queryByTestId("extension-configure-acme.ui")).toBeNull();
+    release();
+
+    await vi.waitFor(() =>
+      expect(
+        tabsOfSurface(getSurfaceZonesState(), EDITOR_SURFACE_ID).map(
+          (tab) => tab.id,
+        ),
+      ).toEqual([VSCODE_USER_SETTINGS_PATH]),
+    );
+    expect(
+      within(row).getByTestId("extension-configure-acme.ui").textContent,
+    ).toBe("Configure");
+  });
+
+  it("reports a failed configuration and leaves the editor closed", async () => {
+    const configurable = {
+      ...workerExtension,
+      contributes: {
+        configuration: {
+          properties: { "acme.ui.theme": { type: "string", default: "dark" } },
+        },
+      },
+    };
+    stubServer([configurable], {
+      configure: {
+        status: 400,
+        body: {
+          error: "bad_request",
+          message: "the VS Code user settings file is not valid JSON",
+        },
+      },
+    });
+    await loadExtensionHostFlag();
+
+    render(<ExtensionsSection />);
+
+    const row = await screen.findByTestId("extension-row-acme.ui");
+    fireEvent.click(within(row).getByTestId("extension-configure-acme.ui"));
+
+    const failure = await screen.findByTestId("extension-error-acme.ui");
+    expect(failure.textContent).toContain("not valid JSON");
+    expect(
+      tabsOfSurface(getSurfaceZonesState(), EDITOR_SURFACE_ID),
+    ).toHaveLength(0);
+    expect(
+      within(row).getByTestId("extension-configure-acme.ui").textContent,
+    ).toBe("Configure");
+  });
+
   it("reports an unavailable scan rather than an empty list, and retries", async () => {
     const server = stubServer([workerExtension], { scanStatus: 503 });
     await loadExtensionHostFlag();
@@ -326,7 +627,7 @@ describe("ExtensionsSection", () => {
     const { unmount } = render(<ExtensionsSection />);
 
     await vi.waitFor(() =>
-      expect(appExtensionHosts().state().running).toEqual(["worker"]),
+      expect(appExtensionHosts().state().running).toEqual(["worker", "node"]),
     );
     const hosted = (ids: string[]): string[] =>
       ids.map((id) => `extension-row-${id}`);
@@ -338,7 +639,7 @@ describe("ExtensionsSection", () => {
     // The node tab still lists what is installed and resolves to the node
     // kind; the app starts no node session for it.
     expect(rowsIn("node")).toEqual(["extension-row-acme.workspace"]);
-    expect(nodes).toHaveLength(0);
+    expect(nodes).toHaveLength(1);
 
     // One scan, the hosts' own: the section never asks on its own account.
     const scans = (): number =>
@@ -351,8 +652,8 @@ describe("ExtensionsSection", () => {
     render(<ExtensionsSection />);
     expect(rowsIn("node")).toEqual(["extension-row-acme.workspace"]);
     expect(scans()).toBe(1);
-    expect(appExtensionHosts().state().running).toEqual(["worker"]);
+    expect(appExtensionHosts().state().running).toEqual(["worker", "node"]);
     expect(workers).toHaveLength(1);
-    expect(nodes).toHaveLength(0);
+    expect(nodes).toHaveLength(1);
   });
 });

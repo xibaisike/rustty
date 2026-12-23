@@ -13,7 +13,8 @@ export type HotkeyActionId =
   | `surface.activate.${1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10}`
   | "terminal.find"
   | "search.focus"
-  | "palette.open";
+  | "palette.open"
+  | "output.toggle";
 
 export interface Chord {
   code: string;
@@ -45,6 +46,7 @@ export const HOTKEY_ACTIONS: readonly HotkeyAction[] = [
   { id: "terminal.find", label: "Find in terminal", group: "Terminal" },
   { id: "search.focus", label: "Focus workspace search", group: "Search" },
   { id: "palette.open", label: "Command palette", group: "Search" },
+  { id: "output.toggle", label: "Toggle output panel", group: "Layout" },
 ];
 
 const DEFAULT_CODES: ReadonlyArray<
@@ -65,6 +67,7 @@ const DEFAULT_CODES: ReadonlyArray<
   ["terminal.find", "KeyF"],
   ["search.focus", "KeyF", true],
   ["palette.open", "KeyP", true],
+  ["output.toggle", "KeyU", true],
 ];
 
 const ACTION_IDS: ReadonlySet<string> = new Set(

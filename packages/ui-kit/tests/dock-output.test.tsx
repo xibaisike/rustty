@@ -1,8 +1,9 @@
-// DockOutput: the panel is controlled chrome — the caller's channels as tabs,
-// the caller's content below, and actions that exist only when the caller
-// answers them. Tail-following is the one thing it keeps, and it is reported
-// on the root so a reader's scroll position is observable without layout.
-import { fireEvent, render, screen } from "@testing-library/react";
+// DockOutput: the panel is controlled chrome — the caller's channels behind a
+// selector, the caller's content below, and actions that exist only when the
+// caller answers them. Tail-following is the one thing it keeps, and it is
+// reported on the root so a reader's scroll position is observable without
+// layout.
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import {
@@ -16,18 +17,22 @@ const channels: DockOutputChannel[] = [
 ];
 
 describe("DockOutput channels", () => {
-  it("lists the channels as tabs and marks the active one", () => {
+  it("names the selector after the active channel and lists the rest on open", async () => {
+    const user = userEvent.setup();
     render(<DockOutput channels={channels} activeKey="ra" content="line\n" />);
 
-    const tabs = screen.getAllByRole("tab");
-    expect(tabs.map((tab) => tab.textContent)).toEqual([
+    const trigger = screen.getByRole("combobox", { name: "Output channels" });
+    expect(trigger.textContent).toBe("rust-analyzer");
+    expect(trigger.getAttribute("title")).toBe("rust-analyzer output");
+
+    await user.click(trigger);
+    const listbox = await screen.findByRole("listbox");
+    const options = within(listbox).getAllByRole("option");
+    expect(options.map((option) => option.textContent)).toEqual([
       "rust-analyzer",
       "TypeScript",
     ]);
-    expect(tabs[0].getAttribute("aria-selected")).toBe("true");
-    expect(tabs[1].getAttribute("aria-selected")).toBe("false");
-    expect(tabs[0].getAttribute("title")).toBe("rust-analyzer output");
-    expect(tabs[1].getAttribute("title")).toBe("TypeScript");
+    expect(options[1].getAttribute("title")).toBe("TypeScript");
   });
 
   it("reports a selection by key", async () => {
@@ -42,8 +47,18 @@ describe("DockOutput channels", () => {
       />,
     );
 
-    await user.click(screen.getByRole("tab", { name: "TypeScript" }));
+    await user.click(screen.getByRole("combobox", { name: "Output channels" }));
+    await user.click(await screen.findByRole("option", { name: "TypeScript" }));
     expect(onSelect).toHaveBeenCalledWith("ts");
+  });
+
+  it("shows a lone channel as a label with no selector", () => {
+    const lone = channels.slice(0, 1);
+    render(<DockOutput channels={lone} activeKey="ra" content="x" />);
+    expect(screen.queryByRole("combobox")).toBeNull();
+    const label = screen.getByText("rust-analyzer");
+    expect(label.getAttribute("data-output-channel")).toBe("ra");
+    expect(label.getAttribute("title")).toBe("rust-analyzer output");
   });
 
   it("names the content region after the active channel", () => {
@@ -90,7 +105,7 @@ describe("DockOutput content", () => {
     expect(container.querySelector("[data-output-empty]")?.textContent).toBe(
       "No output channelsOutput an extension writes appears here.",
     );
-    expect(screen.queryAllByRole("tab")).toHaveLength(0);
+    expect(screen.queryByRole("combobox")).toBeNull();
   });
 });
 

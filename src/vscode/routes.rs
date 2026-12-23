@@ -36,6 +36,8 @@ pub(crate) fn router() -> Router<AppState> {
     Router::new()
         .route("/status", get(status))
         .route("/logs", get(logs))
+        .route("/user-settings", get(user_settings).put(save_user_settings))
+        .route("/user-settings/configure", post(configure_user_settings))
         .route("/extensions", get(extensions))
         .route("/extensions/sync", post(sync))
         .route("/scan-extensions", get(scan))
@@ -60,6 +62,22 @@ pub(crate) fn router() -> Router<AppState> {
 
 async fn status(State(state): State<AppState>) -> Response {
     Json(state.vscode.status()).into_response()
+}
+
+async fn user_settings(State(state): State<AppState>) -> Response {
+    super::user_settings::read(&state).await
+}
+
+async fn save_user_settings(
+    State(state): State<AppState>,
+    headers: axum::http::HeaderMap,
+    body: Bytes,
+) -> Response {
+    super::user_settings::save(&state, headers, body).await
+}
+
+async fn configure_user_settings(State(state): State<AppState>, body: Bytes) -> Response {
+    super::user_settings::configure(&state, body).await
 }
 
 /// The retained child output and supervisor notes. This is the one route that

@@ -104,6 +104,8 @@ pub struct Config {
     /// events (one pattern per line; blank lines and `#` comments are
     /// skipped). Same syntax as the built-in prune list: `*`, `?`, `[abc]`,
     /// trailing `/` for directories, multi-segment patterns match anywhere.
+    /// Default: `$HOME/.rustty_ignore` (an absent default file is skipped;
+    /// an explicit flag naming an unreadable file fails startup).
     #[arg(long)]
     pub ignore_pattern: Option<PathBuf>,
 
@@ -151,7 +153,7 @@ pub struct Config {
     pub log: Option<String>,
 
     /// Directory where session HTML snapshots are stored
-    /// (default: $XDG_DATA_HOME/rustty/snapshots or ~/.local/share/rustty/snapshots)
+    /// (default: <platform data dir>/rustty/snapshots)
     #[arg(long)]
     pub snapshot_dir: Option<PathBuf>,
 
@@ -177,7 +179,7 @@ pub struct Config {
     pub lsp_detect_path: Option<std::ffi::OsString>,
 
     /// Directory for append-only agent-run stdout logs
-    /// (default: $XDG_DATA_HOME/rustty/agent-runs or ~/.local/share/rustty/agent-runs)
+    /// (default: <platform data dir>/rustty/agent-runs)
     #[arg(long)]
     pub agent_log_dir: Option<PathBuf>,
 
@@ -199,16 +201,16 @@ pub struct Config {
     #[arg(long)]
     pub vscode_node: Option<PathBuf>,
 
-    /// VS Code extensions directory (default: ~/.local/share/rustty/extensions).
+    /// VS Code extensions directory (default: <platform data dir>/rustty/extensions).
     #[arg(long)]
     pub vscode_extensions_dir: Option<PathBuf>,
 
-    /// VS Code user data directory (default: ~/.local/share/rustty/data).
+    /// VS Code user data directory (default: <platform data dir>/rustty/data).
     #[arg(long)]
     pub vscode_user_data_dir: Option<PathBuf>,
 
     /// Directory of local VSIX archives to install
-    /// (default: ~/.local/share/rustty/vsix).
+    /// (default: <platform data dir>/rustty/vsix).
     #[arg(long)]
     pub vscode_vsix_dir: Option<PathBuf>,
 
@@ -308,6 +310,14 @@ impl Config {
             .map(|c| STANDARD.encode(c.as_bytes()))
     }
 
+    /// The configured ignore pattern file, or `$HOME/.rustty_ignore` when the
+    /// flag was not given.
+    pub fn ignore_pattern(&self) -> PathBuf {
+        self.ignore_pattern
+            .clone()
+            .unwrap_or_else(default_ignore_pattern)
+    }
+
     /// The configured snapshot directory, or the platform default when the
     /// flag was not given.
     pub fn snapshot_dir(&self) -> PathBuf {
@@ -361,7 +371,12 @@ impl Config {
             return Ok(None);
         };
         let path = if path.is_dir() {
-            path.join("vscode").join("server.mjs")
+            let packaged = path.join("server").join("server.mjs");
+            if packaged.is_file() {
+                packaged
+            } else {
+                path.join("vscode").join("server.mjs")
+            }
         } else {
             path.clone()
         };
@@ -901,27 +916,26 @@ pub fn default_projects_parent() -> PathBuf {
     PathBuf::from("/")
 }
 
-/// Default snapshot root: `$XDG_DATA_HOME/rustty/snapshots` when set,
-/// `~/.local/share/rustty/snapshots` otherwise, with a temp-dir fallback for
-/// environments where neither variable exists.
-pub fn default_snapshot_dir() -> PathBuf {
-    default_snapshot_dir_from(
-        std::env::var("XDG_DATA_HOME").ok().as_deref(),
-        std::env::var("HOME").ok().as_deref(),
-    )
+/// Default ignore pattern file: `$HOME/.rustty_ignore`, falling back to the
+/// same root as `default_file_root()` when `HOME` is unset.
+pub fn default_ignore_pattern() -> PathBuf {
+    default_ignore_pattern_from(std::env::var_os("HOME"))
 }
 
-fn default_snapshot_dir_from(xdg_data_home: Option<&str>, home: Option<&str>) -> PathBuf {
-    default_data_dir_from(xdg_data_home, home, "snapshots")
+fn default_ignore_pattern_from(home: Option<std::ffi::OsString>) -> PathBuf {
+    default_file_root_from(home).join(".rustty_ignore")
+}
+
+/// Default snapshot root under the platform data home, with a temp-dir fallback
+/// for environments where the data home cannot be resolved.
+pub fn default_snapshot_dir() -> PathBuf {
+    default_data_dir("snapshots")
 }
 
 /// Default agent-run log root: sibling of the snapshot dir under the same
 /// platform data home (`.../rustty/agent-runs`).
 pub fn default_agent_log_dir() -> PathBuf {
-    default_agent_log_dir_from(
-        std::env::var("XDG_DATA_HOME").ok().as_deref(),
-        std::env::var("HOME").ok().as_deref(),
-    )
+    default_data_dir("agent-runs")
 }
 
 /// Default appearance catalog location: `catalog` beside the current
@@ -938,22 +952,8 @@ fn default_themes_dir_for(executable: &Path) -> PathBuf {
         .unwrap_or_else(|| PathBuf::from("catalog"))
 }
 
-fn default_agent_log_dir_from(xdg_data_home: Option<&str>, home: Option<&str>) -> PathBuf {
-    default_data_dir_from(xdg_data_home, home, "agent-runs")
-}
-
-fn default_vscode_base_from(home: Option<&str>) -> PathBuf {
-    match home.filter(|path| !path.is_empty()) {
-        Some(home) => PathBuf::from(home)
-            .join(".local")
-            .join("share")
-            .join("rustty"),
-        None => std::env::temp_dir().join("rustty"),
-    }
-}
-
 fn default_vscode_dir(leaf: &str) -> PathBuf {
-    default_vscode_base_from(std::env::var("HOME").ok().as_deref()).join(leaf)
+    default_data_dir(leaf)
 }
 
 /// The extension registry the gallery reads when none is configured.
@@ -973,18 +973,77 @@ fn gallery_url(value: &str) -> Result<String, String> {
     }
 }
 
-fn default_data_dir_from(xdg_data_home: Option<&str>, home: Option<&str>, leaf: &str) -> PathBuf {
-    if let Some(xdg) = xdg_data_home.filter(|path| !path.is_empty()) {
-        return PathBuf::from(xdg).join("rustty").join(leaf);
+#[derive(Clone, Copy, Debug)]
+enum DataPlatform {
+    Linux,
+    MacOs,
+    Windows,
+}
+
+fn host_data_platform() -> DataPlatform {
+    if cfg!(target_os = "windows") {
+        DataPlatform::Windows
+    } else if cfg!(target_os = "macos") {
+        DataPlatform::MacOs
+    } else {
+        DataPlatform::Linux
     }
-    if let Some(home) = home.filter(|path| !path.is_empty()) {
-        return PathBuf::from(home)
-            .join(".local")
-            .join("share")
-            .join("rustty")
-            .join(leaf);
+}
+
+fn default_data_dir(leaf: &str) -> PathBuf {
+    platform_data_dir(
+        host_data_platform(),
+        std::env::var("XDG_DATA_HOME").ok().as_deref(),
+        std::env::var("APPDATA").ok().as_deref(),
+        std::env::var("HOME")
+            .ok()
+            .or_else(|| std::env::var("USERPROFILE").ok())
+            .as_deref(),
+        leaf,
+    )
+}
+
+fn platform_data_dir(
+    platform: DataPlatform,
+    xdg_data_home: Option<&str>,
+    appdata: Option<&str>,
+    home: Option<&str>,
+    leaf: &str,
+) -> PathBuf {
+    let base = platform_data_base(platform, xdg_data_home, appdata, home);
+    base.join(leaf)
+}
+
+fn platform_data_base(
+    platform: DataPlatform,
+    xdg_data_home: Option<&str>,
+    appdata: Option<&str>,
+    home: Option<&str>,
+) -> PathBuf {
+    let home = home.filter(|path| !path.is_empty()).map(PathBuf::from);
+    let fallback = || std::env::temp_dir().join("rustty");
+    match platform {
+        DataPlatform::Windows => match appdata.filter(|path| !path.is_empty()) {
+            Some(appdata) => PathBuf::from(appdata).join("rustty"),
+            None => home
+                .map(|home| home.join("AppData").join("Roaming").join("rustty"))
+                .unwrap_or_else(fallback),
+        },
+        DataPlatform::MacOs => home
+            .map(|home| {
+                home.join("Library")
+                    .join("Application Support")
+                    .join("rustty")
+            })
+            .unwrap_or_else(fallback),
+        DataPlatform::Linux => {
+            if let Some(xdg) = xdg_data_home.filter(|path| !path.is_empty()) {
+                return PathBuf::from(xdg).join("rustty");
+            }
+            home.map(|home| home.join(".local").join("share").join("rustty"))
+                .unwrap_or_else(fallback)
+        }
     }
-    std::env::temp_dir().join("rustty").join(leaf)
 }
 
 /// Fully-populated baseline for tests that construct a `Config` directly
@@ -1119,12 +1178,54 @@ mod tests {
         assert_eq!(config.vscode_user_data_dir(), default_vscode_dir("data"));
         assert_eq!(config.vscode_vsix_dir(), default_vscode_dir("vsix"));
         assert_eq!(
-            default_vscode_base_from(Some("/home/u")).join("extensions"),
+            platform_data_dir(
+                DataPlatform::Linux,
+                None,
+                None,
+                Some("/home/u"),
+                "extensions"
+            ),
             PathBuf::from("/home/u/.local/share/rustty/extensions")
         );
         assert_eq!(
-            default_vscode_base_from(None),
-            std::env::temp_dir().join("rustty")
+            platform_data_dir(
+                DataPlatform::MacOs,
+                None,
+                None,
+                Some("/Users/u"),
+                "snapshots"
+            ),
+            PathBuf::from("/Users/u/Library/Application Support/rustty/snapshots")
+        );
+        assert_eq!(
+            platform_data_dir(
+                DataPlatform::Windows,
+                None,
+                Some(r"C:\Users\u\AppData\Roaming"),
+                Some(r"C:\Users\u"),
+                "data"
+            ),
+            PathBuf::from(r"C:\Users\u\AppData\Roaming")
+                .join("rustty")
+                .join("data")
+        );
+        assert_eq!(
+            platform_data_dir(
+                DataPlatform::Windows,
+                None,
+                None,
+                Some(r"C:\Users\u"),
+                "vsix"
+            ),
+            PathBuf::from(r"C:\Users\u")
+                .join("AppData")
+                .join("Roaming")
+                .join("rustty")
+                .join("vsix")
+        );
+        assert_eq!(
+            platform_data_dir(DataPlatform::Linux, None, None, None, "extensions"),
+            std::env::temp_dir().join("rustty").join("extensions")
         );
         let config = Config::try_parse_from([
             "rustty",
@@ -1194,20 +1295,25 @@ mod tests {
         let mut config = Config::test_default();
         assert!(config.vscode_launcher().unwrap().is_none());
         config.vscode_server = Some(root.clone());
-        assert!(config
-            .vscode_launcher()
-            .unwrap_err()
-            .contains("vscode/server.mjs"));
-        std::fs::create_dir_all(root.join("vscode")).unwrap();
-        std::fs::write(root.join("vscode").join("server.mjs"), "launcher").unwrap();
+        assert!(config.vscode_launcher().unwrap_err().contains("server.mjs"));
+        std::fs::create_dir_all(root.join("server")).unwrap();
+        std::fs::write(root.join("server").join("server.mjs"), "launcher").unwrap();
         assert_eq!(
             config.vscode_launcher().unwrap(),
-            Some(root.join("vscode").join("server.mjs"))
+            Some(root.join("server").join("server.mjs"))
         );
-        config.vscode_server = Some(root.join("vscode").join("server.mjs"));
+        config.vscode_server = Some(root.join("server").join("server.mjs"));
         assert_eq!(
             config.vscode_launcher().unwrap(),
-            Some(root.join("vscode").join("server.mjs"))
+            Some(root.join("server").join("server.mjs"))
+        );
+        let legacy = root.join("legacy");
+        std::fs::create_dir_all(legacy.join("vscode")).unwrap();
+        std::fs::write(legacy.join("vscode").join("server.mjs"), "launcher").unwrap();
+        config.vscode_server = Some(legacy.clone());
+        assert_eq!(
+            config.vscode_launcher().unwrap(),
+            Some(legacy.join("vscode").join("server.mjs"))
         );
         config.vscode_server = Some(root.join("server-main.js"));
         assert!(config.vscode_launcher().unwrap_err().contains("loader"));
@@ -1250,22 +1356,55 @@ mod tests {
 
     #[test]
     fn default_snapshot_dir_prefers_xdg_data_home() {
+        let dir = |xdg, appdata, home| {
+            platform_data_dir(DataPlatform::Linux, xdg, appdata, home, "snapshots")
+        };
         assert_eq!(
-            default_snapshot_dir_from(Some("/data"), Some("/home/u")),
+            dir(Some("/data"), None, Some("/home/u")),
             PathBuf::from("/data/rustty/snapshots")
         );
         assert_eq!(
-            default_snapshot_dir_from(None, Some("/home/u")),
+            dir(None, None, Some("/home/u")),
             PathBuf::from("/home/u/.local/share/rustty/snapshots")
         );
         // Empty values fall through to the next source.
         assert_eq!(
-            default_snapshot_dir_from(Some(""), Some("/home/u")),
+            dir(Some(""), None, Some("/home/u")),
             PathBuf::from("/home/u/.local/share/rustty/snapshots")
         );
         assert_eq!(
-            default_snapshot_dir_from(None, None),
+            dir(None, None, None),
             std::env::temp_dir().join("rustty").join("snapshots")
+        );
+    }
+
+    #[test]
+    fn platform_data_dirs_follow_each_os_layout() {
+        assert_eq!(
+            platform_data_dir(
+                DataPlatform::MacOs,
+                Some("/ignored"),
+                Some("/ignored"),
+                Some("/Users/u"),
+                "agent-runs"
+            ),
+            PathBuf::from("/Users/u/Library/Application Support/rustty/agent-runs")
+        );
+        assert_eq!(
+            platform_data_dir(
+                DataPlatform::Windows,
+                Some("/ignored"),
+                Some(r"C:\Users\u\AppData\Roaming"),
+                Some(r"C:\Users\u"),
+                "vscode-extensions"
+            ),
+            PathBuf::from(r"C:\Users\u\AppData\Roaming")
+                .join("rustty")
+                .join("vscode-extensions")
+        );
+        assert_eq!(
+            platform_data_dir(DataPlatform::MacOs, None, None, None, "data"),
+            std::env::temp_dir().join("rustty").join("data")
         );
     }
 
@@ -1277,9 +1416,15 @@ mod tests {
             config.ignore_pattern,
             Some(PathBuf::from("/srv/.watchignore"))
         );
+        assert_eq!(config.ignore_pattern(), PathBuf::from("/srv/.watchignore"));
 
         let config = Config::try_parse_from(["rustty"]).expect("parse");
         assert!(config.ignore_pattern.is_none());
+        assert_eq!(config.ignore_pattern(), default_ignore_pattern());
+        assert_eq!(
+            default_ignore_pattern_from(Some(std::ffi::OsString::from("/home/u"))),
+            PathBuf::from("/home/u/.rustty_ignore")
+        );
     }
 
     #[test]
@@ -1449,16 +1594,19 @@ mod tests {
 
     #[test]
     fn default_agent_log_dir_mirrors_the_snapshot_dir_layout() {
+        let dir = |xdg, appdata, home| {
+            platform_data_dir(DataPlatform::Linux, xdg, appdata, home, "agent-runs")
+        };
         assert_eq!(
-            default_agent_log_dir_from(Some("/data"), Some("/home/u")),
+            dir(Some("/data"), None, Some("/home/u")),
             PathBuf::from("/data/rustty/agent-runs")
         );
         assert_eq!(
-            default_agent_log_dir_from(None, Some("/home/u")),
+            dir(None, None, Some("/home/u")),
             PathBuf::from("/home/u/.local/share/rustty/agent-runs")
         );
         assert_eq!(
-            default_agent_log_dir_from(None, None),
+            dir(None, None, None),
             std::env::temp_dir().join("rustty").join("agent-runs")
         );
     }

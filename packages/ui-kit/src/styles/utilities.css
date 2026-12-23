@@ -53,7 +53,7 @@
 
 /* Icons whose meaning has a horizontal direction mirror in RTL layouts
    (the Icon component marks them with data-directional). */
-svg.remixicon[data-directional]:dir(rtl) > use {
+svg.remixicon[data-directional]:dir(rtl) > :is(use, text) {
   transform: scaleX(-1);
   transform-origin: center;
   transform-box: fill-box;

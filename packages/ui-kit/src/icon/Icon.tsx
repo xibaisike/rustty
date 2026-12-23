@@ -5,6 +5,7 @@
 import React from "react";
 import { cn } from "../lib/utils";
 import type { IconName } from "./icons";
+import { useProductIconResolver } from "./productIcons";
 import { iconSpriteData } from "./sprite";
 
 const SPRITE_ID = "ttyx-ui-kit-icon-sprite";
@@ -81,28 +82,53 @@ const DIRECTIONAL_ICONS: ReadonlySet<string> = new Set<string>([
 ]);
 
 export interface IconProps extends React.ComponentPropsWithoutRef<"svg"> {
-  name: IconName;
+  name?: IconName;
+  /** The exact VS Code codicon id when the caller knows it. */
+  codicon?: string;
 }
 
-export const Icon = React.memo(({ name, className, ...rest }: IconProps) => {
-  // Inline sprite injection during render — must run before <use> tries
-  // to resolve the reference during the same commit.
-  if (typeof document !== "undefined") {
-    ensureSpriteSymbol(name);
-  }
+export const Icon = React.memo(
+  ({ name, codicon, className, ...rest }: IconProps) => {
+    const resolveProductIcon = useProductIconResolver();
+    const productIcon = resolveProductIcon?.(name, codicon) ?? null;
+    if (!productIcon && name === undefined) return null;
+    // Inline sprite injection during render — must run before <use> tries
+    // to resolve the reference during the same commit.
+    if (!productIcon && name !== undefined && typeof document !== "undefined") {
+      ensureSpriteSymbol(name);
+    }
 
-  return (
-    <svg
-      className={cn("remixicon", className)}
-      viewBox="0 0 24 24"
-      xmlns="http://www.w3.org/2000/svg"
-      aria-hidden="true"
-      data-directional={DIRECTIONAL_ICONS.has(name) ? "" : undefined}
-      {...rest}
-    >
-      <use href={`#${SYMBOL_PREFIX}${name}`} />
-    </svg>
-  );
-});
+    return (
+      <svg
+        className={cn("remixicon", className)}
+        viewBox={productIcon ? "0 0 16 16" : "0 0 24 24"}
+        xmlns="http://www.w3.org/2000/svg"
+        aria-hidden="true"
+        data-directional={
+          name !== undefined && DIRECTIONAL_ICONS.has(name) ? "" : undefined
+        }
+        {...rest}
+      >
+        {productIcon ? (
+          <text
+            x="8"
+            y="8"
+            textAnchor="middle"
+            dominantBaseline="central"
+            fontSize="16"
+            fill="currentColor"
+            fontFamily={productIcon.fontFamily}
+            fontWeight={productIcon.fontWeight}
+            fontStyle={productIcon.fontStyle}
+          >
+            {productIcon.character}
+          </text>
+        ) : name !== undefined ? (
+          <use href={`#${SYMBOL_PREFIX}${name}`} />
+        ) : null}
+      </svg>
+    );
+  },
+);
 
 Icon.displayName = "Icon";

@@ -1626,10 +1626,16 @@
     background-color var(--transition-fast);
 }
 
-.ttyd-output__channel:hover,
+.ttyd-output__channel:not(.ttyd-output__channel--static):hover,
 .ttyd-output__action:hover:not(:disabled) {
   color: var(--foreground);
   background: var(--interactive-hover);
+}
+
+.ttyd-output__channel--static {
+  max-width: 100%;
+  color: var(--foreground);
+  cursor: default;
 }
 
 .ttyd-output__channel:focus-visible,

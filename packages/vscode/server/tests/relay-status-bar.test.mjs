@@ -26,8 +26,8 @@ const SET_ENTRY_ARGS = [
   undefined, // accessibilityInformation
 ];
 
-async function pairedFixture(t) {
-  const fixture = await startRelayFixture(t);
+async function pairedFixture(t, options = {}) {
+  const fixture = await startRelayFixture(t, options);
   const root = fixture.workspace;
   const session = connectSession(fixture.relay.address, root);
   const facade = connectFacade(
@@ -148,6 +148,54 @@ test("activating an item executes its command in the extension host", async (t) 
     ),
     false,
   );
+
+  session.client.close();
+  facade.client.close();
+  await session.client.whenClosed();
+});
+
+test("a command that fails in the extension host leaves the session alive", async (t) => {
+  const { fixture, session, facade, exthost } = await pairedFixture(t, {
+    runtimeOptions: {
+      exthostDispatch: ({ method }) =>
+        method === "$executeContributedCommand"
+          ? Promise.reject(new Error("the command threw"))
+          : undefined,
+    },
+  });
+
+  session.client.send({
+    jsonrpc: "2.0",
+    method: "ttyx/statusBar/activate",
+    params: { command: { id: "fixture.command" } },
+  });
+  await waitFor(
+    () =>
+      exthost.calls.find(
+        (entry) =>
+          entry.name === "ExtHostCommands" &&
+          entry.method === "$executeContributedCommand",
+      ),
+    { message: "the command to execute in the extension host" },
+  );
+  await waitFor(
+    () =>
+      fixture.logs.some((line) =>
+        line.includes("ttyx/statusBar/activate failed: the command threw"),
+      ),
+    { message: "the failure to be logged" },
+  );
+
+  // The session still answers: a failed activation costs the extension its
+  // command, never the editor its language server.
+  session.client.send({
+    jsonrpc: "2.0",
+    id: 9,
+    method: "ttyx/commands/execute",
+    params: { id: "fixture.command" },
+  });
+  const answer = await session.client.waitFor((message) => message.id === 9);
+  assert.equal(answer.error.code, -32603);
 
   session.client.close();
   facade.client.close();

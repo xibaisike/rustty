@@ -5,6 +5,7 @@ import {
   setDefaultOpenArea,
   updateRoutingRule,
 } from "../../files/store";
+import { VSCODE_USER_SETTINGS_PATH } from "../../utils/vscodeUserSettings";
 import { openSurface } from "../controller/SurfaceZonesController";
 import { openFile } from "../fileActions";
 import { openVimFile } from "../sessionActions";
@@ -62,6 +63,19 @@ describe("openFile routing", () => {
     openFile("src/tool.py", { home: "bottom" });
     expect(openVimFile).toHaveBeenCalledWith("src/tool.py", "bottom");
     expect(openSurface).not.toHaveBeenCalled();
+  });
+
+  test("the VS Code user settings file always opens in the in-page editor", () => {
+    addRoutingRule("json", "vim");
+    openFile(VSCODE_USER_SETTINGS_PATH, { home: "bottom" });
+    expect(openSurface).toHaveBeenCalledWith(
+      "editor",
+      VSCODE_USER_SETTINGS_PATH,
+      {
+        home: "bottom",
+      },
+    );
+    expect(openVimFile).not.toHaveBeenCalled();
   });
 
   test("a rule change affects the next activation, not this one", () => {

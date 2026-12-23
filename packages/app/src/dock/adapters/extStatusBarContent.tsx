@@ -7,43 +7,71 @@ import { Icon, type IconName } from "@ttyx/ui-kit";
 import type { ReactElement, ReactNode } from "react";
 import type { LspStatusBarTooltip } from "../../lsp/sessionManager";
 
-/** Codicons the kit's sprite can draw. An unmapped codicon renders as nothing
- * — the words around it still show, exactly as an unknown glyph would. */
+/** Codicons with a kit sprite counterpart. Unmapped codicons still keep their
+ * exact id for product icon themes; without one they render as nothing. */
 const CODICONS: Record<string, IconName> = {
-  warning: "error-warning",
-  error: "close",
-  "stop-circle": "close",
-  loading: "loader",
-  sync: "restart",
-  refresh: "restart",
-  "debug-restart": "restart",
-  terminal: "terminal-box",
-  settings: "settings",
-  gear: "settings",
-  check: "check",
-  pass: "check",
-  info: "information",
-  search: "search",
-  save: "save",
+  account: "user",
   add: "add",
-  trash: "delete-bin-6",
-  "link-external": "external-link",
-  "git-branch": "git-branch",
-  file: "file-2",
+  check: "check",
+  "close-all": "close",
+  code: "file-code",
+  "collapse-all": "fullscreen-exit",
+  "compare-changes": "swap-box",
+  console: "terminal-box",
+  copy: "file-copy",
+  "debug-restart": "restart",
+  edit: "pencil",
+  error: "close",
+  "expand-all": "fullscreen",
+  files: "file-list-3",
   folder: "folder-2",
+  "folder-opened": "folder-open",
+  gear: "settings",
+  lightbulb: "sun",
+  play: "arrow-right-s",
+  "symbol-file": "file-2",
+  "symbol-folder": "folder-2",
+  "symbol-string": "braces",
+  "git-branch": "git-branch",
+  info: "information",
+  "link-external": "external-link",
+  "list-flat": "file-list-3",
+  "list-tree": "node-tree",
+  loading: "loader",
+  "new-file": "file-add",
+  "new-folder": "folder-add",
+  pass: "check",
+  pencil: "pencil",
+  person: "user",
+  refresh: "restart",
+  repl: "terminal-box",
   rocket: "tty",
+  save: "save",
+  search: "search",
+  settings: "settings",
+  "settings-gear": "settings",
+  "source-control": "git-branch",
+  "stop-circle": "close",
+  sync: "restart",
+  tag: "price-tag-3",
+  terminal: "terminal-box",
+  trash: "delete-bin-6",
+  warning: "error-warning",
 };
 
 const CODICON = /\$\(([^)]*)\)/g;
 
-/** One codicon's icon and whether it animates (`$(loading~spin)`). */
+/** One codicon's sprite fallback, exact codicon id, and animation flag. */
 export function codiconIcon(
   source: string,
-): { icon: IconName; spin: boolean } | null {
-  const [rawName, ...modifiers] = source.split("~");
-  const icon = CODICONS[rawName ?? ""];
-  if (!icon) return null;
-  return { icon, spin: modifiers.includes("spin") };
+): { icon: IconName | null; codicon: string; spin: boolean } | null {
+  const [rawName = "", ...modifiers] = source.split("~");
+  if (!rawName) return null;
+  return {
+    icon: CODICONS[rawName] ?? null,
+    codicon: rawName,
+    spin: modifiers.includes("spin"),
+  };
 }
 
 /** The icons a text leads with, as the strip's icon slot: VS Code puts them
@@ -60,7 +88,8 @@ export function leadingIcons(text: string): ReactNode {
     icons.push(
       <Icon
         key={`${match.index}-${match[1]}`}
-        name={resolved.icon}
+        name={resolved.icon ?? undefined}
+        codicon={resolved.codicon}
         className={resolved.spin ? "size-3.5 animate-spin" : "size-3.5"}
       />,
     );
@@ -86,7 +115,8 @@ function inlineText(text: string, keyPrefix: string): ReactNode[] {
       resolved ? (
         <Icon
           key={`${keyPrefix}-${index}`}
-          name={resolved.icon}
+          name={resolved.icon ?? undefined}
+          codicon={resolved.codicon}
           className={resolved.spin ? "size-3.5 animate-spin" : "size-3.5"}
         />
       ) : null,
@@ -209,12 +239,12 @@ const FOREGROUND: Record<string, string> = {
   "statusBarItem.prominentForeground": "var(--foreground)",
 };
 
-/** A status background is a solid pill, so the bar's own background reads on
- * top of it — the contrast VS Code derives for a theme background. */
+/** Status backgrounds use the kit's semantic tints, letting the bar's own
+ * background read through them. */
 const BACKGROUND: Record<string, string> = {
-  "statusBarItem.warningBackground": "var(--warning-text)",
-  "statusBarItem.errorBackground": "var(--error-text)",
-  "statusBarItem.remoteBackground": "var(--info-text)",
+  "statusBarItem.warningBackground": "var(--status-warning-background)",
+  "statusBarItem.errorBackground": "var(--status-error-background)",
+  "statusBarItem.remoteBackground": "var(--status-info-background)",
   "statusBarItem.prominentBackground": "var(--interactive-hover)",
 };
 
@@ -237,9 +267,9 @@ export function statusColors(entry: {
   color?: string;
   backgroundColor?: string;
 }): { color?: string; backgroundColor?: string } {
-  const backgroundColor = themeColor(entry.backgroundColor, BACKGROUND);
   const color =
-    themeColor(entry.color, FOREGROUND) ??
-    (backgroundColor !== undefined ? "var(--background)" : undefined);
-  return { color, backgroundColor };
+    themeColor(entry.color, FOREGROUND);
+  const backgroundColor = themeColor(entry.backgroundColor, BACKGROUND);
+
+  return { color, backgroundColor: color ? undefined : backgroundColor };
 }

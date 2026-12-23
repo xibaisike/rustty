@@ -222,11 +222,23 @@ test("strict argument parsing accepts the documented server, install and list co
   assert.deepEqual(parseArguments(["--help"]), { mode: "help" });
 });
 
-test("omitted directories default beneath $HOME/.local/share/rustty", async (t) => {
+test("omitted directories default beneath the platform data dir under rustty", async (t) => {
   const home = await mkdtemp(join(tmpdir(), "ttyx-launcher-home-"));
   t.after(() => rm(home, { recursive: true, force: true }));
-  const previous = process.env.HOME;
+  const saved = {};
+  for (const key of ["HOME", "USERPROFILE", "APPDATA", "XDG_DATA_HOME"]) {
+    saved[key] = process.env[key];
+    delete process.env[key];
+  }
   process.env.HOME = home;
+  process.env.USERPROFILE = home;
+  process.env.APPDATA = join(home, "AppData", "Roaming");
+  const base =
+    process.platform === "win32"
+      ? join(home, "AppData", "Roaming", "rustty")
+      : process.platform === "darwin"
+        ? join(home, "Library", "Application Support", "rustty")
+        : join(home, ".local", "share", "rustty");
   try {
     const host = new FakeProcess();
     let passed;
@@ -248,8 +260,8 @@ test("omitted directories default beneath $HOME/.local/share/rustty", async (t) 
     });
     assert.equal(result.mode, "cli");
     assert.deepEqual(passed.slice(2), [
-      `--user-data-dir=${await realpath(join(home, ".local", "share", "rustty", "data"))}`,
-      `--extensions-dir=${await realpath(join(home, ".local", "share", "rustty", "extensions"))}`,
+      `--user-data-dir=${await realpath(join(base, "data"))}`,
+      `--extensions-dir=${await realpath(join(base, "extensions"))}`,
       "--without-connection-token",
       "--accept-server-license-terms",
       "--disable-telemetry",
@@ -257,8 +269,10 @@ test("omitted directories default beneath $HOME/.local/share/rustty", async (t) 
       "--show-versions",
     ]);
   } finally {
-    if (previous === undefined) delete process.env.HOME;
-    else process.env.HOME = previous;
+    for (const [key, value] of Object.entries(saved)) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
   }
 });
 
@@ -490,10 +504,9 @@ test("server hands the runtime its canonical directories and flags through proce
   assert.equal(running.calls.loaded, 1);
   assert.equal(running.calls.address.address, "127.0.0.1");
   assert.equal(running.calls.address.port, running.server.address().port);
-  assert.ok(
-    running.calls.argv[1].endsWith(
-      "/@rustty/vscode-server-worker/out/server-main.js",
-    ),
+  assert.match(
+    running.calls.argv[1],
+    /\/@rustty\/vscode-server-worker(?:-[^/]+)?\/out\/server-main\.js$/,
   );
   assert.deepEqual(running.calls.argv.slice(2), [
     `--user-data-dir=${await realpath(running.data)}`,
@@ -931,7 +944,12 @@ test("the gallery registry flag is a server-mode http(s) URL", () => {
       "--gallery-url",
       "not a url",
     ],
-    [...directories, "--list-extensions", "--gallery-url", "https://open-vsx.org"],
+    [
+      ...directories,
+      "--list-extensions",
+      "--gallery-url",
+      "https://open-vsx.org",
+    ],
     [...directories, "--write-facade", "--gallery-url", "https://open-vsx.org"],
   ])
     assert.throws(() => parseArguments(argv), Error, JSON.stringify(argv));
