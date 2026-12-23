@@ -4,12 +4,59 @@ on:
   push:
     tags:
       - v*
+  workflow_dispatch:
+    inputs:
+      branch:
+        description: Branch or ref to build (defaults to the latest reachable v* tag)
+        required: false
+        type: string
 
 permissions:
   contents: read
 
 jobs:
+  resolve:
+    runs-on: ubuntu-24.04
+    outputs:
+      ref: ${{ steps.release.outputs.ref }}
+      tag: ${{ steps.release.outputs.tag }}
+      commit: ${{ steps.release.outputs.commit }}
+    steps:
+      - uses: actions/checkout@v5
+        env:
+          RELEASE_REF: ${{ inputs.branch || github.ref }}
+        with:
+          ref: ${{ env.RELEASE_REF }}
+          fetch-depth: 0
+
+      - name: Resolve release ref
+        id: release
+        shell: bash
+        run: |
+          if [[ "$GITHUB_EVENT_NAME" == "push" ]]; then
+            if [[ "$GITHUB_REF_TYPE" != "tag" || "$GITHUB_REF_NAME" != v?* ]]; then
+              echo "Expected a v<tag> ref, got: $GITHUB_REF_NAME" >&2
+              exit 1
+            fi
+            release_ref="$GITHUB_REF_NAME"
+          else
+            release_ref="$(git describe --tags --match 'v*' --abbrev=0)"
+          fi
+
+          tag="${release_ref#v}"
+          if [[ -z "$tag" ]]; then
+            echo "Expected a v<tag> ref, got: $release_ref" >&2
+            exit 1
+          fi
+
+          {
+            echo "ref=$release_ref"
+            echo "tag=$tag"
+            echo "commit=$(git rev-parse HEAD)"
+          } >> "$GITHUB_OUTPUT"
+
   build:
+    needs: resolve
     strategy:
       fail-fast: false
       matrix:
@@ -32,8 +79,9 @@ jobs:
             artifact: tauri-windows-x86_64
     runs-on: ${{ matrix.runner }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
+          ref: ${{ needs.resolve.outputs.ref }}
           submodules: recursive
 
       - uses: pnpm/action-setup@v4
@@ -154,26 +202,11 @@ jobs:
       - name: Build workspace packages
         run: pnpm run build
 
-      - name: Resolve release tag
-        id: release-tag
-        shell: bash
-        run: |
-          if [[ "$GITHUB_REF_NAME" != v?* ]]; then
-            echo "Expected a v<tag> ref, got: $GITHUB_REF_NAME" >&2
-            exit 1
-          fi
-          tag="${GITHUB_REF_NAME#v}"
-          if [[ -z "$tag" ]]; then
-            echo "Expected a v<tag> ref, got: $GITHUB_REF_NAME" >&2
-            exit 1
-          fi
-          echo "tag=$tag" >> "$GITHUB_OUTPUT"
-
       - name: Build Tauri bundles
         working-directory: tauri
         shell: bash
         env:
-          RELEASE_TAG: ${{ steps.release-tag.outputs.tag }}
+          RELEASE_TAG: ${{ needs.resolve.outputs.tag }}
         run: |
           config="$(node -e 'process.stdout.write(JSON.stringify({ productName: `rustty` }))')"
           cargo tauri build --target "${{ matrix.target }}" --bundles "${{ matrix.bundles }}" --config "$config"
@@ -201,7 +234,7 @@ jobs:
 
       - uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ github.ref_name }}
+          tag_name: ${{ needs.resolve.outputs.ref }}
           generate_release_notes: true
           files: |
             release-artifacts/**/*.dmg
