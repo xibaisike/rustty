@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       branch:
-        description: Branch or ref to build (defaults to the latest reachable v* tag)
+        description: Branch or ref to build (defaults to main)
         required: false
         type: string
 
@@ -19,12 +19,13 @@ jobs:
     runs-on: ubuntu-24.04
     outputs:
       ref: ${{ steps.release.outputs.ref }}
+      checkout_ref: ${{ steps.release.outputs.checkout_ref }}
       tag: ${{ steps.release.outputs.tag }}
       commit: ${{ steps.release.outputs.commit }}
     steps:
       - uses: actions/checkout@v5
         env:
-          RELEASE_REF: ${{ inputs.branch || github.ref }}
+          RELEASE_REF: ${{ inputs.branch || 'main' }}
         with:
           ref: ${{ env.RELEASE_REF }}
           fetch-depth: 0
@@ -40,6 +41,7 @@ jobs:
             fi
             release_ref="$GITHUB_REF_NAME"
           else
+            checkout_ref="$RELEASE_REF"
             release_ref="$(git describe --tags --match 'v*' --abbrev=0)"
           fi
 
@@ -51,6 +53,7 @@ jobs:
 
           {
             echo "ref=$release_ref"
+            echo "checkout_ref=${checkout_ref:-$release_ref}"
             echo "tag=$tag"
             echo "commit=$(git rev-parse HEAD)"
           } >> "$GITHUB_OUTPUT"
@@ -81,7 +84,7 @@ jobs:
     steps:
       - uses: actions/checkout@v5
         with:
-          ref: ${{ needs.resolve.outputs.ref }}
+          ref: ${{ needs.resolve.outputs.checkout_ref }}
           submodules: recursive
 
       - uses: pnpm/action-setup@v4
