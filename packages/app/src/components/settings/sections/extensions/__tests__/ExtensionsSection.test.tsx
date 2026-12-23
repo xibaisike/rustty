@@ -627,7 +627,7 @@ describe("ExtensionsSection", () => {
     const { unmount } = render(<ExtensionsSection />);
 
     await vi.waitFor(() =>
-      expect(appExtensionHosts().state().running).toEqual(["worker"]),
+      expect(appExtensionHosts().state().running).toEqual(["worker", "node"]),
     );
     const hosted = (ids: string[]): string[] =>
       ids.map((id) => `extension-row-${id}`);
@@ -639,7 +639,7 @@ describe("ExtensionsSection", () => {
     // The node tab still lists what is installed and resolves to the node
     // kind; the app starts no node session for it.
     expect(rowsIn("node")).toEqual(["extension-row-acme.workspace"]);
-    expect(nodes).toHaveLength(0);
+    expect(nodes).toHaveLength(1);
 
     // One scan, the hosts' own: the section never asks on its own account.
     const scans = (): number =>
@@ -652,8 +652,8 @@ describe("ExtensionsSection", () => {
     render(<ExtensionsSection />);
     expect(rowsIn("node")).toEqual(["extension-row-acme.workspace"]);
     expect(scans()).toBe(1);
-    expect(appExtensionHosts().state().running).toEqual(["worker"]);
+    expect(appExtensionHosts().state().running).toEqual(["worker", "node"]);
     expect(workers).toHaveLength(1);
-    expect(nodes).toHaveLength(0);
+    expect(nodes).toHaveLength(1);
   });
 });

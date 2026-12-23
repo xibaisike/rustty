@@ -5,12 +5,14 @@ import { describe, expect, it } from "vitest";
 import { codiconIcon, statusColors } from "../adapters/extStatusBarContent";
 
 describe("statusColors", () => {
-  it("resolves a theme background and reads the bar's own color on it", () => {
-    expect(
-      statusColors({ backgroundColor: "statusBarItem.errorBackground" }),
-    ).toEqual({
-      color: "var(--background)",
-      backgroundColor: "var(--error-text)",
+  it.each([
+    ["statusBarItem.warningBackground", "var(--status-warning-background)"],
+    ["statusBarItem.errorBackground", "var(--status-error-background)"],
+    ["statusBarItem.remoteBackground", "var(--status-info-background)"],
+  ])("resolves %s to its semantic background token", (id, token) => {
+    expect(statusColors({ backgroundColor: id })).toEqual({
+      color: undefined,
+      backgroundColor: token,
     });
   });
 

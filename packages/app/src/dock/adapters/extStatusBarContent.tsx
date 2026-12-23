@@ -239,12 +239,12 @@ const FOREGROUND: Record<string, string> = {
   "statusBarItem.prominentForeground": "var(--foreground)",
 };
 
-/** A status background is a solid pill, so the bar's own background reads on
- * top of it — the contrast VS Code derives for a theme background. */
+/** Status backgrounds use the kit's semantic tints, letting the bar's own
+ * background read through them. */
 const BACKGROUND: Record<string, string> = {
-  "statusBarItem.warningBackground": "var(--warning-text)",
-  "statusBarItem.errorBackground": "var(--error-text)",
-  "statusBarItem.remoteBackground": "var(--info-text)",
+  "statusBarItem.warningBackground": "var(--status-warning-background)",
+  "statusBarItem.errorBackground": "var(--status-error-background)",
+  "statusBarItem.remoteBackground": "var(--status-info-background)",
   "statusBarItem.prominentBackground": "var(--interactive-hover)",
 };
 
