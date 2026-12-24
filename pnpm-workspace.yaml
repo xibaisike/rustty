@@ -14,7 +14,6 @@ allowBuilds:
   core-js: false
   esbuild: true
   '@vscode/native-watchdog': false
-  '@vscode/fs-copyfile': false
 minimumReleaseAgeExclude:
   - '@rustty/vscode-server-worker-darwin-arm64@1.151.1-darwin-arm64'
   - '@rustty/vscode-server-worker-darwin-x64@1.151.1-darwin-x64'

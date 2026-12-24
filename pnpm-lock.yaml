@@ -448,9 +448,6 @@ importers:
       '@ttyx/vscode-protocol':
         specifier: workspace:*
         version: link:../vscode-protocol
-      '@vscode/fs-copyfile':
-        specifier: ^3.0.0
-        version: 3.0.0
       yazl:
         specifier: 2.4.3
         version: 2.4.3
@@ -2434,10 +2431,6 @@ packages:
 
   '@vscode/deviceid@0.1.5':
     resolution: {integrity: sha512-D0be67wWo7WyyBqHnRkL2bK7lp7CDH/EMN4kMV6INoKc7kxRL3nsTtngt9JZrOcZdnW59gquGRk+6KFIDyD3QA==}
-
-  '@vscode/fs-copyfile@3.0.0':
-    resolution: {integrity: sha512-WLgS4eKoo13j3idjDuRIrKBflp4hIye5qNx5QlIrPFF/mo4HA4tK7U5fT/XAhPd99d7HyMaJ2My/zMXiAca/+w==}
-    engines: {node: '>=22.6.0'}
 
   '@vscode/iconv-lite-umd@0.7.1':
     resolution: {integrity: sha512-tK6k0DXFHW7q5+GGuGZO+phpAqpxO4WXl+BLc/8/uOk3RsM2ssAL3CQUQDb1TGfwltjsauhN6S4ghYZzs4sPFw==}
@@ -5652,10 +5645,6 @@ snapshots:
       fs-extra: 11.2.0
       uuid: 14.0.0
     optional: true
-
-  '@vscode/fs-copyfile@3.0.0':
-    dependencies:
-      node-addon-api: 7.1.1
 
   '@vscode/iconv-lite-umd@0.7.1':
     optional: true
