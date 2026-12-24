@@ -152,6 +152,11 @@ jobs:
 
       - name: Install workspace dependencies
         run: pnpm install --frozen-lockfile
+        env:
+          # kerberos 2.1.1 ships a Linux binary as its darwin prebuild, so the
+          # staged VS Code worker cannot load it on macOS. Force a source
+          # build (node-gyp) there instead; other platforms keep the prebuild.
+          npm_config_build_from_source: ${{ runner.os == 'macOS' && 'kerberos' || '' }}
 
       - name: Import macOS signing certificate
         if: runner.os == 'macOS'
@@ -238,6 +243,9 @@ jobs:
         shell: bash
         env:
           RELEASE_TAG: ${{ needs.resolve.outputs.tag }}
+          # Same kerberos source-build override as the install step, so the
+          # `pnpm deploy` inside beforeBuildCommand stages a working binary.
+          npm_config_build_from_source: ${{ runner.os == 'macOS' && 'kerberos' || '' }}
         run: |
           config="$(node -e 'process.stdout.write(JSON.stringify({ productName: `rustty` }))')"
           cargo tauri build --target "${{ matrix.target }}" --bundles "${{ matrix.bundles }}" --config "$config"

@@ -43,7 +43,7 @@ use tracing_subscriber::util::SubscriberInitExt;
 use tracing_subscriber::EnvFilter;
 
 use agent::AgentManager;
-pub use config::Config;
+pub use config::{Config, DEFAULT_GALLERY_URL};
 pub use file_service::{FileError, FileService, WatchRegistry};
 use projects::ProjectRegistry;
 use session::SessionManager;

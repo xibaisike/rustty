@@ -97,6 +97,16 @@ function runPnpm(args, description) {
     cwd: ROOT,
     shell,
     stdio: "inherit",
+    env: {
+      ...process.env,
+      // kerberos 2.1.1 ships a Linux binary as its darwin prebuild, so the
+      // staged worker cannot load it on macOS. Force a source build there
+      // (prebuild-install skips the download and node-gyp rebuilds instead).
+      // Other platforms keep the prebuild.
+      ...(process.platform === "darwin"
+        ? { npm_config_build_from_source: "kerberos" }
+        : {}),
+    },
   });
   if (result.error) {
     throw result.error;
@@ -125,6 +135,59 @@ function deploy(nodeVersion) {
     ],
     "pnpm deploy",
   );
+}
+
+const MACH_O_MAGICS = new Set([
+  "feedface",
+  "cefaedfe",
+  "feedfacf",
+  "cffaedfe",
+  "cafebabe",
+  "bebafeca",
+  "cafebabf",
+  "bfbafeca",
+]);
+
+function isMachO(file) {
+  const header = Buffer.alloc(4);
+  const fd = openSync(file, "r");
+  try {
+    return (
+      readSync(fd, header, 0, header.length, 0) === header.length &&
+      MACH_O_MAGICS.has(header.toString("hex"))
+    );
+  } finally {
+    closeSync(fd);
+  }
+}
+
+// `pnpm deploy` reuses whatever the pnpm store already built, so a store
+// populated by a plain `pnpm install` (without the build-from-source
+// override in runPnpm) hands us kerberos's broken darwin prebuild. Rebuild
+// from source when the staged copy is not a Mach-O; a fresh deploy already
+// builds from source, so this only fires for a polluted store.
+function ensureDarwinKerberos() {
+  if (process.platform !== "darwin") return;
+  const directory = join(STAGING, "node_modules", "kerberos");
+  const binary = join(directory, "build", "Release", "kerberos.node");
+  if (!existsSync(binary) || isMachO(binary)) return;
+  console.log(
+    "Rebuilding kerberos from source (staged prebuild is not a Mach-O)...",
+  );
+  rmSync(join(directory, "build"), { recursive: true, force: true });
+  const result = spawnSync("npx", ["-y", "node-gyp", "rebuild"], {
+    cwd: directory,
+    stdio: "inherit",
+  });
+  if (result.error) throw result.error;
+  if (result.status !== 0) {
+    throw new Error(`node-gyp rebuild for kerberos exited with ${result.status}`);
+  }
+  if (!existsSync(binary) || !isMachO(binary)) {
+    throw new Error(
+      `Rebuilding kerberos did not produce a Mach-O binary at ${binary}`,
+    );
+  }
 }
 
 function requireFile(path, description) {
