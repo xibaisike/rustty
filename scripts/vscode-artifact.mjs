@@ -99,12 +99,19 @@ function runPnpm(args, description) {
     stdio: "inherit",
     env: {
       ...process.env,
-      // kerberos 2.1.1 ships a Linux binary as its darwin prebuild, so the
-      // staged worker cannot load it on macOS. Force a source build there
-      // (prebuild-install skips the download and node-gyp rebuilds instead).
-      // Other platforms keep the prebuild.
+      // kerberos 2.1.1 cannot work on macOS as published: its darwin prebuild
+      // is broken, and building from source still fails because the default
+      // kerberos_use_rtld=true makes src/unix/kerberos_gss.cc dlopen() the
+      // hardcoded Linux SONAMEs "libgssapi_krb5.so.2"/"libkrb5.so.3", which
+      // do not exist on macOS. Force a source build and switch to
+      // compile-time linking against macOS's bundled Heimdal dylibs
+      // (node-gyp reads the override from npm_config_*). Other platforms
+      // keep the prebuild.
       ...(process.platform === "darwin"
-        ? { npm_config_build_from_source: "kerberos" }
+        ? {
+            npm_config_build_from_source: "kerberos",
+            npm_config_kerberos_use_rtld: "false",
+          }
         : {}),
     },
   });
@@ -185,6 +192,10 @@ function ensureDarwinKerberos() {
   const result = spawnSync("npx", ["-y", "node-gyp", "rebuild"], {
     cwd: directory,
     stdio: "inherit",
+    // Same override as runPnpm: link against macOS's Heimdal dylibs instead
+    // of dlopen()ing the hardcoded Linux SONAMEs, or the rebuilt addon still
+    // cannot load.
+    env: { ...process.env, npm_config_kerberos_use_rtld: "false" },
   });
   if (result.error) throw result.error;
   if (result.status !== 0) {

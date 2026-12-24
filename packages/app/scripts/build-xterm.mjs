@@ -71,6 +71,44 @@ if (!existsSync(path.join(depsRoot, "node_modules"))) {
   run(["ci"]);
 }
 
+// Every xterm addon except addon-ligatures spells its toolchain as a relative
+// path with forward slashes ("../../node_modules/.bin/tsgo -p ."). That is a
+// valid POSIX shell path, but on Windows npm runs lifecycle scripts through
+// `cmd.exe /d /s /c <script>`, and cmd.exe reads the leading ".." as the
+// command name, failing with "'..' is not recognized as an internal or
+// external command" — which is exactly how `npm run package -ws` died on the
+// Windows release runner. npm already puts node_modules/.bin on PATH for
+// lifecycle scripts, so the bare tool name resolves the same way there; the
+// core package ("tsgo -b ./tsconfig.all.json") and addon-ligatures
+// ("tsgo -p src") already rely on that. Rewrite the addon scripts to the bare
+// form before building on Windows. The submodule's own checkout is restored
+// afterwards, so this never dirties the pinned submodule commit.
+function normalizeAddonScripts() {
+  if (process.platform !== "win32") return;
+  for (const addon of readdirSync(path.join(depsRoot, "addons"))) {
+    if (!addon.startsWith("addon-")) continue;
+    const pkgPath = path.join(depsRoot, "addons", addon, "package.json");
+    if (!existsSync(pkgPath)) continue;
+    const pkg = JSON.parse(readFileSync(pkgPath, "utf8"));
+    let changed = false;
+    for (const [name, value] of Object.entries(pkg.scripts ?? {})) {
+      if (typeof value !== "string") continue;
+      const rewritten = value.replace(
+        /(^|\s)((?:\.\.\/)+node_modules\/\.bin\/)([\w.-]+)/g,
+        (_match, space, _prefix, tool) => `${space}${tool}`,
+      );
+      if (rewritten !== value) {
+        pkg.scripts[name] = rewritten;
+        changed = true;
+      }
+    }
+    if (changed) {
+      writeFileSync(pkgPath, JSON.stringify(pkg, null, 2) + "\n");
+    }
+  }
+}
+normalizeAddonScripts();
+
 // tsc emits intermediates bundlers consume; esbuild_all emits lib/*.mjs for
 // core and every addon; webpack adds the core CJS bundle lib/xterm.js.
 console.log("[build:xterm] compiling vendored xterm.js...");
