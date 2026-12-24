@@ -18,18 +18,21 @@
 
 import { spawnSync } from "node:child_process";
 import {
+  copyFileSync,
   cpSync,
   existsSync,
   mkdirSync,
-  rmSync,
-  copyFileSync,
   readdirSync,
+  rmSync,
+  statSync,
 } from "node:fs";
-import { statSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-const kitRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const kitRoot = path.resolve(
+  path.dirname(fileURLToPath(import.meta.url)),
+  "..",
+);
 const depsRoot = path.resolve(kitRoot, "../../deps/monaco-editor");
 const outDir = path.join(depsRoot, "out/monaco-editor");
 const minVs = path.join(outDir, "min/vs");
@@ -42,25 +45,43 @@ function fail(message) {
   process.exit(1);
 }
 
+// On Windows npm is npm.cmd, which is not executable on its own: since Node
+// 20.12.2/22 (CVE-2024-27980) spawning a .cmd without a shell throws EINVAL,
+// which surfaced here as an instant `status: null` failure with no output.
+// Route through cmd.exe there; keep the direct spawn elsewhere so args are
+// still passed verbatim.
+function runNpm(args) {
+  if (process.platform === "win32") {
+    return spawnSync("cmd.exe", ["/c", "npm", ...args], {
+      cwd: depsRoot,
+      stdio: "inherit",
+      windowsHide: true,
+    });
+  }
+  return spawnSync("npm", args, {
+    cwd: depsRoot,
+    stdio: "inherit",
+    shell: false,
+  });
+}
+
 if (!existsSync(path.join(depsRoot, "package.json"))) {
   fail(`vendored monaco-editor repo not found at ${depsRoot}`);
 }
 
 if (!skipBuild) {
   console.log("[build:monaco] building @vscode/monaco-lsp-client...");
-  const lspResult = spawnSync("npm", ["run", "build-lsp"], {
-    cwd: depsRoot,
-    stdio: "inherit",
-    shell: false,
-  });
+  const lspResult = runNpm(["run", "build-lsp"]);
+  if (lspResult.error)
+    fail(`could not run npm in ${depsRoot}: ${lspResult.error.message}`);
   if (lspResult.status !== 0) fail("@vscode/monaco-lsp-client build failed");
 
-  console.log("[build:monaco] building vendored monaco-editor (this can take several minutes)...");
-  const monacoResult = spawnSync("npm", ["run", "build-monaco-editor"], {
-    cwd: depsRoot,
-    stdio: "inherit",
-    shell: false,
-  });
+  console.log(
+    "[build:monaco] building vendored monaco-editor (this can take several minutes)...",
+  );
+  const monacoResult = runNpm(["run", "build-monaco-editor"]);
+  if (monacoResult.error)
+    fail(`could not run npm in ${depsRoot}: ${monacoResult.error.message}`);
   if (monacoResult.status !== 0) fail("vendored monaco-editor build failed");
 }
 

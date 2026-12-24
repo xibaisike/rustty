@@ -15,7 +15,10 @@ import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-const appRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const appRoot = path.resolve(
+  path.dirname(fileURLToPath(import.meta.url)),
+  "..",
+);
 const depsRoot = path.resolve(appRoot, "../../deps/xterm.js");
 
 function fail(message) {
@@ -23,17 +26,44 @@ function fail(message) {
   process.exit(1);
 }
 
-function run(args) {
-  const result = spawnSync("npm", args, {
+// On Windows npm is npm.cmd, which is not executable on its own: since Node
+// 20.12.2/22 (CVE-2024-27980) spawning a .cmd without a shell throws EINVAL,
+// which surfaced here as an instant `status: null` failure with no output.
+// Route through cmd.exe there; keep the direct spawn elsewhere so args are
+// still passed verbatim.
+function runNpm(args) {
+  if (process.platform === "win32") {
+    return spawnSync("cmd.exe", ["/c", "npm", ...args], {
+      cwd: depsRoot,
+      stdio: "inherit",
+      windowsHide: true,
+    });
+  }
+  return spawnSync("npm", args, {
     cwd: depsRoot,
     stdio: "inherit",
     shell: false,
   });
-  if (result.status !== 0) fail(`"npm ${args.join(" ")}" failed in ${depsRoot}`);
+}
+
+function run(args) {
+  const result = runNpm(args);
+  if (result.error) {
+    fail(
+      `could not run "npm ${args.join(" ")}" in ${depsRoot}: ${result.error.message}`,
+    );
+  }
+  if (result.status !== 0) {
+    fail(
+      `"npm ${args.join(" ")}" failed in ${depsRoot} (exit ${result.status})`,
+    );
+  }
 }
 
 if (!existsSync(path.join(depsRoot, "package.json"))) {
-  fail(`vendored xterm.js repo not found at ${depsRoot} (run "git submodule update --init")`);
+  fail(
+    `vendored xterm.js repo not found at ${depsRoot} (run "git submodule update --init")`,
+  );
 }
 
 if (!existsSync(path.join(depsRoot, "node_modules"))) {
