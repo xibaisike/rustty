@@ -5,6 +5,7 @@ allowBuilds:
   "@vscode/deviceid": true
   "@vscode/ripgrep": true
   "@vscode/spdlog": true
+  "@vscode/windows-ca-certs": true
   "@vscode/windows-process-tree": true
   "@vscode/windows-registry": true
   kerberos: true

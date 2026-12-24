@@ -957,7 +957,7 @@ fn default_vscode_dir(leaf: &str) -> PathBuf {
 }
 
 /// The extension registry the gallery reads when none is configured.
-pub(crate) const DEFAULT_GALLERY_URL: &str = "https://open-vsx.org";
+pub const DEFAULT_GALLERY_URL: &str = "https://open-vsx.org";
 
 /// A registry base: an http(s) URL with nothing that could break a request.
 fn gallery_url(value: &str) -> Result<String, String> {

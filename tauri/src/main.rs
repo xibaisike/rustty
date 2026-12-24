@@ -176,6 +176,10 @@ fn desktop_config(app: &tauri::AppHandle, port: u16) -> tty_rust::Config {
         vscode_vsix_dir: data_path("vsix"),
         vscode_server_port: 0,
         vscode_lsp_port: 0,
+        // The desktop shell never hosts extensions in a browser extension
+        // host, and the gallery reads the default Open VSX registry.
+        browser_extension_host: false,
+        vscode_gallery_url: tty_rust::DEFAULT_GALLERY_URL.to_string(),
         command: vec![],
     }
 }
