@@ -141,6 +141,25 @@ jobs:
             patchelf \
             wget
 
+      - name: Disable the pnpm side-effects cache on macOS
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          # pnpm's side-effects cache (on by default) reuses a previously built
+          # native package instead of running its install script again. The
+          # restored pnpm store (setup-node cache: pnpm) still holds the
+          # kerberos@2.1.1 build from an earlier run, which downloaded the
+          # broken Linux prebuild -- so neither `pnpm install` nor the
+          # `pnpm deploy` inside beforeBuildCommand ever rebuilds it, and the
+          # staged VS Code worker fails to dlopen libgssapi_krb5.so.2.
+          # Turning the cache off globally for this runner forces a real
+          # source build in both installs.
+          config="$(pnpm config get globalconfig)"
+          mkdir -p "$(dirname "$config")"
+          printf '%s\n' 'sideEffectsCache: false' > "$config"
+          echo "Wrote sideEffectsCache: false to $config"
+          pnpm config get sideEffectsCache
+
       - name: Install Rust target
         run: rustup target add "${{ matrix.target }}"
 

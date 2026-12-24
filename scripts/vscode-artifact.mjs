@@ -131,6 +131,13 @@ function deploy(nodeVersion) {
       "--legacy",
       "--config.node-linker=hoisted",
       `--config.node-version=${nodeVersion}`,
+      // pnpm's side-effects cache (on by default) reuses a previously built
+      // native package instead of running its install script again. A store
+      // populated by an earlier install can therefore hand us kerberos's
+      // broken darwin prebuild even though we asked for a source build. Turn
+      // the cache off for this deploy on macOS so the install script really
+      // runs; other platforms keep the fast cached path.
+      ...(process.platform === "darwin" ? ["--no-side-effects-cache"] : []),
       STAGING,
     ],
     "pnpm deploy",
@@ -181,7 +188,9 @@ function ensureDarwinKerberos() {
   });
   if (result.error) throw result.error;
   if (result.status !== 0) {
-    throw new Error(`node-gyp rebuild for kerberos exited with ${result.status}`);
+    throw new Error(
+      `node-gyp rebuild for kerberos exited with ${result.status}`,
+    );
   }
   if (!existsSync(binary) || !isMachO(binary)) {
     throw new Error(
