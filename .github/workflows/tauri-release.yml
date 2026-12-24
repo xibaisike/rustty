@@ -17,6 +17,16 @@ permissions:
 jobs:
   resolve:
     runs-on: ubuntu-24.04
+    # Job-level env so BOTH the checkout step and the "Resolve release ref"
+    # step see RELEASE_REF. (Previously it was declared on the checkout step
+    # only, so the resolve script read an empty $RELEASE_REF and the
+    # checkout_ref output always fell back to the git-describe tag — the
+    # build job then checked out that old tag and ignored the branch input.)
+    env:
+      # github.event.inputs works on every event (empty on tag pushes);
+      # the bare `inputs` context is only guaranteed on workflow_dispatch,
+      # and trigger 1 (tag push) must not depend on that.
+      RELEASE_REF: ${{ github.event.inputs.branch || 'main' }}
     outputs:
       ref: ${{ steps.release.outputs.ref }}
       checkout_ref: ${{ steps.release.outputs.checkout_ref }}
@@ -24,8 +34,6 @@ jobs:
       commit: ${{ steps.release.outputs.commit }}
     steps:
       - uses: actions/checkout@v5
-        env:
-          RELEASE_REF: ${{ inputs.branch || 'main' }}
         with:
           ref: ${{ env.RELEASE_REF }}
           fetch-depth: 0
@@ -40,20 +48,40 @@ jobs:
               exit 1
             fi
             release_ref="$GITHUB_REF_NAME"
+            checkout_ref="$release_ref"
           else
+            # workflow_dispatch: build the branch/ref from the 'branch'
+            # input (default main).
             checkout_ref="$RELEASE_REF"
-            release_ref="$(git describe --tags --match 'v*' --abbrev=0)"
+            # Nearest v* tag is informational (feeds the dead RELEASE_TAG
+            # env only; the release job runs on tag pushes). Tolerate
+            # branches whose history contains no v* tag.
+            release_ref="$(git describe --tags --match 'v*' --abbrev=0 || true)"
           fi
 
           tag="${release_ref#v}"
-          if [[ -z "$tag" ]]; then
+          if [[ "$GITHUB_EVENT_NAME" == "push" && -z "$tag" ]]; then
             echo "Expected a v<tag> ref, got: $release_ref" >&2
             exit 1
           fi
 
+          # Fail fast with a clear message if the ref we are about to build
+          # has no root build script (e.g. a tag/branch from before the
+          # monorepo build setup), instead of dying minutes later inside
+          # pnpm with a bare "Missing script: build".
+          pkg_file="$RUNNER_TEMP/checkout-package.json"
+          if ! git show "$checkout_ref:package.json" >"$pkg_file" 2>/dev/null; then
+            echo "::error::Cannot read package.json at ref '$checkout_ref'."
+            exit 1
+          fi
+          if ! node -e 'const s=require(process.env.RUNNER_TEMP+"/checkout-package.json").scripts||{};process.exit(s.build?0:1)'; then
+            echo "::error::Ref \"$checkout_ref\" has no root \"build\" script in package.json (pre-monorepo ref). Dispatch a ref whose package.json has \"build\", e.g. main."
+            exit 1
+          fi
+
           {
-            echo "ref=$release_ref"
-            echo "checkout_ref=${checkout_ref:-$release_ref}"
+            echo "ref=$checkout_ref"
+            echo "checkout_ref=$checkout_ref"
             echo "tag=$tag"
             echo "commit=$(git rev-parse HEAD)"
           } >> "$GITHUB_OUTPUT"
@@ -225,7 +253,10 @@ jobs:
           if-no-files-found: error
 
   release:
-    needs: build
+    needs: [resolve, build]
+    # Only tag pushes publish a GitHub Release; workflow_dispatch builds
+    # (input branch) upload per-platform artifacts only.
+    if: github.event_name == 'push'
     runs-on: ubuntu-24.04
     permissions:
       contents: write
