@@ -372,6 +372,24 @@ function binaryName(platform) {
   return platform === "win32" ? "node.exe" : "node";
 }
 
+// Node.js's dist archives do not use process.platform's spelling on Windows:
+// they are published as `node-v24.22.3-win-x64.zip` (and `win-arm64.zip`,
+// `win-x64.7z`), never `node-v24.22.3-win32-x64.zip`. Building the archive
+// name from process.platform therefore produced a filename that does not
+// exist, and checksumFor failed on the Windows release runner with
+// "SHASUMS256.txt has no entry for node-v24.22.3-win32-x64.zip". The
+// directory inside the archive follows the same naming, so this mapping
+// drives both the download and the extracted member path.
+function nodeDistPlatform(platform) {
+  return platform === "win32" ? "win" : platform;
+}
+
+// Root directory inside the archive, e.g. `node-v24.22.3-win-x64` or
+// `node-v24.22.3-linux-x64`.
+function nodeArchiveRoot(version, platform, arch) {
+  return `node-v${version}-${nodeDistPlatform(platform)}-${arch}`;
+}
+
 function sha256(path) {
   return createHash("sha256").update(readFileSync(path)).digest("hex");
 }
@@ -525,7 +543,7 @@ async function ensureNodeBinary(version, target) {
     return override;
   }
 
-  const archiveRoot = `node-v${version}-${platform}-${arch}`;
+  const archiveRoot = nodeArchiveRoot(version, platform, arch);
   const extension = platform === "win32" ? "zip" : "tar.xz";
   const archiveName = `${archiveRoot}.${extension}`;
   const cacheDirectory = join(NODE_CACHE, `v${version}`, target);
