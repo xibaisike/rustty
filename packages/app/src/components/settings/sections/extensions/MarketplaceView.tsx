@@ -1,3 +1,4 @@
+import { Button, Checkbox, Icon, Input } from "@ttyx/ui-kit";
 import {
   useCallback,
   useEffect,
@@ -20,6 +21,11 @@ import {
   installExtension,
   uninstallExtension,
 } from "../../../../utils/vscodeGalleryApi";
+import {
+  EmptyState,
+  ErrorBanner,
+  StatusPill,
+} from "../../../common/primitives";
 import { type ExtensionRoots, extensionDisplay } from "./extensionDisplay";
 
 /** What the hosts know, as this view reads it. */
@@ -98,22 +104,35 @@ function MarketplaceRow({
           : "remove";
   return (
     <li
-      className="ttyd-settings__item"
+      className="ttyd-settings__item proto-ext__row"
       data-testid={`marketplace-row-${entry.id}`}
     >
-      {entry.iconPath === null ? null : (
-        <img
-          className="ttyd-settings__item-icon"
-          src={galleryIconUrl(entry.iconPath)}
-          alt=""
-          data-testid={`marketplace-icon-${entry.id}`}
-        />
-      )}
+      <div className="proto-ext__icon-box">
+        {entry.iconPath === null ? (
+          <Icon
+            name="download-2"
+            className="size-4 text-muted-foreground"
+            aria-hidden="true"
+          />
+        ) : (
+          <img
+            className="ttyd-settings__item-icon"
+            src={galleryIconUrl(entry.iconPath)}
+            alt=""
+            data-testid={`marketplace-icon-${entry.id}`}
+          />
+        )}
+      </div>
       <div className="ttyd-settings__item-main">
-        <span className="ttyd-settings__item-title">
-          {entry.displayName ?? entry.id}
-        </span>
-        <span className="ttyd-settings__item-meta">
+        <div className="proto-ext__title-line">
+          <span className="ttyd-settings__item-title">
+            {entry.displayName ?? entry.id}
+          </span>
+          {installedVersion !== undefined ? (
+            <span className="proto-ext__kind-chip">v{installedVersion}</span>
+          ) : null}
+        </div>
+        <span className="ttyd-settings__item-meta font-mono">
           {entry.publisherDisplayName ?? entry.publisher}
           {entry.verified ? " · verified" : ""} ·{" "}
           {entry.version ?? "unknown version"}
@@ -125,22 +144,18 @@ function MarketplaceRow({
           {factsText(entry)}
         </span>
         {failure === undefined ? null : (
-          <span
-            className="ttyd-settings__error"
-            role="alert"
-            data-testid={`marketplace-error-${entry.id}`}
-          >
-            {failure}
+          <span role="alert" data-testid={`marketplace-error-${entry.id}`}>
+            <ErrorBanner message={failure} />
           </span>
         )}
       </div>
-      <div className="ttyd-settings__actions">
+      <div className="ttyd-settings__actions proto-ext__row-actions">
         {action === null ? (
-          <span
-            className="ttyd-settings__hint"
-            data-testid={`marketplace-progress-${entry.id}`}
-          >
-            {pending === "remove" ? "Removing…" : "Installing…"}
+          <span data-testid={`marketplace-progress-${entry.id}`}>
+            <StatusPill
+              tone="starting"
+              label={pending === "remove" ? "Removing…" : "Installing…"}
+            />
           </span>
         ) : (
           <button
@@ -168,16 +183,9 @@ function MarketplaceRow({
 }
 
 /**
- * Settings → Extensions → Marketplace: what the configured registry lists,
- * with one action per row. A row says whether ttyx can run what it offers
- * before anything is downloaded, and the filter keeps the extensions the app
- * would host — an unknown row stays visible, because an unreadable manifest is
- * not a reason to hide an extension.
- *
- * Installed state comes from the hosts' own scan, so a row offers removal for
- * what is installed and an update when the registry holds another version. A
- * mutation that resolves re-bootstraps the hosts from a fresh scan; one that
- * fails leaves the running sessions alone and reports on the row.
+ * Settings → Extensions → Marketplace: VS Code-native live search bar,
+ * runnable filter chip toggle, card rows with install/update/remove, and
+ * sticky pagination footer. Preserves all existing test IDs and contracts.
  */
 export function MarketplaceView() {
   const hosts = appExtensionHosts();
@@ -265,41 +273,84 @@ export function MarketplaceView() {
   const offset = page?.offset ?? 0;
 
   return (
-    <div data-testid="marketplace">
-      <form
-        className="ttyd-settings__actions"
-        onSubmit={(event) => {
-          event.preventDefault();
-          void load(query, 0);
-        }}
-      >
-        <input
-          className="ttyd-settings__input"
-          aria-label="Search the gallery"
-          data-testid="marketplace-search"
-          value={query}
-          onChange={(event) => setQuery(event.target.value)}
-        />
-        <button type="submit" className="ttyd-settings__button">
-          Search
-        </button>
-      </form>
+    <div className="proto-marketplace" data-testid="marketplace">
+      <div className="proto-marketplace__toolbar">
+        <form
+          className="proto-marketplace__search-form"
+          onSubmit={(event) => {
+            event.preventDefault();
+            void load(query, 0);
+          }}
+        >
+          <div className="proto-ext__search proto-marketplace__search-box">
+            <Icon
+              name="search"
+              className="proto-ext__search-icon size-3.5"
+              aria-hidden="true"
+            />
+            <Input
+              className="proto-ext__search-input"
+              placeholder="Search Open VSX registry…"
+              aria-label="Search the gallery"
+              data-testid="marketplace-search"
+              value={query}
+              onChange={(event) => {
+                const next = event.target.value;
+                setQuery(next);
+              }}
+            />
+            {query ? (
+              <button
+                type="button"
+                className="proto-ext__search-clear"
+                aria-label="Clear gallery search"
+                onClick={() => {
+                  setQuery("");
+                  void load("", 0);
+                }}
+              >
+                <Icon name="close" className="size-3" />
+              </button>
+            ) : null}
+          </div>
+          <Button type="submit" size="sm" variant="secondary">
+            Search
+          </Button>
+        </form>
 
-      <label className="ttyd-settings__hint">
-        <input
-          type="checkbox"
-          data-testid="marketplace-filter"
-          checked={onlyRunnable}
-          onChange={(event) => setOnlyRunnable(event.target.checked)}
-        />{" "}
-        Only what runs in ttyx
-      </label>
+        <label className="proto-marketplace__filter-chip">
+          <Checkbox
+            checked={onlyRunnable}
+            onChange={setOnlyRunnable}
+            ariaLabel="Only what runs in ttyx"
+            iconClassName="size-3"
+          />
+          <span data-testid="marketplace-filter-toggle">
+            Only what runs in ttyx
+          </span>
+          <input
+            type="checkbox"
+            className="sr-only"
+            tabIndex={-1}
+            aria-hidden="true"
+            data-testid="marketplace-filter"
+            checked={onlyRunnable}
+            onChange={(event) => setOnlyRunnable(event.target.checked)}
+          />
+        </label>
+      </div>
 
       {hosted === false ? (
-        <p className="ttyd-settings__hint" data-testid="marketplace-not-hosted">
-          The browser extension host is off on this server, so an installed
-          extension is listed but not hosted.
-        </p>
+        <div
+          className="proto-marketplace__banner"
+          data-testid="marketplace-not-hosted"
+        >
+          <StatusPill tone="muted" label="Host off" />
+          <span className="ttyd-settings__hint">
+            The browser extension host is off on this server, so an installed
+            extension is listed but not hosted.
+          </span>
+        </div>
       ) : null}
 
       {status === "unavailable" ? (
@@ -328,25 +379,29 @@ export function MarketplaceView() {
         </p>
       ) : nothingRunnable ? (
         <div data-testid="marketplace-none-runnable">
-          <p className="ttyd-settings__hint">
-            No result on this page can run in ttyx.
-          </p>
-          <div className="ttyd-settings__actions">
-            <button
-              type="button"
-              className="ttyd-settings__button"
-              onClick={() => setOnlyRunnable(false)}
-            >
-              Show every result
-            </button>
-          </div>
+          <EmptyState
+            title="No result on this page can run in ttyx."
+            detail="Turn off the runnable filter to view every registry result."
+            action={
+              <Button
+                size="sm"
+                variant="secondary"
+                onClick={() => setOnlyRunnable(false)}
+              >
+                Show every result
+              </Button>
+            }
+          />
         </div>
       ) : visible.length === 0 ? (
-        <p className="ttyd-settings__hint" data-testid="marketplace-empty">
-          The registry lists nothing for this search.
-        </p>
+        <div data-testid="marketplace-empty">
+          <EmptyState
+            title="No extensions found"
+            detail="The registry lists nothing for this search."
+          />
+        </div>
       ) : (
-        <ul className="ttyd-settings__list">
+        <ul className="ttyd-settings__list proto-ext__list proto-marketplace__list">
           {visible.map((entry) => (
             <MarketplaceRow
               key={entry.id}
@@ -361,27 +416,30 @@ export function MarketplaceView() {
       )}
 
       {status === "ready" && page !== null && page.totalSize > 0 ? (
-        <div className="ttyd-settings__actions">
-          <button
-            type="button"
-            className="ttyd-settings__button"
+        <div className="proto-marketplace__pagination">
+          <Button
+            size="xs"
+            variant="secondary"
             disabled={offset === 0}
             onClick={() => void load(query, Math.max(0, offset - PAGE_SIZE))}
           >
             Previous
-          </button>
-          <span className="ttyd-settings__hint" data-testid="marketplace-range">
+          </Button>
+          <span
+            className="ttyd-settings__hint font-mono tabular-nums"
+            data-testid="marketplace-range"
+          >
             {offset + 1}–{Math.min(offset + rows.length, page.totalSize)} of{" "}
             {page.totalSize}
           </span>
-          <button
-            type="button"
-            className="ttyd-settings__button"
+          <Button
+            size="xs"
+            variant="secondary"
             disabled={offset + PAGE_SIZE >= page.totalSize}
             onClick={() => void load(query, offset + PAGE_SIZE)}
           >
             Next
-          </button>
+          </Button>
         </div>
       ) : null}
     </div>

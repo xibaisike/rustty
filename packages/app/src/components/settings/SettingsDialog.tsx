@@ -1,10 +1,12 @@
 import {
+  Button,
   Dialog,
   DialogContent,
   DialogDescription,
   DialogHeader,
   DialogTitle,
   Icon,
+  Input,
   ProductIconProvider,
   Switch,
   useConfirmDialog,
@@ -285,6 +287,56 @@ export const SETTINGS_SECTIONS: ReadonlyArray<{
   //   description: "Skill packs discovered from the project and your account.",
   // },
 ];
+
+const SECTION_KEYWORDS: Record<SettingsSectionId, readonly string[]> = {
+  general: [
+    "cursor",
+    "blink",
+    "font",
+    "family",
+    "weight",
+    "size",
+    "line height",
+    "option",
+    "mac",
+    "terminal",
+  ],
+  appearance: [
+    "mode",
+    "light",
+    "dark",
+    "system",
+    "theme",
+    "color",
+    "icon theme",
+    "product icon",
+  ],
+  features: ["hover preview", "floating zone", "rail", "panels", "visibility"],
+  server: [
+    "ttyd",
+    "port",
+    "start",
+    "stop",
+    "vscode",
+    "vs code",
+    "extension host",
+    "log",
+  ],
+  hotkeys: ["keyboard", "shortcuts", "bindings", "rebind"],
+  files: ["workspaces", "folder", "alias", "editor", "suffix", "open area"],
+  lsp: ["language server", "diagnostics", "typescript", "rust", "python"],
+  extensions: [
+    "installed",
+    "marketplace",
+    "browser",
+    "node",
+    "openvsx",
+    "install",
+    "uninstall",
+  ],
+  agents: ["agent", "engines", "ai"],
+  skills: ["skills", "packs"],
+};
 
 const MODES: Array<{ value: AppearanceMode; label: string }> = [
   { value: "system", label: "System" },
@@ -673,9 +725,10 @@ function AppearanceSection() {
               <circle cx="11" cy="11" r="7" />
               <path d="m20.5 20.5-4.2-4.2" />
             </svg>
-            <input
+            <Input
               type="search"
-              className="ttyd-settings__input ttyd-settings__theme-filter"
+              inputSize="compact"
+              className="ttyd-settings__theme-filter"
               placeholder="Filter themes by name or description"
               aria-label="Filter themes"
               value={query}
@@ -805,6 +858,7 @@ export function SettingsDialog({
   const [activeSection, setActiveSection] = useState<SettingsSectionId>(
     initialSection ?? "appearance",
   );
+  const [settingsQuery, setSettingsQuery] = useState("");
   const tabRefs = useRef<
     Partial<Record<SettingsSectionId, HTMLButtonElement | null>>
   >({});
@@ -895,6 +949,18 @@ export function SettingsDialog({
     activate(SETTINGS_SECTIONS[next].id, true);
   }
 
+  const normalizedSettingsQuery = settingsQuery.trim().toLowerCase();
+  const visibleSections = normalizedSettingsQuery
+    ? SETTINGS_SECTIONS.filter(
+        (section) =>
+          section.label.toLowerCase().includes(normalizedSettingsQuery) ||
+          section.description.toLowerCase().includes(normalizedSettingsQuery) ||
+          (SECTION_KEYWORDS[section.id] ?? []).some((kw) =>
+            kw.includes(normalizedSettingsQuery),
+          ),
+      )
+    : SETTINGS_SECTIONS;
+
   const panelId = `settings-panel-${activeSection}`;
   const tabId = `settings-tab-${activeSection}`;
   const activeMeta = SETTINGS_SECTIONS.find(
@@ -942,17 +1008,42 @@ export function SettingsDialog({
           </DialogHeader>
           <div className="ttyd-settings__body">
             <nav className="ttyd-settings__nav" aria-label="Settings">
+              <div className="ttyd-settings__nav-search">
+                <Icon
+                  name="search"
+                  className="ttyd-settings__nav-search-icon"
+                  aria-hidden="true"
+                />
+                <Input
+                  inputSize="compact"
+                  className="ttyd-settings__nav-search-input"
+                  placeholder="Search settings…"
+                  aria-label="Search settings"
+                  value={settingsQuery}
+                  onChange={(event) => setSettingsQuery(event.target.value)}
+                />
+                {settingsQuery ? (
+                  <button
+                    type="button"
+                    className="ttyd-settings__nav-search-clear"
+                    aria-label="Clear settings search"
+                    onClick={() => setSettingsQuery("")}
+                  >
+                    <Icon name="close" className="size-3" />
+                  </button>
+                ) : null}
+              </div>
               <div
                 className="ttyd-settings__tabs"
                 aria-label="Settings sections"
                 role="tablist"
                 aria-orientation="vertical"
               >
-                {SETTINGS_SECTIONS.map((section, index) => {
+                {visibleSections.map((section, index) => {
                   const selected = activeSection === section.id;
                   const startsGroup =
                     index === 0 ||
-                    SETTINGS_SECTIONS[index - 1].group !== section.group;
+                    visibleSections[index - 1].group !== section.group;
                   return (
                     <div
                       key={section.id}
@@ -996,6 +1087,18 @@ export function SettingsDialog({
                     </div>
                   );
                 })}
+                {visibleSections.length === 0 ? (
+                  <div className="ttyd-settings__nav-empty">
+                    <span>No matching sections</span>
+                    <Button
+                      size="xs"
+                      variant="ghost"
+                      onClick={() => setSettingsQuery("")}
+                    >
+                      Clear
+                    </Button>
+                  </div>
+                ) : null}
               </div>
               <p className="ttyd-settings__nav-foot">
                 <kbd>↑</kbd>
