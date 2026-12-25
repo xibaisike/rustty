@@ -10,6 +10,11 @@ import {
   type VscodeLogLine,
   type VscodeStatus,
 } from "../../../../utils/vscodeApi";
+import {
+  EmptyState,
+  ErrorBanner,
+  StatusPill,
+} from "../../../common/primitives";
 
 /** Status and logs are polled while the section is open; the routes carry no
  * push channel, and a start or stop takes effect in the supervisor. */
@@ -40,6 +45,32 @@ function statusText(status: VscodeStatus | null): string {
   }
 }
 
+function pillTone(
+  status: VscodeStatus | null,
+): "running" | "starting" | "stopped" | "error" {
+  if (status === null) return "stopped";
+  if (status.state === "running") return "running";
+  if (status.state === "starting") return "starting";
+  if (status.state === "failed") return "error";
+  return "stopped";
+}
+
+function pillLabel(status: VscodeStatus | null): string {
+  if (status === null) return "Checking…";
+  switch (status.state) {
+    case "running":
+      return "Running";
+    case "starting":
+      return "Starting…";
+    case "stopped":
+      return "Stopped";
+    case "failed":
+      return "Failed";
+    case "not_configured":
+      return "Not configured";
+  }
+}
+
 function dotState(status: VscodeStatus | null): string {
   if (status === null) return "stopped";
   if (status.state === "running") return "running";
@@ -67,15 +98,9 @@ function facts(status: VscodeStatus): Array<{ label: string; value: string }> {
 }
 
 /**
- * Settings → Server → VS Code server: the extension host the ttyx server
- * supervises in-process. Stopping it parks the supervisor, so the server stays
- * down until Start is pressed — no crash recovery brings it back on its own.
- *
- * The header carries the state, the Lifecycle tab the supervisor's facts and
- * the one control, the Log tab the server's own stdout/stderr plus the
- * supervisor's notes — the one place that output is exposed. The log keeps
- * following the tail from the poll even while its tab is closed, so opening it
- * shows the whole tail rather than the lines since it was last open.
+ * Settings → Server → VS Code server: status card with lifecycle facts grid,
+ * start/stop control, and a log drawer with clear action. Preserves tabs
+ * (`Lifecycle` / `Log`), polling, and all existing test contracts.
  */
 export function VscodeServerBlock() {
   const available = isServerAvailable();
@@ -160,12 +185,24 @@ export function VscodeServerBlock() {
 
   if (!available) {
     return (
-      <div className="ttyd-settings__vscode" data-testid="vscode-server">
-        <h3 className="ttyd-settings__section-label">VS Code server</h3>
-        <p className="ttyd-settings__hint">
-          The extension host runs inside the ttyx server, so start that server
-          above to manage it.
-        </p>
+      <div
+        className="proto-server__card ttyd-settings__vscode"
+        data-testid="vscode-server"
+      >
+        <header className="proto-server__card-head">
+          <div className="proto-server__card-title-group">
+            <div className="proto-server__card-title-row">
+              <h3 className="ttyd-settings__section-label proto-server__title">
+                VS Code server
+              </h3>
+              <StatusPill tone="muted" label="Offline" />
+            </div>
+          </div>
+        </header>
+        <EmptyState
+          title="Extension host unavailable"
+          detail="The extension host runs inside the ttyx server, so start that server above to manage it."
+        />
       </div>
     );
   }
@@ -173,10 +210,18 @@ export function VscodeServerBlock() {
   const running = status?.state === "running" || status?.state === "starting";
 
   return (
-    <div className="ttyd-settings__vscode" data-testid="vscode-server">
-      <header className="ttyd-settings__section-head">
-        <div>
-          <h3 className="ttyd-settings__section-label">VS Code server</h3>
+    <div
+      className="proto-server__card ttyd-settings__vscode"
+      data-testid="vscode-server"
+    >
+      <header className="proto-server__card-head">
+        <div className="proto-server__card-title-group">
+          <div className="proto-server__card-title-row">
+            <h3 className="ttyd-settings__section-label proto-server__title">
+              VS Code server
+            </h3>
+            <StatusPill tone={pillTone(status)} label={pillLabel(status)} />
+          </div>
           <p className="ttyd-settings__hint" data-testid="vscode-status">
             {statusText(status)}
           </p>
@@ -188,41 +233,54 @@ export function VscodeServerBlock() {
         />
       </header>
 
-      {error ? (
-        <p className="ttyd-settings__error" role="alert">
-          {error}
-        </p>
-      ) : null}
+      {error ? <ErrorBanner message={error} /> : null}
 
       {status === null ? null : !status.configured ? (
-        <p className="ttyd-settings__hint">
-          This server was started without a VS Code package (
-          <code>--vscode-server</code>), so there is nothing to start.
-        </p>
+        <EmptyState
+          title="VS Code server not configured"
+          detail={
+            <>
+              This server was started without a VS Code package (
+              <code>--vscode-server</code>), so there is nothing to start.
+            </>
+          }
+        />
       ) : (
-        <>
-          <Tabs
-            value={tab}
-            onValueChange={(value) =>
-              setTab(value === "log" ? "log" : "lifecycle")
-            }
-            aria-label="VS Code server"
-          >
-            <Tab
-              id="vscode-tab-lifecycle"
-              value="lifecycle"
-              aria-controls="vscode-panel-lifecycle"
+        <div className="proto-server__drawer">
+          <div className="proto-server__drawer-bar">
+            <Tabs
+              value={tab}
+              onValueChange={(value) =>
+                setTab(value === "log" ? "log" : "lifecycle")
+              }
+              aria-label="VS Code server"
             >
-              Lifecycle
-            </Tab>
-            <Tab
-              id="vscode-tab-log"
-              value="log"
-              aria-controls="vscode-panel-log"
-            >
-              Log
-            </Tab>
-          </Tabs>
+              <Tab
+                id="vscode-tab-lifecycle"
+                value="lifecycle"
+                aria-controls="vscode-panel-lifecycle"
+              >
+                Lifecycle
+              </Tab>
+              <Tab
+                id="vscode-tab-log"
+                value="log"
+                aria-controls="vscode-panel-log"
+              >
+                Log
+              </Tab>
+              {logs.length > 0 ? (
+                <span className="proto-server__tab-count" aria-hidden="true">
+                  {logs.length} lines
+                </span>
+              ) : null}
+            </Tabs>
+            {tab === "log" && logs.length > 0 ? (
+              <Button size="xs" variant="ghost" onClick={() => setLogs([])}>
+                Clear
+              </Button>
+            ) : null}
+          </div>
 
           <div
             className="ttyd-settings__vscode-panel"
@@ -232,7 +290,7 @@ export function VscodeServerBlock() {
             hidden={tab !== "lifecycle"}
           >
             <div className="ttyd-settings__vscode-lifecycle">
-              <dl className="ttyd-settings__vscode-facts">
+              <dl className="ttyd-settings__vscode-facts proto-server__facts">
                 {facts(status).map((fact) => (
                   <div key={fact.label} className="ttyd-settings__vscode-fact">
                     <dt>{fact.label}</dt>
@@ -270,7 +328,7 @@ export function VscodeServerBlock() {
           </div>
 
           <div
-            className="ttyd-settings__vscode-panel ttyd-settings__vscode-log"
+            className="ttyd-settings__vscode-panel ttyd-settings__vscode-log proto-server__log"
             role="tabpanel"
             id="vscode-panel-log"
             aria-labelledby="vscode-tab-log"
@@ -296,7 +354,7 @@ export function VscodeServerBlock() {
                   </p>
                 ))}
           </div>
-        </>
+        </div>
       )}
     </div>
   );

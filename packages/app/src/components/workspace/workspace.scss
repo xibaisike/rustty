@@ -1,0 +1,117 @@
+// Workspace left rail — VS Code-native tree + filter prototype styles.
+
+.workspace-header__kicker {
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted-foreground);
+  padding-right: 2px;
+}
+
+.workspace-popover {
+  position: absolute;
+  top: calc(100% + 4px);
+  right: 6px;
+  z-index: 30;
+  width: min(232px, calc(100vw - 24px));
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px;
+  border-radius: var(--radius-md, 6px);
+  border: 1px solid var(--border);
+  background: var(--popover, var(--card));
+  color: var(--popover-foreground, var(--foreground));
+  box-shadow: var(--elevation-lg, 0 8px 24px rgba(0, 0, 0, 0.25));
+}
+
+.workspace-popover__title {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--muted-foreground);
+}
+
+.workspace-popover__field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 11px;
+  color: var(--muted-foreground);
+}
+
+.workspace-popover__select {
+  height: 28px;
+  border-radius: var(--radius-sm, 4px);
+  border: 1px solid var(--input, var(--border));
+  background: var(--background);
+  color: var(--foreground);
+  font-size: 12px;
+  padding: 0 6px;
+}
+
+.workspace-popover__actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding-top: 2px;
+}
+
+.workspace-filter__box {
+  display: flex;
+  align-items: center;
+  position: relative;
+}
+
+.workspace-filter__icon {
+  position: absolute;
+  left: 7px;
+  color: var(--muted-foreground);
+  pointer-events: none;
+}
+
+.workspace-filter__input {
+  width: 100%;
+  padding-left: 24px;
+  padding-right: 22px;
+  font-size: 12px;
+}
+
+.workspace-filter__clear {
+  position: absolute;
+  right: 4px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  border: none;
+  border-radius: 3px;
+  background: transparent;
+  color: var(--muted-foreground);
+  cursor: pointer;
+}
+.workspace-filter__clear:hover {
+  background: var(--muted);
+  color: var(--foreground);
+}
+
+.workspace-footer {
+  background: color-mix(in srgb, var(--muted) 35%, transparent);
+}
+
+.workspace-footer__running {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--status-success, #4ec9b0);
+}
+
+.workspace-footer__dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+}

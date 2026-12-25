@@ -1,0 +1,163 @@
+// Prototype v2 shared primitives — VS Code-native flat, hairline, dense.
+
+.proto-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 20px;
+  padding: 0 8px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--muted);
+  color: var(--muted-foreground);
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.01em;
+  line-height: 1;
+  white-space: nowrap;
+}
+.proto-pill__dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: currentColor;
+  flex: none;
+}
+.proto-pill[data-tone="running"] {
+  color: var(--success, #4ec9b0);
+  border-color: color-mix(in srgb, var(--success, #4ec9b0) 40%, transparent);
+  background: color-mix(in srgb, var(--success, #4ec9b0) 12%, transparent);
+}
+.proto-pill[data-tone="running"] .proto-pill__dot {
+  box-shadow: 0 0 0 3px
+    color-mix(in srgb, var(--success, #4ec9b0) 22%, transparent);
+}
+.proto-pill[data-tone="starting"] {
+  color: var(--warning, #cca700);
+  border-color: color-mix(in srgb, var(--warning, #cca700) 40%, transparent);
+  background: color-mix(in srgb, var(--warning, #cca700) 12%, transparent);
+}
+.proto-pill[data-tone="error"] {
+  color: var(--destructive, #f14c4c);
+  border-color: color-mix(
+    in srgb,
+    var(--destructive, #f14c4c) 45%,
+    transparent
+  );
+  background: color-mix(in srgb, var(--destructive, #f14c4c) 12%, transparent);
+}
+.proto-pill[data-tone="stopped"] {
+  color: var(--muted-foreground);
+}
+
+.proto-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 24px;
+  margin: 0;
+}
+.proto-section-head__label {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted-foreground);
+}
+.proto-section-head__dash {
+  width: 12px;
+  height: 2px;
+  border-radius: 1px;
+  background: var(--primary);
+  opacity: 0.85;
+  flex: none;
+}
+.proto-section-head__count {
+  font-weight: 500;
+  font-size: 11px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: var(--muted);
+  color: var(--muted-foreground);
+  letter-spacing: 0;
+}
+.proto-section-head__actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.proto-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  padding: 18px 14px;
+  border: 1px dashed var(--border);
+  border-radius: var(--radius-md, 6px);
+  background: transparent;
+}
+.proto-empty__title {
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--foreground);
+}
+.proto-empty__detail {
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--muted-foreground);
+}
+.proto-empty__action {
+  margin-top: 8px;
+}
+
+.proto-error {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: var(--radius-md, 6px);
+  border: 1px solid
+    color-mix(in srgb, var(--destructive, #f14c4c) 45%, var(--border));
+  background: color-mix(in srgb, var(--destructive, #f14c4c) 10%, transparent);
+  color: var(--foreground);
+  font-size: 12px;
+  line-height: 1.45;
+}
+.proto-error__icon {
+  width: 14px;
+  height: 14px;
+  flex: none;
+  margin-top: 1px;
+  color: var(--destructive, #f14c4c);
+}
+.proto-error__text {
+  flex: 1;
+  min-width: 0;
+  word-break: break-word;
+}
+.proto-error__dismiss {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--muted-foreground);
+  cursor: pointer;
+}
+.proto-error__dismiss:hover {
+  background: var(--muted);
+  color: var(--foreground);
+}
+.proto-error__dismiss .proto-icon {
+  width: 12px;
+  height: 12px;
+}

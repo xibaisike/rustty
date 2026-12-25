@@ -1,4 +1,11 @@
-import { Tab, Tabs } from "@ttyx/ui-kit";
+import { Button, Icon, Input, Tab, Tabs } from "@ttyx/ui-kit";
+import {
+  EmptyState,
+  ErrorBanner,
+  SectionHead,
+  StatusPill,
+} from "../../../common/primitives";
+import "./extensions.scss";
 import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 
 import { openFile } from "../../../../dock/fileActions";
@@ -61,20 +68,37 @@ function ExtensionRow({
   const display = extensionDisplay(description, roots());
   return (
     <li
-      className="ttyd-settings__item"
+      className="ttyd-settings__item proto-ext__row"
       data-testid={`extension-row-${display.id}`}
     >
-      {display.iconUrl === null ? null : (
-        <img
-          className="ttyd-settings__item-icon"
-          src={display.iconUrl}
-          alt=""
-          data-testid={`extension-icon-${display.id}`}
-        />
-      )}
+      <div className="proto-ext__icon-box">
+        {display.iconUrl === null ? (
+          <Icon
+            name="braces"
+            className="size-4 text-muted-foreground"
+            aria-hidden="true"
+          />
+        ) : (
+          <img
+            className="ttyd-settings__item-icon"
+            src={display.iconUrl}
+            alt=""
+            data-testid={`extension-icon-${display.id}`}
+          />
+        )}
+      </div>
       <div className="ttyd-settings__item-main">
-        <span className="ttyd-settings__item-title">{display.name}</span>
-        <span className="ttyd-settings__item-meta">
+        <div className="proto-ext__title-line">
+          <span className="ttyd-settings__item-title">{display.name}</span>
+          {kind !== undefined ? (
+            <span className="proto-ext__kind-chip">{kind}</span>
+          ) : (
+            <span className="proto-ext__kind-chip proto-ext__kind-chip--muted">
+              unhosted
+            </span>
+          )}
+        </div>
+        <span className="ttyd-settings__item-meta font-mono">
           {display.publisher} · {display.version}
           {kind === undefined ? "" : ` · ${kind}`}
         </span>
@@ -82,22 +106,18 @@ function ExtensionRow({
           <span className="ttyd-settings__item-meta">{reason}</span>
         )}
         {failure === undefined ? null : (
-          <span
-            className="ttyd-settings__error"
-            role="alert"
-            data-testid={`extension-error-${display.id}`}
-          >
-            {failure}
+          <span role="alert" data-testid={`extension-error-${display.id}`}>
+            <ErrorBanner message={failure} />
           </span>
         )}
       </div>
-      <div className="ttyd-settings__actions">
+      <div className="ttyd-settings__actions proto-ext__row-actions">
         {pending !== null ? (
-          <span
-            className="ttyd-settings__hint"
-            data-testid={`extension-progress-${display.id}`}
-          >
-            {pending === "configure" ? "Configuring…" : "Uninstalling…"}
+          <span data-testid={`extension-progress-${display.id}`}>
+            <StatusPill
+              tone="starting"
+              label={pending === "configure" ? "Configuring…" : "Uninstalling…"}
+            />
           </span>
         ) : (
           <>
@@ -166,35 +186,35 @@ export function ExtensionsSection() {
 
   return (
     <div className="ttyd-settings__section" data-testid="settings-extensions">
-      <header className="ttyd-settings__section-head">
-        <div>
-          <h3 className="ttyd-settings__section-label">Extensions</h3>
-          <p className="ttyd-settings__hint">
-            Installed on this ttyx server, listed by the kind that hosts them.
-            The marketplace installs and removes extensions from the registry
-            this server is configured with.
-          </p>
-        </div>
+      <header className="proto-ext__header">
+        <SectionHead title="Extensions" />
+        <p className="ttyd-settings__hint">
+          Installed on this ttyx server, listed by the kind that hosts them. The
+          marketplace installs and removes extensions from the registry this
+          server is configured with.
+        </p>
       </header>
 
-      <Tabs
-        value={view}
-        onValueChange={(value) =>
-          setView(value === "marketplace" ? "marketplace" : "installed")
-        }
-        aria-label="Extensions views"
-      >
-        {VIEWS.map(({ value, label }) => (
-          <Tab
-            key={value}
-            id={`extensions-view-${value}`}
-            value={value}
-            aria-controls={`extensions-view-panel-${value}`}
-          >
-            {label}
-          </Tab>
-        ))}
-      </Tabs>
+      <div className="proto-ext__segmented">
+        <Tabs
+          value={view}
+          onValueChange={(value) =>
+            setView(value === "marketplace" ? "marketplace" : "installed")
+          }
+          aria-label="Extensions views"
+        >
+          {VIEWS.map(({ value, label }) => (
+            <Tab
+              key={value}
+              id={`extensions-view-${value}`}
+              value={value}
+              aria-controls={`extensions-view-panel-${value}`}
+            >
+              {label}
+            </Tab>
+          ))}
+        </Tabs>
+      </div>
 
       {view === "marketplace" ? (
         <div
@@ -238,6 +258,7 @@ function InstalledView({
   const partition = state.partition;
   const [pending, setPending] = useState<Record<string, RowMutation>>({});
   const [failures, setFailures] = useState<Record<string, string>>({});
+  const [query, setQuery] = useState("");
 
   const uninstall = useCallback(
     async (id: string) => {
@@ -302,6 +323,27 @@ function InstalledView({
     }
   }, []);
 
+  const normalizedQuery = query.trim().toLowerCase();
+  const matchesQuery = (description: unknown, extra?: string) => {
+    if (!normalizedQuery) return true;
+    const display = extensionDisplay(description, roots());
+    return (
+      display.name.toLowerCase().includes(normalizedQuery) ||
+      display.id.toLowerCase().includes(normalizedQuery) ||
+      display.publisher.toLowerCase().includes(normalizedQuery) ||
+      (extra ?? "").toLowerCase().includes(normalizedQuery)
+    );
+  };
+  const filteredWorker = partition
+    ? partition.worker.filter((d) => matchesQuery(d))
+    : [];
+  const filteredNode = partition
+    ? partition.node.filter((d) => matchesQuery(d))
+    : [];
+  const filteredUnhosted = partition
+    ? partition.unhosted.filter((u) => matchesQuery(u.description, u.reason))
+    : [];
+
   const rowProps = (id: string, description: unknown) => ({
     pending: pending[id] ?? null,
     failure: failures[id],
@@ -337,28 +379,67 @@ function InstalledView({
           Checking for installed extensions…
         </p>
       ) : (
-        <>
-          <Tabs
-            value={tab}
-            onValueChange={(value) =>
-              setTab(value === "node" ? "node" : "worker")
-            }
-            aria-label="Extension kinds"
-          >
-            {KIND_TABS.map(({ value, label }) => (
-              <Tab
-                key={value}
-                id={`extensions-tab-${value}`}
-                value={value}
-                aria-controls={`extensions-panel-${value}`}
+        <div className="proto-ext__installed">
+          <div className="proto-ext__toolbar">
+            <div className="proto-ext__kind-chips">
+              <Tabs
+                value={tab}
+                onValueChange={(value) =>
+                  setTab(value === "node" ? "node" : "worker")
+                }
+                aria-label="Extension kinds"
               >
-                {label}
-              </Tab>
-            ))}
-          </Tabs>
+                {KIND_TABS.map(({ value, label }) => (
+                  <Tab
+                    key={value}
+                    id={`extensions-tab-${value}`}
+                    value={value}
+                    aria-controls={`extensions-panel-${value}`}
+                  >
+                    {label}
+                  </Tab>
+                ))}
+              </Tabs>
+              <span className="proto-ext__counts" aria-hidden="true">
+                <span className="proto-ext__count-pill">
+                  Browser {filteredWorker.length}
+                </span>
+                <span className="proto-ext__count-pill">
+                  Node {filteredNode.length}
+                </span>
+              </span>
+            </div>
+            <div className="proto-ext__search">
+              <Icon
+                name="search"
+                className="proto-ext__search-icon size-3.5"
+                aria-hidden="true"
+              />
+              <Input
+                inputSize="compact"
+                className="proto-ext__search-input"
+                placeholder="Filter installed…"
+                aria-label="Filter installed extensions"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+              />
+              {query ? (
+                <Button
+                  size="icon"
+                  variant="ghost"
+                  className="proto-ext__search-clear size-5"
+                  aria-label="Clear installed filter"
+                  onClick={() => setQuery("")}
+                >
+                  <Icon name="close" className="size-3" />
+                </Button>
+              ) : null}
+            </div>
+          </div>
 
           {KIND_TABS.map(({ value, kind }) => {
-            const extensions = partition[value];
+            const extensions =
+              value === "worker" ? filteredWorker : filteredNode;
             return (
               <div
                 key={value}
@@ -369,12 +450,29 @@ function InstalledView({
                 data-testid={`extensions-panel-${value}`}
               >
                 {extensions.length === 0 ? (
-                  <p
-                    className="ttyd-settings__hint"
-                    data-testid={`extensions-empty-${value}`}
-                  >
-                    No installed extension resolves to the {kind} kind.
-                  </p>
+                  query.trim() ? (
+                    <EmptyState
+                      title="No matching extensions"
+                      detail={`Nothing in ${kind} matches "${query.trim()}".`}
+                      testId={`extensions-empty-${value}`}
+                      action={
+                        <Button
+                          size="xs"
+                          variant="secondary"
+                          onClick={() => setQuery("")}
+                        >
+                          Clear filter
+                        </Button>
+                      }
+                    />
+                  ) : (
+                    <p
+                      className="ttyd-settings__hint"
+                      data-testid={`extensions-empty-${value}`}
+                    >
+                      No installed extension resolves to the {kind} kind.
+                    </p>
+                  )
                 ) : (
                   <ul className="ttyd-settings__list">
                     {extensions.map((description) => {
@@ -394,15 +492,18 @@ function InstalledView({
             );
           })}
 
-          {partition.unhosted.length > 0 ? (
-            <div data-testid="extensions-unhosted">
-              <h4 className="ttyd-settings__section-label">Not hosted</h4>
+          {filteredUnhosted.length > 0 ? (
+            <div
+              data-testid="extensions-unhosted"
+              className="proto-ext__unhosted"
+            >
+              <SectionHead title="Not hosted" count={filteredUnhosted.length} />
               <p className="ttyd-settings__hint">
                 Installed, but no kind can load them, so no host was initialized
                 with them.
               </p>
               <ul className="ttyd-settings__list">
-                {partition.unhosted.map(({ description, reason }) => {
+                {filteredUnhosted.map(({ description, reason }) => {
                   const id = extensionDisplay(description, roots()).id;
                   return (
                     <ExtensionRow
@@ -416,7 +517,7 @@ function InstalledView({
               </ul>
             </div>
           ) : null}
-        </>
+        </div>
       )}
     </>
   );

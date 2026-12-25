@@ -49,11 +49,9 @@ interface Props {
 }
 
 /**
- * One session row, nested one level under its workspace in the tree.
- *
- * The kit's `HoverActionRow` suppresses its actions slot, so the row fades
- * its own delete action in itself — on hover, while a child has focus, and
- * always on touch screens — and keeps it in the tab order.
+ * One session row, nested one level under its workspace in the tree —
+ * VS Code-native: compact 26px row, hairline active indicator on the
+ * leading edge, inline meta, and hover-revealed delete.
  */
 export function SessionRow({
   session,
@@ -81,24 +79,33 @@ export function SessionRow({
       data-tree-key={treeKey}
       tabIndex={focused ? 0 : -1}
       className={cn(
-        "group/session-row flex items-center gap-2 rounded-md px-2 py-1 hover:bg-interactive-hover",
+        "group/session-row relative flex min-h-[26px] items-center gap-2 rounded-[4px] pr-1 pl-2 text-[12.5px] leading-none hover:bg-interactive-hover",
         "outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--interactive-focus-ring)]",
         active && "bg-interactive-selection hover:bg-interactive-selection",
       )}
     >
+      {active ? (
+        <span
+          aria-hidden="true"
+          className="pointer-events-none absolute top-1 bottom-1 left-0 w-[2px] rounded-full bg-[var(--primary)]"
+        />
+      ) : null}
       <StatusDot state={session.state} />
       <button
         type="button"
-        className={`min-w-0 flex-1 truncate text-left outline-none focus-visible:ring-2 focus-visible:ring-[var(--interactive-focus-ring)] ${active ? "font-medium" : ""}`}
+        className={cn(
+          "min-w-0 flex-1 truncate py-1 text-left leading-none outline-none focus-visible:ring-2 focus-visible:ring-[var(--interactive-focus-ring)]",
+          active ? "font-medium text-foreground" : "text-foreground/90",
+        )}
         aria-current={active ? "true" : undefined}
         title={session.name}
         onClick={() => onSelect(session.name)}
       >
         {session.name}
       </button>
-      <span className="inline-flex shrink-0 items-center gap-1.5 tabular-nums typography-meta text-muted-foreground">
+      <span className="inline-flex shrink-0 items-center gap-1.5 font-mono text-[11px] tabular-nums text-muted-foreground">
         {session.connections > 0 ? (
-          <span className="rounded-full bg-[color-mix(in_srgb,var(--foreground)_6%,transparent)] px-1.5 py-px typography-micro">
+          <span className="rounded-[3px] border border-border bg-muted px-1 py-px text-[10.5px] text-muted-foreground">
             {session.connections} conn
           </span>
         ) : null}
@@ -130,13 +137,13 @@ export function SessionRow({
         </>
       ) : (
         <Button
-          size="xs"
+          size="icon"
           variant="ghost"
           aria-label={`Delete session ${session.name}`}
-          className="opacity-0 transition-opacity duration-150 ease-out group-hover/session-row:opacity-100 group-focus-within/session-row:opacity-100 [@media(hover:none)]:opacity-100 motion-reduce:transition-none"
+          className="size-5 opacity-0 transition-opacity duration-150 ease-out group-hover/session-row:opacity-100 group-focus-within/session-row:opacity-100 [@media(hover:none)]:opacity-100 motion-reduce:transition-none"
           onClick={() => setArmed(true)}
         >
-          <Icon name="delete-bin-6" />
+          <Icon name="delete-bin-6" className="size-3" />
         </Button>
       )}
     </li>
