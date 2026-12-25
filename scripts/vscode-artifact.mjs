@@ -99,12 +99,19 @@ function runPnpm(args, description) {
     stdio: "inherit",
     env: {
       ...process.env,
-      // kerberos 2.1.1 ships a Linux binary as its darwin prebuild, so the
-      // staged worker cannot load it on macOS. Force a source build there
-      // (prebuild-install skips the download and node-gyp rebuilds instead).
-      // Other platforms keep the prebuild.
+      // kerberos 2.1.1 cannot work on macOS as published: its darwin prebuild
+      // is broken, and building from source still fails because the default
+      // kerberos_use_rtld=true makes src/unix/kerberos_gss.cc dlopen() the
+      // hardcoded Linux SONAMEs "libgssapi_krb5.so.2"/"libkrb5.so.3", which
+      // do not exist on macOS. Force a source build and switch to
+      // compile-time linking against macOS's bundled Heimdal dylibs
+      // (node-gyp reads the override from npm_config_*). Other platforms
+      // keep the prebuild.
       ...(process.platform === "darwin"
-        ? { npm_config_build_from_source: "kerberos" }
+        ? {
+            npm_config_build_from_source: "kerberos",
+            npm_config_kerberos_use_rtld: "false",
+          }
         : {}),
     },
   });
@@ -185,6 +192,10 @@ function ensureDarwinKerberos() {
   const result = spawnSync("npx", ["-y", "node-gyp", "rebuild"], {
     cwd: directory,
     stdio: "inherit",
+    // Same override as runPnpm: link against macOS's Heimdal dylibs instead
+    // of dlopen()ing the hardcoded Linux SONAMEs, or the rebuilt addon still
+    // cannot load.
+    env: { ...process.env, npm_config_kerberos_use_rtld: "false" },
   });
   if (result.error) throw result.error;
   if (result.status !== 0) {
@@ -361,6 +372,53 @@ function binaryName(platform) {
   return platform === "win32" ? "node.exe" : "node";
 }
 
+// Node.js's dist archives do not use process.platform's spelling on Windows:
+// they are published as `node-v24.22.3-win-x64.zip` (and `win-arm64.zip`,
+// `win-x64.7z`), never `node-v24.22.3-win32-x64.zip`. Building the archive
+// name from process.platform therefore produced a filename that does not
+// exist, and checksumFor failed on the Windows release runner with
+// "SHASUMS256.txt has no entry for node-v24.22.3-win32-x64.zip". The
+// directory inside the archive follows the same naming, so this mapping
+// drives both the download and the extracted member path.
+function nodeDistPlatform(platform) {
+  return platform === "win32" ? "win" : platform;
+}
+
+// Root directory inside the archive, e.g. `node-v24.22.3-win-x64` or
+// `node-v24.22.3-linux-x64`.
+function nodeArchiveRoot(version, platform, arch) {
+  return `node-v${version}-${nodeDistPlatform(platform)}-${arch}`;
+}
+
+// What to fetch from the Node.js dist directory for a target. The returned
+// string is both the URL path and the SHASUMS256.txt entry.
+//
+// Unix targets ship as `.tar.xz` tarballs, with the binary at
+// `<archiveRoot>/bin/node`. Windows is different in a way that matters here:
+// the dist directory publishes the executable on its own, as
+// `win-<arch>/node.exe`, right next to the zips. Downloading that directly
+// avoids unpacking anything, which is fortunate, because the zip route could
+// never have worked on the Windows release runner:
+//
+//   - `tar` there resolves to Git for Windows' GNU tar, which reads the
+//     `D:\...` archive path as a remote `host:path` and dies with
+//     "tar: Cannot connect to D: resolve failed" (GNU tar's `-f` treats a
+//     colon before the first slash as rsh syntax), and
+//   - GNU tar cannot read zip archives in the first place — it reports
+//     "This does not look like a tar archive".
+//
+// The staged artifact is the same either way: extraction only ever kept
+// node.exe out of the zip, so the standalone file yields an identical
+// runtime/node/node.exe. CI still proves the binary is good, because
+// verifyNodeBinary runs `--version` and validateWorkerRuntime loads the worker
+// with it.
+function nodeDistFile(version, platform, arch) {
+  if (platform === "win32") {
+    return `${nodeDistPlatform(platform)}-${arch}/node.exe`;
+  }
+  return `${nodeArchiveRoot(version, platform, arch)}.tar.xz`;
+}
+
 function sha256(path) {
   return createHash("sha256").update(readFileSync(path)).digest("hex");
 }
@@ -450,36 +508,21 @@ async function checksumFor(version, archiveName, cacheDirectory) {
   throw new Error(`SHASUMS256.txt has no entry for ${archiveName}`);
 }
 
-function extractNodeBinary(archivePath, destination, archiveRoot, platform) {
-  const name = binaryName(platform);
+// Unpacks the Node.js runtime out of a `.tar.xz` dist tarball. Only used for
+// Unix targets: Windows takes the standalone `node.exe` from the dist instead,
+// so it never reaches this function (see nodeDistFile).
+function extractNodeBinary(archivePath, destination, archiveRoot) {
+  const name = "node";
   const temporary = join(dirname(destination), `.extract-${process.pid}`);
   rmSync(temporary, { recursive: true, force: true });
   mkdirSync(temporary, { recursive: true });
   try {
-    const member =
-      platform === "win32"
-        ? `${archiveRoot}/node.exe`
-        : `${archiveRoot}/bin/node`;
-    const strip = platform === "win32" ? 1 : 2;
-    const args =
-      platform === "win32"
-        ? [
-            "-xf",
-            archivePath,
-            "-C",
-            temporary,
-            `--strip-components=${strip}`,
-            member,
-          ]
-        : [
-            "-xJf",
-            archivePath,
-            "-C",
-            temporary,
-            `--strip-components=${strip}`,
-            member,
-          ];
-    const result = spawnSync("tar", args, { encoding: "utf8" });
+    const member = `${archiveRoot}/bin/node`;
+    const result = spawnSync(
+      "tar",
+      ["-xJf", archivePath, "-C", temporary, "--strip-components=2", member],
+      { encoding: "utf8" },
+    );
     if (result.error) {
       throw new Error(
         `Cannot run tar to extract ${archivePath}: ${result.error.message}`,
@@ -499,9 +542,7 @@ function extractNodeBinary(archivePath, destination, archiveRoot, platform) {
   } finally {
     rmSync(temporary, { recursive: true, force: true });
   }
-  if (platform !== "win32") {
-    chmodSync(destination, 0o755);
-  }
+  chmodSync(destination, 0o755);
 }
 
 async function ensureNodeBinary(version, target) {
@@ -514,12 +555,15 @@ async function ensureNodeBinary(version, target) {
     return override;
   }
 
-  const archiveRoot = `node-v${version}-${platform}-${arch}`;
-  const extension = platform === "win32" ? "zip" : "tar.xz";
-  const archiveName = `${archiveRoot}.${extension}`;
+  const distFile = nodeDistFile(version, platform, arch);
   const cacheDirectory = join(NODE_CACHE, `v${version}`, target);
-  const archivePath = join(cacheDirectory, archiveName);
   const binaryPath = join(cacheDirectory, name);
+  // On Windows the dist file is the executable itself, so it is cached under
+  // its final name; elsewhere it is a tarball that still needs unpacking.
+  const downloadPath =
+    platform === "win32"
+      ? binaryPath
+      : join(cacheDirectory, basename(distFile));
 
   if (statSync(binaryPath, { throwIfNoEntry: false })?.isFile()) {
     const cached = spawnSync(binaryPath, ["--version"], { encoding: "utf8" });
@@ -529,25 +573,31 @@ async function ensureNodeBinary(version, target) {
     rmSync(binaryPath, { force: true });
   }
 
-  const expected = await checksumFor(version, archiveName, cacheDirectory);
-  let archiveValid =
-    statSync(archivePath, { throwIfNoEntry: false })?.isFile() &&
-    sha256(archivePath) === expected;
-  if (!archiveValid) {
-    rmSync(archivePath, { force: true });
-    const url = `https://nodejs.org/dist/v${version}/${archiveName}`;
-    console.log(`Downloading ${archiveName}`);
-    await downloadFile(url, archivePath);
-    archiveValid = sha256(archivePath) === expected;
-    if (!archiveValid) {
-      rmSync(archivePath, { force: true });
+  const expected = await checksumFor(version, distFile, cacheDirectory);
+  let downloadValid =
+    statSync(downloadPath, { throwIfNoEntry: false })?.isFile() &&
+    sha256(downloadPath) === expected;
+  if (!downloadValid) {
+    rmSync(downloadPath, { force: true });
+    const url = `https://nodejs.org/dist/v${version}/${distFile}`;
+    console.log(`Downloading ${distFile}`);
+    await downloadFile(url, downloadPath);
+    downloadValid = sha256(downloadPath) === expected;
+    if (!downloadValid) {
+      rmSync(downloadPath, { force: true });
       throw new Error(
-        `Checksum mismatch for ${archiveName} (expected ${expected}); check SHASUMS256.txt`,
+        `Checksum mismatch for ${distFile} (expected ${expected}); check SHASUMS256.txt`,
       );
     }
   }
 
-  extractNodeBinary(archivePath, binaryPath, archiveRoot, platform);
+  if (platform !== "win32") {
+    extractNodeBinary(
+      downloadPath,
+      binaryPath,
+      nodeArchiveRoot(version, platform, arch),
+    );
+  }
   verifyNodeBinary(binaryPath, version);
   return binaryPath;
 }

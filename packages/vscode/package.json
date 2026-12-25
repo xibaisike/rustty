@@ -31,7 +31,6 @@
   "dependencies": {
     "@ttyx/extension-host": "workspace:*",
     "@ttyx/vscode-protocol": "workspace:*",
-    "@vscode/fs-copyfile": "^3.0.0",
     "yazl": "2.4.3"
   },
   "optionalDependencies": {
