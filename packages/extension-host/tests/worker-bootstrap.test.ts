@@ -46,6 +46,29 @@ describe("worker bootstrap", () => {
     );
   });
 
+  it("loads the NLS messages from a URL before it imports the bundle", () => {
+    const messagesUrl = "https://ttyx.example/vscode/nls.messages.json";
+    const source = workerBootstrapSource({
+      workerUrl,
+      nls: { messagesUrl, language: "en" },
+      authorization: "Basic dXNlcjpwYXNz",
+    });
+
+    expect(source).toContain(
+      `const __ttyxNls = await globalThis.fetch(${JSON.stringify(messagesUrl)});`,
+    );
+    expect(source).toContain(
+      `if (!__ttyxNls.ok) throw new Error("extension host NLS messages: " + __ttyxNls.status + " " + ${JSON.stringify(messagesUrl)});`,
+    );
+    expect(source).toContain(
+      "globalThis._VSCODE_NLS_MESSAGES = await __ttyxNls.json();",
+    );
+    expect(source).toContain('globalThis._VSCODE_NLS_LANGUAGE = "en";');
+    expect(source.indexOf("globalThis.fetch =")).toBeLessThan(
+      source.indexOf("__ttyxNls"),
+    );
+  });
+
   it("shims window and imports the bundle when it is given nothing else", () => {
     expect(workerBootstrapSource({ workerUrl })).toBe(
       `globalThis.window = globalThis;\nawait import(${JSON.stringify(workerUrl)});`,
@@ -106,7 +129,9 @@ describe("credential-carrying fetch", () => {
       seen.push({ input, init }),
     );
 
-    await fetch(new Request(`${origin}/api/vscode/ext/ttyx.probe-1.0.0/package.json`));
+    await fetch(
+      new Request(`${origin}/api/vscode/ext/ttyx.probe-1.0.0/package.json`),
+    );
 
     expect(new Headers(seen[0].init?.headers).get("authorization")).toBe(
       authorization,

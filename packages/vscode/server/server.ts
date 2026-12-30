@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { existsSync } from "node:fs";
-import { mkdir, readFile, realpath } from "node:fs/promises";
+import { mkdir, realpath } from "node:fs/promises";
 import type { IncomingMessage, Server, ServerResponse } from "node:http";
 import { createServer } from "node:http";
 import { homedir } from "node:os";
@@ -509,38 +509,11 @@ export async function launch(
       );
     }
   };
-  /**
-   * The runtime version a gallery row is checked against, read from the
-   * runtime's own `product.json` — the file the runtime itself reads — or from
-   * the copy that sits beside the launcher in the artifact. `null` leaves a
-   * row's compatibility unknown rather than guessing it.
-   */
-  const readRuntimeVersion = async (): Promise<string | null> => {
-    const candidates: URL[] = [];
-    try {
-      candidates.push(new URL("../product.json", runtimeEntryUrl()));
-    } catch {
-      // A launcher without the runtime beside it still has the artifact copy.
-    }
-    candidates.push(new URL("./product.json", import.meta.url));
-    for (const url of candidates) {
-      try {
-        const parsed = JSON.parse(await readFile(fileURLToPath(url), "utf8")) as {
-          version?: unknown;
-        };
-        if (typeof parsed.version === "string") return parsed.version;
-      } catch {
-        // Try the next candidate.
-      }
-    }
-    return null;
-  };
   let gallery:
     | {
         registry: InstanceType<
           (typeof import("./gallery/index.js"))["Registry"]
         > | null;
-        version: Promise<string | null>;
       }
     | undefined;
   /**
@@ -557,11 +530,9 @@ export async function launch(
         registry: config.options["gallery-url"]
           ? new module.Registry({ base: config.options["gallery-url"] })
           : null,
-        version: readRuntimeVersion(),
       };
       await module.answerGallery(req, res, {
         registry: gallery.registry,
-        runtimeVersion: await gallery.version,
         runtime: {
           host: config.host,
           port: (server.address() as { port: number }).port,

@@ -1,4 +1,5 @@
 mod gallery;
+mod host_opt_in;
 mod logs;
 mod loopback;
 pub(crate) mod pipe;
@@ -18,7 +19,10 @@ use serde_json::Value;
 use std::{
     ffi::OsString,
     path::{Path, PathBuf},
-    sync::{Arc, Mutex},
+    sync::{
+        atomic::{AtomicBool, Ordering},
+        Arc, Mutex,
+    },
     time::Duration,
 };
 use tokio::{
@@ -181,6 +185,9 @@ enum Request {
     Inventory(oneshot::Sender<Result<Vec<Extension>, String>>),
     Start(oneshot::Sender<Result<Status, String>>),
     Stop(oneshot::Sender<Result<Status, String>>),
+    /// The opt-in changed: a running server is restarted so the pipe listener
+    /// is passed, or withheld, by the new value.
+    ApplyHostOptIn(oneshot::Sender<Result<Status, String>>),
     Install {
         id: String,
         version: Option<String>,
@@ -195,6 +202,9 @@ enum Request {
 pub(crate) struct Manager {
     requests: Option<mpsc::Sender<Request>>,
     status: watch::Receiver<Status>,
+    status_tx: watch::Sender<Status>,
+    /// The opt-in as it stands now: the stored choice, else the flag.
+    host_opt_in: Arc<AtomicBool>,
     shutdown: watch::Sender<bool>,
     done: watch::Receiver<bool>,
     groups: Arc<Mutex<Groups>>,
@@ -208,6 +218,9 @@ impl Manager {
 
     fn with_limits(config: &Config, limits: Limits) -> Self {
         let configured = config.vscode_server.is_some();
+        let host_opt_in = Arc::new(AtomicBool::new(
+            host_opt_in::read(config).unwrap_or(config.browser_extension_host),
+        ));
         let (status_tx, status) = watch::channel(Status {
             configured,
             state: if configured {
@@ -225,7 +238,7 @@ impl Manager {
             builtin_extensions_dir: builtin_extensions_dir(config),
             vsix_dir: Some(absolute(config.vscode_vsix_dir())),
             install_results: Vec::new(),
-            browser_extension_host: config.browser_extension_host,
+            browser_extension_host: host_opt_in.load(Ordering::Relaxed),
             gallery_url: config.vscode_gallery_url.clone(),
         });
         let (shutdown, mut shutdown_rx) = watch::channel(false);
@@ -240,7 +253,7 @@ impl Manager {
                 launcher: None,
                 node: config.vscode_node(),
                 data: absolute(config.vscode_user_data_dir()),
-                status: status_tx,
+                status: status_tx.clone(),
                 requests: rx,
                 groups: groups.clone(),
                 logs: logs.clone(),
@@ -251,6 +264,7 @@ impl Manager {
                 port: 0,
                 relay_port: 0,
                 pipe_port: 0,
+                host_opt_in: host_opt_in.clone(),
             };
             tokio::spawn(async move {
                 tokio::select! {
@@ -277,6 +291,8 @@ impl Manager {
         Self {
             requests,
             status,
+            status_tx,
+            host_opt_in,
             shutdown,
             done,
             groups,
@@ -292,12 +308,15 @@ impl Manager {
     /// seam route tests use to drive a backend state.
     #[cfg(test)]
     pub(crate) fn stub(status: Status) -> Self {
-        let (_status, status) = watch::channel(status);
+        let host_opt_in = Arc::new(AtomicBool::new(status.browser_extension_host));
+        let (status_tx, status) = watch::channel(status);
         let (shutdown, _) = watch::channel(false);
         let (_, done) = watch::channel(true);
         Self {
             requests: None,
             status,
+            status_tx,
+            host_opt_in,
             shutdown,
             done,
             groups: Arc::new(Mutex::new(Groups::default())),
@@ -349,6 +368,18 @@ impl Manager {
     /// start or restart request arrives.
     pub async fn stop_server(&self) -> Result<Status, String> {
         self.request(Request::Stop).await
+    }
+    /// Turn ttyx's browser extension host on or off. The status reports the new
+    /// value at once, and a running server is restarted so the pipe listener
+    /// follows it; a server that is not configured answers the new status.
+    pub async fn set_browser_extension_host(&self, enabled: bool) -> Result<Status, String> {
+        self.host_opt_in.store(enabled, Ordering::Relaxed);
+        self.status_tx
+            .send_modify(|status| status.browser_extension_host = enabled);
+        if self.requests.is_none() {
+            return Ok(self.status());
+        }
+        self.request(Request::ApplyHostOptIn).await
     }
     /// Install an extension, and the dependencies it declares, by identifier.
     pub async fn install(
@@ -428,6 +459,8 @@ struct Supervisor {
     port: u16,
     relay_port: u16,
     pipe_port: u16,
+    /// The browser extension host's opt-in, read at every start.
+    host_opt_in: Arc<AtomicBool>,
 }
 
 impl Supervisor {
@@ -547,7 +580,8 @@ impl Supervisor {
                 .map_err(|e| format!("cannot reserve VS Code relay port: {e}"))?;
             listener.local_addr().map_err(|e| e.to_string())?.port()
         };
-        self.pipe_port = if self.config.browser_extension_host {
+        let opt_in = self.host_opt_in.load(Ordering::Relaxed);
+        self.pipe_port = if opt_in {
             let listener = TcpListener::bind(("127.0.0.1", 0))
                 .await
                 .map_err(|e| format!("cannot reserve VS Code pipe port: {e}"))?;
@@ -568,7 +602,7 @@ impl Supervisor {
             "--lsp-bind-addr".into(),
             format!("127.0.0.1:{}", self.relay_port).into(),
         ]);
-        if self.config.browser_extension_host {
+        if opt_in {
             args.extend([
                 "--pipe-bind-addr".into(),
                 format!("127.0.0.1:{}", self.pipe_port).into(),
@@ -627,10 +661,7 @@ impl Supervisor {
                     s.pid = pid;
                     s.base_url = Some(format!("http://127.0.0.1:{}", self.port));
                     s.relay_address = Some(format!("127.0.0.1:{}", self.relay_port));
-                    s.pipe_address = self
-                        .config
-                        .browser_extension_host
-                        .then(|| format!("127.0.0.1:{}", self.pipe_port));
+                    s.pipe_address = opt_in.then(|| format!("127.0.0.1:{}", self.pipe_port));
                 });
                 return Ok(());
             }
@@ -971,6 +1002,42 @@ impl Supervisor {
                         s.last_error = None;
                     });
                     let _ = reply.send(Ok(self.status.borrow().clone()));
+                }
+                Request::ApplyHostOptIn(reply) => {
+                    let enabled = self.host_opt_in.load(Ordering::Relaxed);
+                    tracing::info!(enabled, "browser extension host opt-in changed");
+                    self.log(format!(
+                        "browser extension host {}",
+                        if enabled { "enabled" } else { "disabled" }
+                    ));
+                    self.update(|s| s.browser_extension_host = enabled);
+                    // The pipe listener is a launch argument, so only a server
+                    // that is up has to be restarted; one stopped on request
+                    // stays stopped and takes the new opt-in when it starts.
+                    let result = if self.server.is_some() {
+                        self.stop_server().await;
+                        self.update(|s| {
+                            s.restarts = 0;
+                            s.last_error = None;
+                            s.state = ServerState::Starting;
+                        });
+                        async {
+                            self.prepare().await?;
+                            self.start().await
+                        }
+                        .await
+                    } else {
+                        Ok(())
+                    };
+                    if let Err(error) = &result {
+                        self.stop_server().await;
+                        self.failed(error);
+                    }
+                    let _ = reply.send(
+                        result
+                            .map(|_| self.status.borrow().clone())
+                            .map_err(bounded),
+                    );
                 }
             }
         }

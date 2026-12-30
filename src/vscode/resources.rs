@@ -10,6 +10,10 @@ use std::path::{Path as FsPath, PathBuf};
 /// The shipped worker bundle, relative to the runtime package root.
 const WORKER_BUNDLE: &str = "out/vs/workbench/api/worker/extensionHostWorkerMain.js";
 
+/// The worker bundle's localized messages, which it looks up by numeric id
+/// while it evaluates.
+const NLS_MESSAGES: &str = "out/nls.messages.json";
+
 /// One file of one installed extension, addressed as
 /// `<root marker>/<extension directory>/<path>`. The directory is served only
 /// when it is an installed extension — a directory directly under the named
@@ -56,10 +60,19 @@ fn root_of<'a>(config: &Config, path: &'a str) -> Option<(PathBuf, &'a str)> {
 /// The worker bundle the web-worker kind runs, served from the configured VS
 /// Code package.
 pub(crate) async fn worker_bundle(State(state): State<AppState>) -> Response {
+    runtime_file(&state, WORKER_BUNDLE).await
+}
+
+/// The localized message table the worker bundle reads while it evaluates.
+pub(crate) async fn nls_messages(State(state): State<AppState>) -> Response {
+    runtime_file(&state, NLS_MESSAGES).await
+}
+
+async fn runtime_file(state: &AppState, relative: &str) -> Response {
     let Ok(Some(launcher)) = state.config.vscode_launcher() else {
         return StatusCode::NOT_FOUND.into_response();
     };
-    serve(worker_package(process::working_directory(&launcher)).join(WORKER_BUNDLE)).await
+    serve(worker_package(process::working_directory(&launcher)).join(relative)).await
 }
 
 /// The canonical path of an installed extension directory, or the refusal the
@@ -361,6 +374,7 @@ mod tests {
         for uri in [
             "/api/vscode/ext/installed.extension-1.0.0/out/main.js",
             "/api/vscode/ext-host/extensionHostWorkerMain.js",
+            "/api/vscode/ext-host/nls.messages.json",
         ] {
             assert_eq!(
                 get(&app, uri, None).await.0,
@@ -411,14 +425,16 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn the_worker_bundle_is_served_from_the_configured_package() {
+    async fn the_worker_bundle_and_nls_messages_are_served_from_the_configured_package() {
         let mut fixture = Fixture::new().await;
         let package = fixture.root.join("vscode");
-        let bundle = package
-            .join(WORKER_PACKAGE)
-            .join("out/vs/workbench/api/worker");
+        let worker = package.join(WORKER_PACKAGE);
+        let bundle = worker.join("out/vs/workbench/api/worker");
         tokio::fs::create_dir_all(&bundle).await.unwrap();
         tokio::fs::write(bundle.join("extensionHostWorkerMain.js"), "worker")
+            .await
+            .unwrap();
+        tokio::fs::write(worker.join(NLS_MESSAGES), r#"["message"]"#)
             .await
             .unwrap();
         tokio::fs::create_dir_all(package.join("server"))
@@ -429,14 +445,20 @@ mod tests {
             .unwrap();
         fixture.config.vscode_server = Some(package.join("server/server.mjs"));
         let app = fixture.app().await;
+        let token = fixture.token();
         let (status, body, cache) = get(
             &app,
             "/api/vscode/ext-host/extensionHostWorkerMain.js",
-            Some(&fixture.token()),
+            Some(&token),
         )
         .await;
         assert_eq!(status, StatusCode::OK);
         assert_eq!(body, b"worker");
+        assert_eq!(cache, "private");
+        let (status, body, cache) =
+            get(&app, "/api/vscode/ext-host/nls.messages.json", Some(&token)).await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(body, br#"["message"]"#);
         assert_eq!(cache, "private");
     }
 }

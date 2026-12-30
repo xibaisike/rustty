@@ -1,13 +1,24 @@
 import { credentialFetchSource } from "./credential-fetch.js";
 
 /** What the bundle is handed before it evaluates. */
+export interface WorkerNls {
+  readonly language: string;
+}
+
+export interface WorkerNlsMessages extends WorkerNls {
+  readonly messages: Readonly<Record<string, string>>;
+  readonly messagesUrl?: never;
+}
+
+export interface WorkerNlsMessagesUrl extends WorkerNls {
+  readonly messagesUrl: string;
+  readonly messages?: never;
+}
+
 export interface WorkerBootstrapOptions {
   /** The URL the shipped `extensionHostWorkerMain.js` is served from. */
   readonly workerUrl: string;
-  readonly nls?: {
-    readonly messages: Readonly<Record<string, string>>;
-    readonly language: string;
-  };
+  readonly nls?: WorkerNlsMessages | WorkerNlsMessagesUrl;
   /** The root the bundle resolves its own file paths against. */
   readonly fileRoot?: string;
   /** The worker name, which debuggers filter targets on. */
@@ -33,9 +44,26 @@ export interface WorkerBootstrapOptions {
 export function workerBootstrapSource(options: WorkerBootstrapOptions): string {
   const { workerUrl, nls, fileRoot, authorization } = options;
   const statements: string[] = [];
-  if (nls) {
+  if (authorization !== undefined) {
+    const origin = new URL(workerUrl, globalThis.location?.href).origin;
     statements.push(
-      `globalThis._VSCODE_NLS_MESSAGES = ${JSON.stringify(nls.messages)};`,
+      `globalThis.fetch = ${credentialFetchSource(origin, authorization)};`,
+    );
+  }
+  if (nls) {
+    if ("messagesUrl" in nls) {
+      const url = JSON.stringify(nls.messagesUrl);
+      statements.push(
+        `const __ttyxNls = await globalThis.fetch(${url});`,
+        `if (!__ttyxNls.ok) throw new Error("extension host NLS messages: " + __ttyxNls.status + " " + ${url});`,
+        "globalThis._VSCODE_NLS_MESSAGES = await __ttyxNls.json();",
+      );
+    } else {
+      statements.push(
+        `globalThis._VSCODE_NLS_MESSAGES = ${JSON.stringify(nls.messages)};`,
+      );
+    }
+    statements.push(
       `globalThis._VSCODE_NLS_LANGUAGE = ${JSON.stringify(nls.language)};`,
     );
   }
@@ -48,9 +76,7 @@ export function workerBootstrapSource(options: WorkerBootstrapOptions): string {
   if (authorization === undefined) {
     statements.push(`await import(${JSON.stringify(workerUrl)});`);
   } else {
-    const origin = new URL(workerUrl, globalThis.location?.href).origin;
     statements.push(
-      `globalThis.fetch = ${credentialFetchSource(origin, authorization)};`,
       `const source = await (await globalThis.fetch(${JSON.stringify(workerUrl)})).text();`,
       `await import(URL.createObjectURL(new Blob([source], { type: "text/javascript" })));`,
     );

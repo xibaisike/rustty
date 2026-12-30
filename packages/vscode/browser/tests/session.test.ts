@@ -1,4 +1,5 @@
 import { ConfigurationStore, type HostKind } from "@ttyx/extension-host";
+import { NID } from "@ttyx/vscode-protocol";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { authorFolders } from "../folders.js";
@@ -52,6 +53,7 @@ interface StartOptions {
   readonly ports: TestPorts;
   readonly factory: TransportFactory;
   readonly onMismatch?: (mismatch: ScanMismatch) => void;
+  readonly log?: (message: string) => void;
 }
 
 async function start({
@@ -60,6 +62,7 @@ async function start({
   ports,
   factory,
   onMismatch,
+  log,
 }: StartOptions): Promise<HostSessionHandle> {
   const handle = await startHostSession({
     kind,
@@ -73,6 +76,7 @@ async function start({
     application,
     transports: factory.transports,
     onMismatch,
+    log,
   });
   started.push(handle);
   return handle;
@@ -304,5 +308,36 @@ describe("a host session", () => {
     expect(extensionLocations(nodeInitData(factory.nodes[0]))).toEqual([
       "/elsewhere/acme.workspace-1.0.0",
     ]);
+  });
+
+  it("logs what the extension host reported as an unexpected error", async () => {
+    const ports = testPorts();
+    const factory = transportFactory();
+    const log: string[] = [];
+
+    await start({
+      kind: "worker",
+      extensions: [workerExtension],
+      ports,
+      factory,
+      log: (message) => log.push(message),
+    });
+
+    await factory.workers[0].rpc.call(
+      NID.MainThreadErrors,
+      "$onUnexpectedError",
+      [
+        {
+          $isError: true,
+          name: "Error",
+          message: "boom",
+          stack: "Error: boom\n    at worker.js:1:1",
+        },
+      ],
+    );
+
+    expect(log).toContain(
+      "unexpected error in MainThreadErrors.$onUnexpectedError: boom",
+    );
   });
 });

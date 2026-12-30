@@ -336,9 +336,13 @@ async function hostWorker(
   workspace: ReturnType<typeof authorWorkspaceData>,
   problems: string[],
 ): Promise<Hosted> {
+  const workerUrl = `${location.origin}${options.basePath}/api/vscode/ext-host/extensionHostWorkerMain.js`;
   const worker = createExtensionHostWorker({
-    workerUrl: `${location.origin}${options.basePath}/api/vscode/ext-host/extensionHostWorkerMain.js`,
-    nls: { messages: {}, language: "en" },
+    workerUrl,
+    nls: {
+      messagesUrl: new URL("nls.messages.json", workerUrl).href,
+      language: "en",
+    },
     fileRoot: `${location.origin}/`,
     authorization: await sessionAuthorization(options.basePath, options.token),
   });

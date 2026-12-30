@@ -14,6 +14,7 @@ import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { createServer } from "node:http";
+import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { build } from "esbuild";
@@ -34,6 +35,7 @@ const BUNDLE =
     .map((relative) => fileURLToPath(new URL(relative, import.meta.url)))
     .find(existsSync) ??
   fileURLToPath(new URL(bundleCandidates[0], import.meta.url));
+const NLS_MESSAGES = join(dirname(BUNDLE), "../../../../nls.messages.json");
 
 /** The one-byte frames the bundle exchanges before the call protocol. */
 const READY = 2;
@@ -56,6 +58,10 @@ if (!existsSync(BUNDLE)) {
   console.error(`no worker bundle at ${BUNDLE}`);
   process.exit(1);
 }
+if (!existsSync(NLS_MESSAGES)) {
+  console.error(`no NLS messages at ${NLS_MESSAGES}`);
+  process.exit(1);
+}
 
 const host = await build({
   entryPoints: [PAGE],
@@ -68,6 +74,7 @@ const host = await build({
 });
 const hostScript = host.outputFiles[0].text;
 const workerScript = await readFile(BUNDLE);
+const nlsMessages = await readFile(NLS_MESSAGES);
 
 const routes = new Map([
   [
@@ -79,6 +86,7 @@ const routes = new Map([
   ],
   ["/host.js", ["text/javascript", hostScript]],
   ["/worker.js", ["text/javascript", workerScript]],
+  ["/nls.messages.json", ["application/json", nlsMessages]],
 ]);
 
 const server = createServer((request, response) => {

@@ -1,4 +1,4 @@
-import { Button, Checkbox, Icon, Input } from "@ttyx/ui-kit";
+import { Button, Icon, Input, Tab, Tabs } from "@ttyx/ui-kit";
 import {
   useCallback,
   useEffect,
@@ -8,77 +8,34 @@ import {
 } from "react";
 
 import { appExtensionHosts } from "../../../../extensionHost/appHosts";
-import {
-  extensionHostBuiltinRoot,
-  extensionHostExtensionsRoot,
-  loadExtensionHostFlag,
-} from "../../../../extensionHost/hostSessions";
+import { loadExtensionHostFlag } from "../../../../extensionHost/hostSessions";
 import {
   fetchGallerySearch,
   type GalleryEntry,
   type GalleryPage,
   galleryIconUrl,
-  installExtension,
-  uninstallExtension,
 } from "../../../../utils/vscodeGalleryApi";
 import {
   EmptyState,
   ErrorBanner,
   StatusPill,
 } from "../../../common/primitives";
-import { type ExtensionRoots, extensionDisplay } from "./extensionDisplay";
-
-/** What the hosts know, as this view reads it. */
-type HostsState = ReturnType<ReturnType<typeof appExtensionHosts>["state"]>;
+import { CompatibleView } from "./CompatibleView";
+import { installedVersions } from "./installedVersions";
+import { type Mutation, useExtensionMutation } from "./useExtensionMutation";
 
 const PAGE_SIZE = 25;
 
-type Mutation = "install" | "remove";
+/** What the marketplace lists: the registry's own rows, and the catalog. */
+const TABS = [
+  { value: "registry", label: "全部" },
+  { value: "compatible", label: "兼容插件" },
+] as const;
 
-/** The roots the resource route serves extension files from. */
-const roots = (): ExtensionRoots => ({
-  extensionsRoot: extensionHostExtensionsRoot(),
-  builtinRoot: extensionHostBuiltinRoot(),
-});
+type MarketplaceTab = (typeof TABS)[number]["value"];
 
 function reasonOf(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
-}
-
-/**
- * What a row can say about running the extension, read from its manifest:
- * whether ttyx's host would run it, and whether its engine range covers the
- * runtime. An unreadable manifest leaves both unknown rather than guessed.
- */
-function factsText(entry: GalleryEntry): string {
-  const runs =
-    entry.runnable === true
-      ? "Runs in ttyx"
-      : entry.runnable === false
-        ? "Does not run in ttyx"
-        : "Whether it runs in ttyx is unknown";
-  if (entry.compatible === false)
-    return `${runs} · not compatible with this runtime`;
-  if (entry.compatible === null) return `${runs} · compatibility unknown`;
-  return runs;
-}
-
-/** The installed extensions the hosts' own scan reported, by identifier. */
-function installedVersions(
-  partition: HostsState["partition"],
-): Map<string, string> {
-  const versions = new Map<string, string>();
-  if (partition === null) return versions;
-  const descriptions = [
-    ...partition.worker,
-    ...partition.node,
-    ...partition.unhosted.map((entry) => entry.description),
-  ];
-  for (const description of descriptions) {
-    const display = extensionDisplay(description, roots());
-    if (display.id !== "") versions.set(display.id, display.version);
-  }
-  return versions;
 }
 
 function MarketplaceRow({
@@ -137,12 +94,6 @@ function MarketplaceRow({
           {entry.verified ? " · verified" : ""} ·{" "}
           {entry.version ?? "unknown version"}
         </span>
-        <span
-          className="ttyd-settings__item-meta"
-          data-testid={`marketplace-facts-${entry.id}`}
-        >
-          {factsText(entry)}
-        </span>
         {failure === undefined ? null : (
           <span role="alert" data-testid={`marketplace-error-${entry.id}`}>
             <ErrorBanner message={failure} />
@@ -182,12 +133,8 @@ function MarketplaceRow({
   );
 }
 
-/**
- * Settings → Extensions → Marketplace: VS Code-native live search bar,
- * runnable filter chip toggle, card rows with install/update/remove, and
- * sticky pagination footer. Preserves all existing test IDs and contracts.
- */
-export function MarketplaceView() {
+/** The registry's own rows: live search, install/update/remove, pagination. */
+function RegistryView() {
   const hosts = appExtensionHosts();
   const state = useSyncExternalStore(hosts.subscribe, hosts.state, hosts.state);
   const [query, setQuery] = useState("");
@@ -196,10 +143,7 @@ export function MarketplaceView() {
     "loading",
   );
   const [unavailable, setUnavailable] = useState<string | null>(null);
-  const [onlyRunnable, setOnlyRunnable] = useState(true);
-  const [pending, setPending] = useState<Record<string, Mutation>>({});
-  const [failures, setFailures] = useState<Record<string, string>>({});
-  const [hosted, setHosted] = useState<boolean | null>(null);
+  const { pending, failures, mutate } = useExtensionMutation(hosts);
 
   const load = useCallback(async (nextQuery: string, nextOffset: number) => {
     setStatus("loading");
@@ -219,61 +163,16 @@ export function MarketplaceView() {
     void load("", 0);
   }, [load]);
 
-  useEffect(() => {
-    void loadExtensionHostFlag().then(setHosted);
-  }, []);
-
   const installed = useMemo(
     () => installedVersions(state.partition),
     [state.partition],
   );
 
-  const mutate = useCallback(
-    async (entry: GalleryEntry, mutation: Mutation) => {
-      setPending((current) => ({ ...current, [entry.id]: mutation }));
-      setFailures((current) => {
-        const next = { ...current };
-        delete next[entry.id];
-        return next;
-      });
-      try {
-        const answered =
-          mutation === "remove"
-            ? await uninstallExtension(entry.id)
-            : await installExtension(entry.id, entry.version ?? undefined);
-        const failed = answered.results.find((result) => !result.ok);
-        if (failed !== undefined) {
-          setFailures((current) => ({
-            ...current,
-            [entry.id]: failed.error ?? "the extension could not be changed",
-          }));
-          return;
-        }
-        // What the hosts run describes the installed set after the mutation.
-        await hosts.rebootstrap();
-      } catch (error) {
-        setFailures((current) => ({ ...current, [entry.id]: reasonOf(error) }));
-      } finally {
-        setPending((current) => {
-          const next = { ...current };
-          delete next[entry.id];
-          return next;
-        });
-      }
-    },
-    [hosts],
-  );
-
   const rows = page?.extensions ?? [];
-  const visible = rows.filter(
-    (entry) => !onlyRunnable || entry.runnable !== false,
-  );
-  const nothingRunnable =
-    onlyRunnable && rows.length > 0 && visible.length === 0;
   const offset = page?.offset ?? 0;
 
   return (
-    <div className="proto-marketplace" data-testid="marketplace">
+    <>
       <div className="proto-marketplace__toolbar">
         <form
           className="proto-marketplace__search-form"
@@ -317,41 +216,7 @@ export function MarketplaceView() {
             Search
           </Button>
         </form>
-
-        <label className="proto-marketplace__filter-chip">
-          <Checkbox
-            checked={onlyRunnable}
-            onChange={setOnlyRunnable}
-            ariaLabel="Only what runs in ttyx"
-            iconClassName="size-3"
-          />
-          <span data-testid="marketplace-filter-toggle">
-            Only what runs in ttyx
-          </span>
-          <input
-            type="checkbox"
-            className="sr-only"
-            tabIndex={-1}
-            aria-hidden="true"
-            data-testid="marketplace-filter"
-            checked={onlyRunnable}
-            onChange={(event) => setOnlyRunnable(event.target.checked)}
-          />
-        </label>
       </div>
-
-      {hosted === false ? (
-        <div
-          className="proto-marketplace__banner"
-          data-testid="marketplace-not-hosted"
-        >
-          <StatusPill tone="muted" label="Host off" />
-          <span className="ttyd-settings__hint">
-            The browser extension host is off on this server, so an installed
-            extension is listed but not hosted.
-          </span>
-        </div>
-      ) : null}
 
       {status === "unavailable" ? (
         <div
@@ -377,23 +242,7 @@ export function MarketplaceView() {
         <p className="ttyd-settings__hint" data-testid="marketplace-loading">
           Loading the gallery…
         </p>
-      ) : nothingRunnable ? (
-        <div data-testid="marketplace-none-runnable">
-          <EmptyState
-            title="No result on this page can run in ttyx."
-            detail="Turn off the runnable filter to view every registry result."
-            action={
-              <Button
-                size="sm"
-                variant="secondary"
-                onClick={() => setOnlyRunnable(false)}
-              >
-                Show every result
-              </Button>
-            }
-          />
-        </div>
-      ) : visible.length === 0 ? (
+      ) : rows.length === 0 ? (
         <div data-testid="marketplace-empty">
           <EmptyState
             title="No extensions found"
@@ -402,14 +251,16 @@ export function MarketplaceView() {
         </div>
       ) : (
         <ul className="ttyd-settings__list proto-ext__list proto-marketplace__list">
-          {visible.map((entry) => (
+          {rows.map((entry) => (
             <MarketplaceRow
               key={entry.id}
               entry={entry}
               installedVersion={installed.get(entry.id)}
               pending={pending[entry.id]}
               failure={failures[entry.id]}
-              onMutate={(target, mutation) => void mutate(target, mutation)}
+              onMutate={(target, mutation) =>
+                void mutate(target.id, target.version ?? undefined, mutation)
+              }
             />
           ))}
         </ul>
@@ -442,6 +293,77 @@ export function MarketplaceView() {
           </Button>
         </div>
       ) : null}
+    </>
+  );
+}
+
+/**
+ * Settings → Extensions → Marketplace: the registry's rows under one tab and
+ * the extensions ttyx is known to run under the other.
+ */
+export function MarketplaceView() {
+  const [tab, setTab] = useState<MarketplaceTab>("registry");
+  const [hosted, setHosted] = useState<boolean | null>(null);
+
+  useEffect(() => {
+    void loadExtensionHostFlag().then(setHosted);
+  }, []);
+
+  return (
+    <div className="proto-marketplace" data-testid="marketplace">
+      <div className="proto-ext__segmented">
+        <Tabs
+          value={tab}
+          onValueChange={(value) =>
+            setTab(value === "compatible" ? "compatible" : "registry")
+          }
+          aria-label="Marketplace views"
+        >
+          {TABS.map(({ value, label }) => (
+            <Tab
+              key={value}
+              id={`marketplace-tab-${value}`}
+              value={value}
+              aria-controls={`marketplace-panel-${value}`}
+            >
+              {label}
+            </Tab>
+          ))}
+        </Tabs>
+      </div>
+
+      {hosted === false ? (
+        <div
+          className="proto-marketplace__banner"
+          data-testid="marketplace-not-hosted"
+        >
+          <StatusPill tone="muted" label="Host off" />
+          <span className="ttyd-settings__hint">
+            The browser extension host is off on this server, so an installed
+            extension is listed but not hosted.
+          </span>
+        </div>
+      ) : null}
+
+      {tab === "compatible" ? (
+        <div
+          role="tabpanel"
+          id="marketplace-panel-compatible"
+          aria-labelledby="marketplace-tab-compatible"
+          data-testid="marketplace-panel-compatible"
+        >
+          <CompatibleView />
+        </div>
+      ) : (
+        <div
+          role="tabpanel"
+          id="marketplace-panel-registry"
+          aria-labelledby="marketplace-tab-registry"
+          data-testid="marketplace-panel-registry"
+        >
+          <RegistryView />
+        </div>
+      )}
     </div>
   );
 }

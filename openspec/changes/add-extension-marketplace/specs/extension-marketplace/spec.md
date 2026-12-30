@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Lets a user browse an extension registry's gallery from inside ttyx and install, update or remove an extension in a single action, with every row reporting whether ttyx can run what the registry offers.
+Lets a user browse an extension registry's gallery from inside ttyx and install, update or remove an extension in a single action, with a second tab listing the extensions ttyx is known to run.
 
 ## ADDED Requirements
 
@@ -29,49 +29,6 @@ The system SHALL list extensions from the configured registry's gallery, default
 
 - **WHEN** the registry's base URL is configured to another host
 - **THEN** the gallery lists extensions from that host and not from the default registry
-
-### Requirement: A row reports whether ttyx can run the extension
-
-Each listed extension SHALL report whether ttyx can run it, decided by whether its manifest declares a browser entry point — the rule the app's own host applies — and SHALL report whether its declared engine range covers the runtime ttyx hosts. A manifest that cannot be read SHALL be reported as unknown.
-
-#### Scenario: A browser entry point means ttyx can run it
-
-- **WHEN** a listed extension's manifest declares a browser entry point
-- **THEN** its row reports that ttyx can run it
-
-#### Scenario: No browser entry point means ttyx cannot run it
-
-- **WHEN** a listed extension's manifest declares no browser entry point
-- **THEN** its row reports that ttyx cannot run it
-
-#### Scenario: An engine range the runtime does not satisfy
-
-- **WHEN** a listed extension's manifest declares an engine range the hosted runtime does not satisfy
-- **THEN** its row reports the extension as incompatible with the runtime
-
-#### Scenario: An unreadable manifest is unknown
-
-- **WHEN** a listed extension's manifest cannot be read
-- **THEN** its row reports that whether ttyx can run it is unknown, and not that it can
-
-### Requirement: The gallery can be narrowed to what ttyx can run
-
-The gallery SHALL offer a filter that hides the listed extensions ttyx cannot run, and SHALL apply that filter by default. The filter SHALL be switchable, and switching it off SHALL show every listed extension.
-
-#### Scenario: The default hides what ttyx cannot run
-
-- **WHEN** the gallery lists results and the filter is on
-- **THEN** rows for extensions ttyx cannot run are not shown, and rows whose runnability is unknown are shown
-
-#### Scenario: Switching the filter off shows everything
-
-- **WHEN** the user switches the filter off
-- **THEN** every listed extension is shown, including those ttyx cannot run
-
-#### Scenario: A gallery with nothing runnable says so
-
-- **WHEN** the filter is on and no listed extension can run in ttyx
-- **THEN** the gallery reports that no result can run in ttyx and offers to show every result
 
 ### Requirement: A row shows the publisher verification the registry reports
 
@@ -100,6 +57,20 @@ Each listed extension SHALL report whether it is installed and at which version,
 
 - **WHEN** a listed extension is absent from the scan
 - **THEN** its row reports it as not installed and offers installation
+
+### Requirement: The compatible tab lists the curated catalog
+
+A second tab of the marketplace SHALL list the extensions from the curated catalog at `packages/vscode/extension.json`, keyed by host kind and `publisher.name`, and each row SHALL offer install or removal by its identifier. A row SHALL report the declared version range as text only; the install SHALL resolve to the registry's latest version, and the declared range SHALL NOT be parsed or enforced. Whether a catalog extension is listed as installed SHALL come from the hosts' own scan, the same state the registry tab reads.
+
+#### Scenario: The catalog tab lists the known extensions
+
+- **WHEN** the user switches to the catalog tab
+- **THEN** the tab lists each catalog entry with its publisher, its declared version range, and install or removal by identifier
+
+#### Scenario: A catalog row's installed state follows the scan
+
+- **WHEN** the hosts' scan reports a catalog extension installed
+- **THEN** its row reports it as installed and offers removal, whatever range the catalog declares
 
 ### Requirement: An extension is installed in one action
 

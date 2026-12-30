@@ -1,9 +1,8 @@
 /**
- * The launcher's gallery routes: what the configured registry lists, what a
- * row can say about running it, the icons a row shows, and the install and
- * removal a row's action runs. A request never carries a URL — only a query,
- * an identifier or a registry-relative path — so the registry stays the
- * single place the launcher reaches out to.
+ * The launcher's gallery routes: what the configured registry lists, the icons
+ * a row shows, and the install and removal a row's action runs. A request never
+ * carries a URL — only a query, an identifier or a registry-relative path — so
+ * the registry stays the single place the launcher reaches out to.
  */
 import type { IncomingMessage, ServerResponse } from "node:http";
 
@@ -12,11 +11,6 @@ import {
   removeArchive,
   type DownloadedArchive,
 } from "./download.js";
-import {
-  factsFromManifest,
-  UNKNOWN_FACTS,
-  type ExtensionFacts,
-} from "./facts.js";
 import {
   identifierOf,
   versionOf,
@@ -33,22 +27,17 @@ import {
 
 export { GalleryError, Registry } from "./registry.js";
 export type { RegistryDetail, RegistryRow, SearchPage } from "./registry.js";
-export { engineCovers } from "./engine.js";
-export { factsFromManifest, UNKNOWN_FACTS } from "./facts.js";
-export type { ExtensionFacts } from "./facts.js";
 
 export interface GalleryOptions {
   /** `null` when no registry is configured; every route then reports it. */
   readonly registry: Registry | null;
-  /** The runtime version rows are checked against; `null` when unreadable. */
-  readonly runtimeVersion: string | null;
   /** Where the runtime's management connection is, for install and removal. */
   readonly runtime: RuntimeAddress;
   /** Where an archive is downloaded before the runtime installs it. */
   readonly cacheDirectory: string;
 }
 
-export interface GalleryEntry extends ExtensionFacts {
+export interface GalleryEntry {
   readonly id: string;
   readonly namespace: string;
   readonly name: string;
@@ -75,7 +64,7 @@ export interface GalleryOutcome {
   readonly error?: string;
 }
 
-/** A page reads one manifest per row; six at a time keeps a page responsive. */
+/** A page reads one detail per row; six at a time keeps a page responsive. */
 const CONCURRENCY = 6;
 const SORTS = new Set(["relevance", "downloadCount", "rating", "timestamp"]);
 const MAX_BODY_BYTES = 64 * 1024;
@@ -90,11 +79,7 @@ function reasonOf(error: unknown): string {
   return String((error as Error | null)?.message ?? error).slice(0, 300);
 }
 
-function entry(
-  source: RegistryRow,
-  facts: ExtensionFacts,
-  detail?: RegistryDetail,
-): GalleryEntry {
+function entry(source: RegistryRow, detail?: RegistryDetail): GalleryEntry {
   return {
     id: source.id,
     namespace: source.namespace,
@@ -113,7 +98,6 @@ function entry(
     license: detail?.license ?? null,
     categories: detail?.categories ?? [],
     tags: detail?.tags ?? [],
-    ...facts,
   };
 }
 
@@ -247,15 +231,10 @@ async function answerSearch(
           row.name,
           row.version ?? undefined,
         );
-        const manifest = await registry.manifestOf(detail);
-        return entry(
-          detail,
-          factsFromManifest(manifest, options.runtimeVersion),
-          detail,
-        );
+        return entry(detail, detail);
       } catch {
-        // A row whose detail cannot be read still lists; its facts are unknown.
-        return entry(row, UNKNOWN_FACTS);
+        // A row whose detail cannot be read still lists, from the search row.
+        return entry(row);
       }
     },
   );
@@ -284,14 +263,9 @@ async function answerDetail(
     .slice(2)
     .map((segment) => decodeURIComponent(segment));
   const detail = await registry.detail(namespace, name, version);
-  const manifest = await registry.manifestOf(detail);
   writeJson(res, 200, {
     registry: registry.label,
-    extension: entry(
-      detail,
-      factsFromManifest(manifest, options.runtimeVersion),
-      detail,
-    ),
+    extension: entry(detail, detail),
   });
 }
 

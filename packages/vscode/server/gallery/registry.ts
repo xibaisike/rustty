@@ -264,8 +264,9 @@ export class Registry {
   }
 
   /**
-   * The extension's own manifest, or `null` when it cannot be read — a row
-   * whose facts are unknown is better than a row that guesses them.
+   * The extension's own manifest, or `null` when it cannot be read — an
+   * install that cannot read the dependencies an extension declares is
+   * refused rather than guessed at.
    */
   async manifestOf(
     detail: RegistryDetail,

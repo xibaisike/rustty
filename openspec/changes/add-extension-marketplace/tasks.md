@@ -10,7 +10,7 @@
 ## 2. Launcher: registry client and gallery routes
 
 - [x] 2.1 Implement a registry client in `packages/vscode/server` for search, detail, manifest and icon reads against a configurable base URL, following the registry's CDN redirects and caching manifests per identifier and version, and verify unit tests cover a parsed search row, a parsed detail, a manifest read and a followed redirect
-- [x] 2.2 Compute runnability — a declared `browser` entry point — and engine compatibility against the runtime version the launcher loads, and carry both in the gallery responses, and verify unit tests cover a browser-entry manifest, a main-only manifest, an unsatisfied engine range, and an unreadable manifest reported as unknown
+- [x] 2.2 Add the curated catalog `packages/vscode/extension.json` and the package's `./extension.json` export so the app imports it as JSON, and verify tests cover a browser-kind mapping carrying a declared version range and an empty catalog
 - [x] 2.3 Add launcher routes for gallery search, extension detail and icon bytes, each refusing a location or path that leaves the configured registry, and verify tests cover a foreign host, an absolute icon path, and that answering a gallery request opens no extension-host connection
 - [x] 2.4 Document the gallery routes and their payloads in `packages/vscode/EXTENSION-HOST-METADATA.md` and verify the documented paths match the routes
 
@@ -31,15 +31,15 @@
 ## 5. App: marketplace view
 
 - [x] 5.1 Add a typed client for the gallery and mutation routes beside `packages/app/src/utils/vscodeApi.ts`, with shape guards and a typed error, and verify unit tests cover a parsed search page, a parsed detail, and an error envelope
-- [x] 5.2 Add the marketplace view beside the existing Extensions section, with the installed and marketplace views, search, paging, and a row showing name, publisher, version, verification mark, runnability and one action, and verify a component test asserts the row's fields and that the installed view is active when the section opens
-- [x] 5.3 Implement the default runnability filter with its toggle and the state that reports when no result can run in ttyx, and verify component tests cover the filter on, the filter off, and an all-unrunnable page
+- [x] 5.2 Add the marketplace view beside the existing Extensions section, with the installed and marketplace views, search, paging, and a row showing name, publisher, version, verification mark and one action, and verify a component test asserts the row's fields and that the installed view is active when the section opens
+- [x] 5.3 Add the 兼容插件 sub-tab under Marketplace, list the catalog's extensions by identifier with their declared version range shown as text, offer install for a not-installed catalog entry and removal for one the hosts' scan reports installed, and show an empty state when the catalog holds nothing, and verify component tests cover each
 - [x] 5.4 Implement the row's action states — install, remove, update, in progress, and a reported failure including a refused removal — and verify component tests cover each, including that a row in progress offers no second action
 - [x] 5.5 Re-bootstrap the extension hosts when a mutation resolves and not when it fails, and verify a test asserts that a successful install ends the sessions and re-fetches the scan while a failed one leaves them running
 - [x] 5.6 Render the unavailable state with a retry when the registry cannot be reached, and the not-hosted note when the extension-host opt-in is off, and verify component tests cover both
 
 ## 6. Integration checks
 
-- [ ] 6.1 Install a browser-kind extension from the registry through the app against a running ttyx server, and verify it appears in the installed list, is hosted by the browser worker, and the VS Code server pid is unchanged
+- [ ] 6.1 Install a browser-kind extension from the catalog through the app against a running ttyx server, and verify it appears in the installed list, is hosted by the browser worker, and the VS Code server pid is unchanged
 - [ ] 6.2 Remove that extension and verify it leaves the installed list, that no session is initialized with it, and that its stored data survives a reinstall
 - [ ] 6.3 Verify the operator `.vsix` path and the existing language session behave as before with the marketplace in place, and that a stopped or unconfigured VS Code server reports a reason on every marketplace route
 

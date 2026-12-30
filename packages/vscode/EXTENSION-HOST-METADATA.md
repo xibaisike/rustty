@@ -266,9 +266,10 @@ any more.
 |---|---|
 | `GET {base}/api/vscode/ext/*path` | One file of one installed extension |
 | `GET {base}/api/vscode/ext-host/extensionHostWorkerMain.js` | The shipped worker bundle |
+| `GET {base}/api/vscode/ext-host/nls.messages.json` | The localized messages the worker bundle reads while it evaluates |
 
-`{base}` is ttyx's base path (`""` or `/mounted`). Both routes sit behind the
-same HTTP Basic credential as ttyx's management routes, and every served
+`{base}` is ttyx's base path (`""` or `/mounted`). All three routes sit behind
+the same HTTP Basic credential as ttyx's management routes, and every served
 response carries `Cache-Control: private`.
 
 ### Path shape
@@ -301,8 +302,8 @@ session to a worker's own requests, so the worker adapter installs a
 credential-carrying `fetch`
 (`packages/extension-host/src/session/credential-fetch.ts`) that adds the
 page's `Authorization` header to requests for ttyx's origin and leaves every
-other origin untouched; the worker bundle is loaded through that fetch for the
-same reason.
+other origin untouched; the worker bundle and its NLS messages are loaded
+through that fetch for the same reason.
 
 ### Confinement
 
@@ -322,12 +323,16 @@ same reason.
 `out/vs/workbench/api/worker/extensionHostWorkerMain.js` from the runtime
 package the configured VS Code launcher lives in, and answers `404` when no
 launcher is configured or the file is missing.
+`{base}/api/vscode/ext-host/nls.messages.json` serves `out/nls.messages.json`
+from the same package; the worker bootstrap fetches it before importing the
+bundle so the bundle's numeric message lookups resolve during evaluation.
 
 Verification: `cargo test vscode::resources` covers traversal, an encoded
 traversal, a symbolic link escaping the directory, a non-installed directory,
 a marked path served from the root it names, a marked path leaving that root,
-an unauthenticated request, serving with the opt-in off, and the inventory and
-sync routes still answering next to the wildcard;
+an unauthenticated request, serving with the opt-in off, serving the worker
+bundle and its NLS messages, and the inventory and sync routes still answering
+next to the wildcard;
 `packages/extension-host/scripts/verify-extension-resource.mjs` runs the
 shipped bundle against a server started with the flag and asserts that an
 installed extension's code was fetched through the route and ran.
@@ -469,11 +474,7 @@ launcher's routes never answer, which becomes `502`.
       "deprecated": false,
       "license": "EPL-2.0",
       "categories": ["Programming Languages"],
-      "tags": ["java"],
-      "runnable": false,
-      "compatible": true,
-      "engineRange": "^1.106.0",
-      "dependencies": ["redhat.vscode-xml"]
+      "tags": ["java"]
     }
   ]
 }
@@ -483,21 +484,9 @@ The detail route answers `{ "registry": …, "extension": { … } }` with the sa
 entry shape. An entry never carries the archive's location: a client installs by
 identifier, and the launcher resolves the download itself.
 
-The three facts at the end of an entry are read from the extension's own
-manifest, which the registry serves beside the archive:
-
-- `runnable` is `true` when the manifest declares a `browser` entry point — the
-  rule ttyx's own host applies — `false` when it declares none, and `null` when
-  the manifest could not be read.
-- `compatible` is `true` when the manifest declares no `engines.vscode` or
-  declares a range that covers the runtime version (the version in the runtime's
-  `product.json`), `false` when the range does not, and `null` when either side
-  cannot be read.
-- `dependencies` is the manifest's `extensionDependencies`.
-
-A search row whose detail the registry does not answer is still listed, with
-unknown facts. Manifests are cached per identifier and version, so a row asked
-for twice costs one read.
+A search row whose detail the registry does not answer is still listed, from
+the search row alone. Details are cached per identifier and version, so a row
+asked for twice costs one read.
 
 ### Confinement
 
@@ -532,12 +521,10 @@ configured base path are all refused. Answers are capped — 4 MiB for JSON and
 Every failure is `{ "error": …, "message": … }`. JSON answers carry
 `Cache-Control: no-store`; an icon carries `Cache-Control: private, max-age=3600`.
 
-Verification: `server/tests/gallery-routes.test.mjs` asserts the payloads, the
-facts for a browser entry, a main-only extension, an unsatisfied engine range
-and an unreadable manifest, the icon refusals, and that answering a gallery
-request opens no extension-host connection; `server/tests/gallery-registry.test.mjs`
-covers the client itself, including a followed redirect and the confinement;
-`server/tests/gallery-engine.test.mjs` covers the engine ranges.
+Verification: `server/tests/gallery-routes.test.mjs` asserts the payloads, a
+row the registry has no detail for, the icon refusals, and that answering a
+gallery request opens no extension-host connection; `server/tests/gallery-registry.test.mjs`
+covers the client itself, including a followed redirect and the confinement.
 ## 14. Extension install and removal routes
 
 Added by change `add-extension-marketplace`. The two mutations run through the

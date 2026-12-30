@@ -29,6 +29,11 @@ struct MutationBody {
     version: Option<String>,
 }
 
+#[derive(Deserialize)]
+struct HostOptInBody {
+    enabled: bool,
+}
+
 /// A request body a client sends to a mutation is bounded before it is read.
 const BODY_LIMIT: usize = 64 * 1024;
 
@@ -55,9 +60,14 @@ pub(crate) fn router() -> Router<AppState> {
             "/ext-host/extensionHostWorkerMain.js",
             get(super::resources::worker_bundle),
         )
+        .route(
+            "/ext-host/nls.messages.json",
+            get(super::resources::nls_messages),
+        )
         .route("/restart", post(restart))
         .route("/start", post(start))
         .route("/stop", post(stop))
+        .route("/browser-extension-host", post(set_browser_extension_host))
 }
 
 async fn status(State(state): State<AppState>) -> Response {
@@ -233,6 +243,49 @@ async fn start(State(state): State<AppState>) -> Response {
 
 async fn stop(State(state): State<AppState>) -> Response {
     match state.vscode.stop_server().await {
+        Ok(status) => Json(status).into_response(),
+        Err(message) => error(message),
+    }
+}
+
+fn bad_request(message: String) -> Response {
+    (
+        StatusCode::BAD_REQUEST,
+        Json(json!({ "error": "bad_request", "message": super::bounded(message) })),
+    )
+        .into_response()
+}
+
+/// Turn ttyx's browser extension host on or off. The choice is stored before
+/// it is applied, so a server that restarts keeps it, and the answer is the
+/// status as it stands after the change.
+async fn set_browser_extension_host(State(state): State<AppState>, body: Bytes) -> Response {
+    if body.len() > BODY_LIMIT {
+        return refusal(super::gallery::Failure::body_too_large());
+    }
+    let parsed: HostOptInBody = match serde_json::from_slice(&body) {
+        Ok(parsed) => parsed,
+        Err(error) => {
+            return bad_request(format!(
+                "the request must name `enabled` as a boolean: {error}"
+            ))
+        }
+    };
+    if let Err(message) = super::host_opt_in::write(&state.config, parsed.enabled).await {
+        return (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            Json(json!({
+                "error": "host_opt_in_not_stored",
+                "message": super::bounded(message),
+            })),
+        )
+            .into_response();
+    }
+    match state
+        .vscode
+        .set_browser_extension_host(parsed.enabled)
+        .await
+    {
         Ok(status) => Json(status).into_response(),
         Err(message) => error(message),
     }

@@ -23,8 +23,7 @@ class FakeProcess extends EventEmitter {
   };
 }
 
-// The engine ranges are read against the runtime the launcher loads, which is
-// pinned at 1.151.0.
+// The manifests the registry serves for the extensions it has a detail for.
 const MANIFESTS = {
   "acme.browser": {
     name: "browser",
@@ -199,7 +198,7 @@ async function launcher(t, extra = []) {
   return { port: server.server.address().port, fixture, delegated };
 }
 
-test("search answers the registry's rows with what ttyx can run", async (t) => {
+test("search answers the registry's rows", async (t) => {
   const upstream = await registry(t);
   const { port } = await launcher(t, ["--gallery-url", upstream.url]);
 
@@ -220,27 +219,15 @@ test("search answers the registry's rows with what ttyx can run", async (t) => {
   assert.equal(browser.version, "1.0.0");
   assert.equal(browser.verified, true);
   assert.equal(browser.iconPath, "/api/acme/browser/1.0.0/file/icon.png");
-  assert.equal(browser.runnable, true, "a browser entry point runs in the worker");
-  assert.equal(browser.compatible, true);
-  assert.equal(browser.engineRange, "^1.100.0");
+  assert.equal(browser.license, "MIT");
+  assert.deepEqual(browser.categories, ["Other"]);
 
-  assert.equal(byId.get("acme.node").runnable, false, "a main-only extension does not");
   assert.equal(byId.get("acme.node").verified, false);
-  assert.equal(byId.get("acme.future").compatible, false);
-  assert.deepEqual(byId.get("acme.deps").dependencies, ["acme.node"]);
-  assert.equal(
-    byId.get("acme.nomanifest").runnable,
-    null,
-    "a manifest that cannot be read leaves the row unknown",
-  );
-  assert.equal(
-    byId.get("acme.gone").runnable,
-    null,
-    "a detail the registry does not answer leaves the row unknown",
-  );
+  assert.ok(byId.get("acme.gone"), "a detail the registry does not answer still lists");
+  assert.equal(byId.get("acme.gone").version, "1.0.0");
 });
 
-test("detail answers one extension with its facts and dependencies", async (t) => {
+test("detail answers one extension", async (t) => {
   const upstream = await registry(t);
   const { port } = await launcher(t, ["--gallery-url", upstream.url]);
 
@@ -254,8 +241,6 @@ test("detail answers one extension with its facts and dependencies", async (t) =
   assert.equal(payload.extension.id, "acme.deps");
   assert.equal(payload.extension.publisherDisplayName, "Acme");
   assert.equal(payload.extension.license, "MIT");
-  assert.equal(payload.extension.runnable, true);
-  assert.deepEqual(payload.extension.dependencies, ["acme.node"]);
 });
 
 test("the icon route serves the registry's bytes and refuses a path off it", async (t) => {

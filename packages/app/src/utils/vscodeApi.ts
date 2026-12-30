@@ -205,3 +205,22 @@ export function startVscodeServer(): Promise<VscodeStatus> {
 export function stopVscodeServer(): Promise<VscodeStatus> {
   return request("/stop", { method: "POST" }, parseVscodeStatus);
 }
+
+/**
+ * Turn ttyx's browser extension host on or off. The server stores the choice
+ * and restarts a running VS Code server so the pipe listener follows it; the
+ * answer is the status as it stands after the change.
+ */
+export function setBrowserExtensionHost(
+  enabled: boolean,
+): Promise<VscodeStatus> {
+  return request(
+    "/browser-extension-host",
+    {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ enabled }),
+    },
+    parseVscodeStatus,
+  );
+}

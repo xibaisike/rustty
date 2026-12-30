@@ -472,17 +472,17 @@ importers:
         version: 3.3.1
     optionalDependencies:
       '@rustty/vscode-server-worker-darwin-arm64':
-        specifier: 1.151.1-darwin-arm64
-        version: 1.151.1-darwin-arm64(@xterm/xterm@6.1.0-beta.340)(supports-color@7.1.0)(tslib@2.9.1)
+        specifier: 1.151.2
+        version: 1.151.2(@xterm/xterm@6.1.0-beta.340)(supports-color@7.1.0)(tslib@2.9.1)
       '@rustty/vscode-server-worker-darwin-x64':
-        specifier: 1.151.1-darwin-x64
-        version: 1.151.1-darwin-x64(@xterm/xterm@6.1.0-beta.340)(supports-color@7.1.0)(tslib@2.9.1)
+        specifier: 1.151.2
+        version: 1.151.2(@xterm/xterm@6.1.0-beta.340)(supports-color@7.1.0)(tslib@2.9.1)
       '@rustty/vscode-server-worker-linux-x64':
-        specifier: 1.151.1-linux-x64
-        version: 1.151.1-linux-x64(@xterm/xterm@6.1.0-beta.340)(supports-color@7.1.0)(tslib@2.9.1)
+        specifier: 1.151.2
+        version: 1.151.2(@xterm/xterm@6.1.0-beta.340)(supports-color@7.1.0)(tslib@2.9.1)
       '@rustty/vscode-server-worker-win32-x64':
-        specifier: 1.151.1-win32-x64
-        version: 1.151.1-win32-x64(@xterm/xterm@6.1.0-beta.340)(supports-color@7.1.0)(tslib@2.9.1)
+        specifier: 1.151.2
+        version: 1.151.2(@xterm/xterm@6.1.0-beta.340)(supports-color@7.1.0)(tslib@2.9.1)
 
   packages/vscode-protocol:
     devDependencies:
@@ -2039,29 +2039,29 @@ packages:
     cpu: [x64]
     os: [win32]
 
-  '@rustty/vscode-server-worker-darwin-arm64@1.151.1-darwin-arm64':
-    resolution: {integrity: sha512-r8LzEYswf5UcUr78IAZKjNTNxrOaT4RY2zfpLAmY1LP4LEZN15p/33ju2xwKSiaB94v0UDOts9kd9qkBHdJNCg==}
+  '@rustty/vscode-server-worker-darwin-arm64@1.151.2':
+    resolution: {integrity: sha512-g9W+kGw9wmZQgW33wwLh9oh+ov2EtnrNzq1PVUSTBzHrw7t9aBZTI4qfEVki3DHd9TNguCOH7uBG7ubxWBljIg==}
     engines: {node: 24.x}
     cpu: [arm64]
     os: [darwin]
     hasBin: true
 
-  '@rustty/vscode-server-worker-darwin-x64@1.151.1-darwin-x64':
-    resolution: {integrity: sha512-yblBONKzBMZwjiVQ5FlVXDEGTfHOb6Q3BLnVpih//2MT+ssGWfqgQjQYbEJxx5GVe7Fyf4i+W2qhmEwZNxaRKg==}
+  '@rustty/vscode-server-worker-darwin-x64@1.151.2':
+    resolution: {integrity: sha512-ewgiDJxq8L+3RmT9Tl/aAEa7mZmb1ZPf8jIMTnOXIpcUS+yz7FYNBUar7FZGh1OWOJhxUgLZ1LjR+9YSu+GE8Q==}
     engines: {node: 24.x}
     cpu: [x64]
     os: [darwin]
     hasBin: true
 
-  '@rustty/vscode-server-worker-linux-x64@1.151.1-linux-x64':
-    resolution: {integrity: sha512-8mh8sCuAm/neZYBj9N9ugrapmcD4eQPGtVisDlbG+bLTL0tkl/g8632ezHxAJ9Ivkpc5n897rrYTIoHt5hdNhQ==}
+  '@rustty/vscode-server-worker-linux-x64@1.151.2':
+    resolution: {integrity: sha512-THBoRxQq7mZ2meX9riFzC3tfZj6/peCvsD3brXotgltgx8s4v/BxwUN/dSio5kxnJ+RUv7rM9UZrLcyIWZ7yAA==}
     engines: {node: 24.x}
     cpu: [x64]
     os: [linux]
     hasBin: true
 
-  '@rustty/vscode-server-worker-win32-x64@1.151.1-win32-x64':
-    resolution: {integrity: sha512-1+GhYZeC9O/y3NL7U4NrFci9Ohb+1VLpBXA3GZRSpHZ8gkoUvsOSe6DsJgfdVcVQVeNLhpueDZCH4ENVZCpH2w==}
+  '@rustty/vscode-server-worker-win32-x64@1.151.2':
+    resolution: {integrity: sha512-s9jeSbwv7M41BX8BAoyZSLY8YHM55TEfuTwgBVRpPkoAteP50uGq6Ym8fcwHwT4hbBtO/7xUJKdg5PN2oTmsfQ==}
     engines: {node: 24.x}
     cpu: [x64]
     os: [win32]
@@ -4837,7 +4837,7 @@ snapshots:
   '@rollup/rollup-win32-x64-msvc@4.68.0':
     optional: true
 
-  '@rustty/vscode-server-worker-darwin-arm64@1.151.1-darwin-arm64(@xterm/xterm@6.1.0-beta.340)(supports-color@7.1.0)(tslib@2.9.1)':
+  '@rustty/vscode-server-worker-darwin-arm64@1.151.2(@xterm/xterm@6.1.0-beta.340)(supports-color@7.1.0)(tslib@2.9.1)':
     dependencies:
       '@microsoft/1ds-core-js': 3.2.13(tslib@2.9.1)
       '@microsoft/1ds-post-js': 3.2.13(tslib@2.9.1)
@@ -4924,7 +4924,7 @@ snapshots:
       - tslib
     optional: true
 
-  '@rustty/vscode-server-worker-darwin-x64@1.151.1-darwin-x64(@xterm/xterm@6.1.0-beta.340)(supports-color@7.1.0)(tslib@2.9.1)':
+  '@rustty/vscode-server-worker-darwin-x64@1.151.2(@xterm/xterm@6.1.0-beta.340)(supports-color@7.1.0)(tslib@2.9.1)':
     dependencies:
       '@microsoft/1ds-core-js': 3.2.13(tslib@2.9.1)
       '@microsoft/1ds-post-js': 3.2.13(tslib@2.9.1)
@@ -5011,7 +5011,7 @@ snapshots:
       - tslib
     optional: true
 
-  '@rustty/vscode-server-worker-linux-x64@1.151.1-linux-x64(@xterm/xterm@6.1.0-beta.340)(supports-color@7.1.0)(tslib@2.9.1)':
+  '@rustty/vscode-server-worker-linux-x64@1.151.2(@xterm/xterm@6.1.0-beta.340)(supports-color@7.1.0)(tslib@2.9.1)':
     dependencies:
       '@microsoft/1ds-core-js': 3.2.13(tslib@2.9.1)
       '@microsoft/1ds-post-js': 3.2.13(tslib@2.9.1)
@@ -5098,7 +5098,7 @@ snapshots:
       - tslib
     optional: true
 
-  '@rustty/vscode-server-worker-win32-x64@1.151.1-win32-x64(@xterm/xterm@6.1.0-beta.340)(supports-color@7.1.0)(tslib@2.9.1)':
+  '@rustty/vscode-server-worker-win32-x64@1.151.2(@xterm/xterm@6.1.0-beta.340)(supports-color@7.1.0)(tslib@2.9.1)':
     dependencies:
       '@microsoft/1ds-core-js': 3.2.13(tslib@2.9.1)
       '@microsoft/1ds-post-js': 3.2.13(tslib@2.9.1)

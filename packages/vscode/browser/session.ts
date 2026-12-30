@@ -183,6 +183,19 @@ function joinableLocation(description: unknown): unknown {
   return { ...record, extensionLocation: { ...location, path: `/${path}` } };
 }
 
+const causeMessage = (cause: unknown): string => {
+  if (cause instanceof Error) return cause.message;
+  const record = asObject(cause);
+  if (typeof record?.message === "string" && record.message)
+    return record.message;
+  if (typeof cause === "string") return cause;
+  try {
+    return JSON.stringify(cause) ?? String(cause);
+  } catch {
+    return String(cause);
+  }
+};
+
 /** The dispatch every call reaches, with what the extension host reported. */
 function reporting(
   dispatch: RpcDispatch,
@@ -193,9 +206,11 @@ function reporting(
     const list = Array.isArray(args) ? (args as readonly unknown[]) : [];
     if (method === "$onExtensionActivationError") {
       const identifier = asObject(list[0])?.value;
-      log(`extension ${String(identifier)} failed to activate`);
+      log(
+        `extension ${String(identifier)} failed to activate: ${causeMessage(list[1])}`,
+      );
     } else if (method === "$onUnexpectedError") {
-      log(`unexpected error in ${label}`);
+      log(`unexpected error in ${label}: ${causeMessage(list[0])}`);
     } else if (method === "$logExtensionHostMessage") {
       log(`extension host: ${JSON.stringify(list[0] ?? null)}`);
     }
@@ -239,9 +254,7 @@ export async function startHostSession({
     workspace,
     extensions: extensions.map((description) =>
       joinableLocation(
-        kind === "node"
-          ? absoluteLocation(description, roots)
-          : description,
+        kind === "node" ? absoluteLocation(description, roots) : description,
       ),
     ),
     uiKind: UiKind.Web,

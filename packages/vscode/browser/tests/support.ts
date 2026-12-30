@@ -111,30 +111,36 @@ export interface RecordedCall {
   readonly args: unknown;
 }
 
+export interface AnsweringPeer {
+  readonly calls: RecordedCall[];
+  readonly rpc: Rpc;
+}
+
 /**
  * The extension-host side of a session: it records every call the host makes
  * and answers each one with nothing.
  */
-export function answeringPeer(channel: RpcChannel): RecordedCall[] {
+export function answeringPeer(channel: RpcChannel): AnsweringPeer {
   const calls: RecordedCall[] = [];
-  new Rpc(channel, {
+  const rpc = new Rpc(channel, {
     dispatch: (nid, method, args) => {
       calls.push({ service: NAME_BY_NID[nid] ?? `nid ${nid}`, method, args });
       return undefined;
     },
   });
-  return calls;
+  return { calls, rpc };
 }
 
 export interface WorkerHarness {
   readonly worker: FakeWorker;
   readonly calls: RecordedCall[];
+  readonly rpc: Rpc;
 }
 
 export function workerHarness(): WorkerHarness {
   const worker = new FakeWorker();
-  const calls = answeringPeer(new PortChannel(worker.port, "test worker"));
-  return { worker, calls };
+  const peer = answeringPeer(new PortChannel(worker.port, "test worker"));
+  return { worker, calls: peer.calls, rpc: peer.rpc };
 }
 
 export interface NodeHarness {
@@ -145,7 +151,7 @@ export interface NodeHarness {
 /** A node leg whose far end is driven the way the server-side pipe drives it. */
 export function nodeHarness(): NodeHarness {
   const runtime = new FakeNodeRuntime();
-  const calls = answeringPeer(runtime.peer.wire);
+  const { calls } = answeringPeer(runtime.peer.wire);
   return { runtime, calls };
 }
 

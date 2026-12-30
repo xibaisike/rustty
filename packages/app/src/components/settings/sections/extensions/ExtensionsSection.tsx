@@ -1,4 +1,4 @@
-import { Button, Icon, Input, Tab, Tabs } from "@ttyx/ui-kit";
+import { Button, Icon, Input, Switch, Tab, Tabs } from "@ttyx/ui-kit";
 import {
   EmptyState,
   ErrorBanner,
@@ -13,7 +13,12 @@ import { appExtensionHosts } from "../../../../extensionHost/appHosts";
 import {
   extensionHostBuiltinRoot,
   extensionHostExtensionsRoot,
+  refreshExtensionHostFlag,
 } from "../../../../extensionHost/hostSessions";
+import {
+  fetchVscodeStatus,
+  setBrowserExtensionHost,
+} from "../../../../utils/vscodeApi";
 import { uninstallExtension } from "../../../../utils/vscodeGalleryApi";
 import {
   configureVscodeUserSettings,
@@ -156,6 +161,81 @@ function ExtensionRow({
 }
 
 /**
+ * The server's `--browser-extension-host` opt-in, as a switch. The server
+ * stores the choice and restarts a running VS Code server, so the hosts are
+ * bootstrapped again — or ended — once the change is answered.
+ */
+function BrowserHostRow({
+  hosts,
+}: {
+  hosts: ReturnType<typeof appExtensionHosts>;
+}) {
+  const [enabled, setEnabled] = useState<boolean | null>(null);
+  const [pending, setPending] = useState(false);
+  const [failure, setFailure] = useState<string | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    void fetchVscodeStatus()
+      .then((status) => {
+        if (!cancelled) setEnabled(status.browserExtensionHost === true);
+      })
+      .catch((error: unknown) => {
+        if (!cancelled) {
+          setFailure(error instanceof Error ? error.message : String(error));
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const change = useCallback(
+    async (next: boolean) => {
+      setPending(true);
+      setFailure(null);
+      try {
+        const status = await setBrowserExtensionHost(next);
+        setEnabled(status.browserExtensionHost === true);
+        await refreshExtensionHostFlag();
+        if (next) await hosts.rebootstrap();
+        else hosts.end("the browser extension host was turned off");
+      } catch (error) {
+        setFailure(error instanceof Error ? error.message : String(error));
+      } finally {
+        setPending(false);
+      }
+    },
+    [hosts],
+  );
+
+  return (
+    <div className="ttyd-settings__item" data-testid="browser-extension-host">
+      <div className="ttyd-settings__item-main">
+        <span className="ttyd-settings__item-title">启用Browser插件</span>
+        <span className="ttyd-settings__item-meta">
+          在 ttyx 自己的浏览器扩展宿主中运行扩展（--browser-extension-host）。
+          切换后 VS Code 服务会重启，已连接的扩展会话会结束。
+        </span>
+        {failure === null ? null : (
+          <span role="alert" data-testid="browser-extension-host-error">
+            <ErrorBanner message={failure} />
+          </span>
+        )}
+      </div>
+      <Switch
+        checked={enabled === true}
+        disabled={enabled === null || pending}
+        loading={pending}
+        onCheckedChange={(next) => void change(next)}
+        aria-label="启用Browser插件"
+        data-testid="browser-extension-host-toggle"
+      />
+    </div>
+  );
+}
+
+/**
  * Settings → Extensions: the installed extensions the server's scan reported,
  * under a browser tab and a node tab, beside the marketplace the registry
  * lists. The installed list is the hosts' own scan, so it names exactly what
@@ -194,6 +274,8 @@ export function ExtensionsSection() {
           server is configured with.
         </p>
       </header>
+
+      <BrowserHostRow hosts={hosts} />
 
       <div className="proto-ext__segmented">
         <Tabs

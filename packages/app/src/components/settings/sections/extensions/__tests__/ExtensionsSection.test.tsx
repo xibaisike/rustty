@@ -91,6 +91,9 @@ interface ServerStub {
   configureBody?: unknown;
   configureHold: Promise<void> | null;
   readonly configureRequests: Record<string, unknown>[];
+  /** The opt-in the status route reports, as the toggle route changes it. */
+  hostOptIn: boolean;
+  readonly hostOptInRequests: Record<string, unknown>[];
 }
 
 /** The routes the hosts read, plus the file API they write through. */
@@ -120,14 +123,27 @@ function stubServer(
     configureBody: overrides.configure?.body,
     configureHold: overrides.configure?.hold ?? null,
     configureRequests: [],
+    hostOptIn: false,
+    hostOptInRequests: [],
   };
   const reported = overrides.status ?? status();
+  stub.hostOptIn = reported.browserExtensionHost === true;
   vi.stubGlobal(
     "fetch",
     vi.fn(async (url: string, init?: RequestInit) => {
       stub.urls.push(url);
       const path = url.split("?")[0];
-      if (path.endsWith("/api/vscode/status")) return json(reported);
+      if (path.endsWith("/api/vscode/status")) {
+        return json({ ...reported, browserExtensionHost: stub.hostOptIn });
+      }
+      if (path.endsWith("/api/vscode/browser-extension-host")) {
+        const body = JSON.parse(String(init?.body ?? "{}")) as {
+          enabled?: boolean;
+        };
+        stub.hostOptInRequests.push(body);
+        stub.hostOptIn = body.enabled === true;
+        return json({ ...reported, browserExtensionHost: stub.hostOptIn });
+      }
       if (url.endsWith("/token")) return json({ token: "dXNlcjpwYXNz" });
       if (path.endsWith("/api/files/root")) {
         return json({ path: "/srv/root" });
@@ -655,5 +671,46 @@ describe("ExtensionsSection", () => {
     expect(appExtensionHosts().state().running).toEqual(["worker", "node"]);
     expect(workers).toHaveLength(1);
     expect(nodes).toHaveLength(1);
+  });
+
+  it("turns the browser extension host on and off from the section", async () => {
+    const server = stubServer([workerExtension], {
+      status: status({ browserExtensionHost: false }),
+    });
+    await loadExtensionHostFlag();
+
+    render(<ExtensionsSection />);
+
+    const toggle = await screen.findByRole("switch", {
+      name: "启用Browser插件",
+    });
+    await vi.waitFor(() =>
+      expect(toggle.getAttribute("aria-checked")).toBe("false"),
+    );
+    // Nothing attaches while the server's opt-in is off.
+    expect(appExtensionHosts().state().running).toEqual([]);
+
+    fireEvent.click(toggle);
+
+    await vi.waitFor(() =>
+      expect(server.hostOptInRequests).toEqual([{ enabled: true }]),
+    );
+    await vi.waitFor(() =>
+      expect(appExtensionHosts().state().running).toEqual(["worker"]),
+    );
+    expect(toggle.getAttribute("aria-checked")).toBe("true");
+
+    fireEvent.click(toggle);
+
+    await vi.waitFor(() =>
+      expect(server.hostOptInRequests).toEqual([
+        { enabled: true },
+        { enabled: false },
+      ]),
+    );
+    await vi.waitFor(() =>
+      expect(appExtensionHosts().state().running).toEqual([]),
+    );
+    expect(toggle.getAttribute("aria-checked")).toBe("false");
   });
 });

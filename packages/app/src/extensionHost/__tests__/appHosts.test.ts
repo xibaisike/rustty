@@ -510,6 +510,9 @@ describe("the app's extension hosts", () => {
     expect(source).toContain(
       "http://localhost:3000/api/vscode/ext-host/extensionHostWorkerMain.js",
     );
+    expect(source).toContain(
+      "http://localhost:3000/api/vscode/ext-host/nls.messages.json",
+    );
     expect(source).toContain(`Basic ${TOKEN}`);
   });
 

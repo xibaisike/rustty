@@ -220,7 +220,12 @@ export function createAppExtensionHosts(
         workerUrl: absolute(
           apiUrl("/api/vscode/ext-host/extensionHostWorkerMain.js"),
         ),
-        nls: { messages: {}, language: "en" },
+        nls: {
+          messagesUrl: absolute(
+            apiUrl("/api/vscode/ext-host/nls.messages.json"),
+          ),
+          language: "en",
+        },
         fileRoot: absolute(apiUrl("/")),
         name: "ttyx extension host",
         authorization,

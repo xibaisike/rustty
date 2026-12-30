@@ -14,7 +14,7 @@ The integration SHALL expose authenticated endpoints that report the configured 
 #### Scenario: A detail is answered
 
 - **WHEN** a client requests a listed extension's detail while the server is running
-- **THEN** the response carries that version's download location, its manifest's entry points and engine range, and its declared dependencies
+- **THEN** the response carries that version's download location, its manifest's entry points, and its declared dependencies
 
 #### Scenario: The server is not available
 

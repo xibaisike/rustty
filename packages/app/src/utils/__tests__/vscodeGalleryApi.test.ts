@@ -33,10 +33,6 @@ function entry(
     license: "MIT",
     categories: ["Other"],
     tags: ["ui"],
-    runnable: true,
-    compatible: true,
-    engineRange: "^1.100.0",
-    dependencies: ["acme.core"],
     ...overrides,
   };
 }
@@ -52,20 +48,12 @@ afterEach(() => {
 });
 
 describe("gallery payloads", () => {
-  it("parses a search page, unknown facts included", () => {
+  it("parses a search page", () => {
     const page = parseGalleryPage({
       registry: "https://open-vsx.org",
       offset: 0,
       totalSize: 2,
-      extensions: [
-        entry(),
-        entry({
-          id: "acme.node",
-          name: "node",
-          runnable: false,
-          compatible: null,
-        }),
-      ],
+      extensions: [entry(), entry({ id: "acme.node", name: "node" })],
     });
 
     expect(page.registry).toBe("https://open-vsx.org");
@@ -74,9 +62,7 @@ describe("gallery payloads", () => {
     expect(page.extensions[0].iconPath).toBe(
       "/api/acme/ui/1.2.0/file/icon.png",
     );
-    expect(page.extensions[0].dependencies).toEqual(["acme.core"]);
-    expect(page.extensions[1].runnable).toBe(false);
-    expect(page.extensions[1].compatible).toBeNull();
+    expect(page.extensions[1].id).toBe("acme.node");
   });
 
   it("parses a detail", () => {
@@ -87,7 +73,6 @@ describe("gallery payloads", () => {
 
     expect(detail.extension.id).toBe("acme.ui");
     expect(detail.extension.license).toBe("EPL-2.0");
-    expect(detail.extension.runnable).toBe(true);
   });
 
   it("parses mutation results, a refusal included", () => {

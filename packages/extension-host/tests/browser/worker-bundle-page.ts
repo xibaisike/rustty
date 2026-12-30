@@ -59,9 +59,13 @@ const remoteUri = (path: string): UriComponents => ({
 async function verifyWorkerBundle(): Promise<WorkerBundleResult> {
   const frames: number[][] = [];
   const failures: string[] = [];
+  const workerUrl = `${location.origin}/worker.js`;
   const worker = createExtensionHostWorker({
-    workerUrl: `${location.origin}/worker.js`,
-    nls: { messages: {}, language: "en" },
+    workerUrl,
+    nls: {
+      messagesUrl: new URL("nls.messages.json", workerUrl).href,
+      language: "en",
+    },
     fileRoot: `${location.origin}/`,
   });
   worker.addEventListener("error", (event) =>

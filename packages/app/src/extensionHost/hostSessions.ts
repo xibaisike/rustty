@@ -57,6 +57,12 @@ export function loadExtensionHostFlag(): Promise<boolean> {
   return loaded;
 }
 
+/** Reads the flag again, for after the opt-in was turned on or off. */
+export function refreshExtensionHostFlag(): Promise<boolean> {
+  loaded = null;
+  return loadExtensionHostFlag();
+}
+
 /** The lifecycle a transport adapter attaches its sessions through. */
 export function createExtensionHostSessions(options: {
   create: HostSessionFactory;

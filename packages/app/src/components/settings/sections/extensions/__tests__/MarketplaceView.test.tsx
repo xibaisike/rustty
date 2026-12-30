@@ -83,10 +83,6 @@ function entry(
     license: "MIT",
     categories: ["Other"],
     tags: ["tool"],
-    runnable: true,
-    compatible: true,
-    engineRange: "^1.100.0",
-    dependencies: [],
     ...overrides,
   };
 }
@@ -307,9 +303,6 @@ describe("ExtensionsSection marketplace", () => {
     expect(listed.textContent).toContain("verified");
     expect(listed.textContent).toContain("2.0.0");
     expect(
-      within(listed).getByTestId("marketplace-facts-acme.tool").textContent,
-    ).toContain("Runs in ttyx");
-    expect(
       within(listed)
         .getByTestId("marketplace-icon-acme.tool")
         .getAttribute("src"),
@@ -356,64 +349,56 @@ describe("ExtensionsSection marketplace", () => {
     ).toBe("Update to 1.2.0");
   });
 
-  it("hides what ttyx cannot run until the filter is switched off", async () => {
-    stubServer([], {
-      gallery: {
-        page: [
-          entry({ id: "acme.runs", name: "runs" }),
-          entry({ id: "acme.node", name: "node", runnable: false }),
-          entry({
-            id: "acme.unknown",
-            name: "unknown",
-            runnable: null,
-            compatible: null,
-          }),
-        ],
-      },
-    });
+  it("lists the catalog's extensions under 兼容插件, and installs one", async () => {
+    const server = stubServer([]);
     await loadExtensionHostFlag();
 
     render(<ExtensionsSection />);
     await openMarketplace();
 
-    await screen.findByTestId("marketplace-row-acme.runs");
-    // An unknown row stays: an unreadable manifest is not a reason to hide one.
-    expect(screen.getByTestId("marketplace-row-acme.unknown")).toBeTruthy();
-    expect(screen.queryByTestId("marketplace-row-acme.node")).toBeNull();
+    fireEvent.click(screen.getByRole("tab", { name: "兼容插件" }));
+
+    const listed = await screen.findByTestId("compatible-row-vscodevim.vim");
+    expect(listed.textContent).toContain("vim");
+    expect(listed.textContent).toContain("vscodevim");
+    expect(listed.textContent).toContain("^1.33.1");
     expect(
-      screen.getByTestId("marketplace-facts-acme.unknown").textContent,
-    ).toContain("unknown");
-
-    fireEvent.click(screen.getByTestId("marketplace-filter"));
-
-    expect(await screen.findByTestId("marketplace-row-acme.node")).toBeTruthy();
-    expect(
-      screen.getByTestId("marketplace-facts-acme.node").textContent,
-    ).toContain("Does not run in ttyx");
-  });
-
-  it("says so when no result can run, and offers every result", async () => {
-    stubServer([], {
-      gallery: {
-        page: [entry({ id: "acme.node", name: "node", runnable: false })],
-      },
-    });
-    await loadExtensionHostFlag();
-
-    render(<ExtensionsSection />);
-    await openMarketplace();
-
-    const note = await screen.findByTestId("marketplace-none-runnable");
-    expect(note.textContent).toContain(
-      "No result on this page can run in ttyx",
-    );
-    expect(screen.queryByTestId("marketplace-row-acme.node")).toBeNull();
+      within(listed).getByTestId("compatible-action-vscodevim.vim").textContent,
+    ).toBe("Install");
+    const before = scans(server);
 
     fireEvent.click(
-      within(note).getByRole("button", { name: "Show every result" }),
+      within(listed).getByTestId("compatible-action-vscodevim.vim"),
     );
 
-    expect(await screen.findByTestId("marketplace-row-acme.node")).toBeTruthy();
+    await vi.waitFor(() =>
+      expect(
+        within(screen.getByTestId("compatible-row-vscodevim.vim")).getByTestId(
+          "compatible-action-vscodevim.vim",
+        ).textContent,
+      ).toBe("Remove"),
+    );
+    expect(scans(server)).toBe(before + 1);
+    expect(
+      within(screen.getByTestId("compatible-row-vscodevim.vim")).getByTestId(
+        "compatible-installed-vscodevim.vim",
+      ).textContent,
+    ).toBe("v1.0.0");
+  });
+
+  it("offers removal for a catalog extension the hosts' own scan reports installed", async () => {
+    stubServer([description("vscodevim.vim", "1.33.1")]);
+    await loadExtensionHostFlag();
+
+    render(<ExtensionsSection />);
+    await openMarketplace();
+
+    fireEvent.click(screen.getByRole("tab", { name: "兼容插件" }));
+
+    const listed = await screen.findByTestId("compatible-row-vscodevim.vim");
+    expect(
+      within(listed).getByTestId("compatible-action-vscodevim.vim").textContent,
+    ).toBe("Remove");
   });
 
   it("installs in one action, offers no second one while it runs, and re-bootstraps the hosts", async () => {

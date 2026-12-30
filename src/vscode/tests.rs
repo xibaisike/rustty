@@ -114,7 +114,7 @@ class Handler(BaseHTTPRequestHandler):
             self.end_headers()
             self.wfile.write(b'\x89PNG')
         elif path.startswith('/gallery/extensions/'):
-            self.answer(200, {'registry': gallery, 'extension': {'id': 'acme.app', 'runnable': True}})
+            self.answer(200, {'registry': gallery, 'extension': {'id': 'acme.app'}})
         else:
             self.answer(404, {'error': 'gallery_not_found', 'message': 'no gallery route'})
     def do_POST(self):
@@ -297,6 +297,115 @@ async fn api_status_reports_the_browser_extension_host_opt_in() {
     let app = crate::build_app(config).await.unwrap();
     let (_, value) = response(&app, "GET", "/api/vscode/status", None, None).await;
     assert_eq!(value["browserExtensionHost"], true);
+}
+
+/// The opt-in can be turned on and off while the server runs, and the choice
+/// outlives it: a stored choice is read over the flag on the next start. A
+/// request that names no boolean changes nothing.
+#[tokio::test]
+async fn the_browser_extension_host_opt_in_is_toggled_and_stored() {
+    let root = std::env::temp_dir().join(format!(
+        "ttyx-host-opt-in-{}-{}",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos()
+    ));
+    tokio::fs::create_dir_all(&root).await.unwrap();
+    let mut config = Config::test_default();
+    config.vscode_user_data_dir = Some(root.join("data"));
+
+    let app = crate::build_app(config.clone()).await.unwrap();
+    let (code, value) = respond(
+        &app,
+        "POST",
+        "/api/vscode/browser-extension-host",
+        None,
+        None,
+        r#"{"enabled":true}"#,
+    )
+    .await;
+    assert_eq!(code, StatusCode::OK);
+    assert_eq!(value["browserExtensionHost"], true);
+
+    let (code, _) = respond(
+        &app,
+        "POST",
+        "/api/vscode/browser-extension-host",
+        None,
+        None,
+        "{}",
+    )
+    .await;
+    assert_eq!(code, StatusCode::BAD_REQUEST);
+
+    // A server that never saw the toggle reads the stored choice.
+    let app = crate::build_app(config.clone()).await.unwrap();
+    let (_, value) = response(&app, "GET", "/api/vscode/status", None, None).await;
+    assert_eq!(value["browserExtensionHost"], true);
+
+    let (code, value) = respond(
+        &app,
+        "POST",
+        "/api/vscode/browser-extension-host",
+        None,
+        None,
+        r#"{"enabled":false}"#,
+    )
+    .await;
+    assert_eq!(code, StatusCode::OK);
+    assert_eq!(value["browserExtensionHost"], false);
+
+    // The stored choice wins over a flag that is still passed.
+    let mut flagged = config.clone();
+    flagged.browser_extension_host = true;
+    let app = crate::build_app(flagged).await.unwrap();
+    let (_, value) = response(&app, "GET", "/api/vscode/status", None, None).await;
+    assert_eq!(value["browserExtensionHost"], false);
+
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+/// Turning the opt-in on while the server runs restarts it, so the pipe
+/// listener is passed; turning it off withholds it again.
+#[tokio::test]
+async fn toggling_the_opt_in_restarts_the_server_with_and_without_the_pipe() {
+    let fixture = Fixture::new("ready").await;
+    let manager = fixture.manager();
+    state(&manager, ServerState::Running).await;
+
+    let status = manager.set_browser_extension_host(true).await.unwrap();
+    assert_eq!(status.state, ServerState::Running);
+    let pipe = status
+        .pipe_address
+        .clone()
+        .expect("the pipe listener is reported");
+    let args = fixture
+        .calls()
+        .into_iter()
+        .filter(|args| args.contains(&"--bind-addr".to_string()))
+        .next_back()
+        .expect("a server launch");
+    let at = args
+        .iter()
+        .position(|arg| arg == "--pipe-bind-addr")
+        .expect("the restarted server is passed the pipe listener");
+    assert_eq!(pipe, args[at + 1]);
+
+    let status = manager.set_browser_extension_host(false).await.unwrap();
+    assert_eq!(status.state, ServerState::Running);
+    assert!(status.pipe_address.is_none());
+    let args = fixture
+        .calls()
+        .into_iter()
+        .filter(|args| args.contains(&"--bind-addr".to_string()))
+        .next_back()
+        .expect("a server launch");
+    assert!(!args.iter().any(|arg| arg == "--pipe-bind-addr"));
+
+    manager.stop().await;
+    descendants_gone(&fixture).await;
 }
 
 #[tokio::test]

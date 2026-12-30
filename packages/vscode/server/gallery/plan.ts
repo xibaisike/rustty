@@ -1,10 +1,8 @@
 /**
  * The order an install runs in: the extension the user asked for, preceded by
- * the dependencies it declares that the runtime does not already have. The
- * walk reads the same manifests the gallery rows read, so a plan never asks
- * the registry for anything a row has not already shown.
+ * the dependencies its own manifest declares that the runtime does not already
+ * have.
  */
-import { factsFromManifest } from "./facts.js";
 import {
   GalleryError,
   isSegment,
@@ -56,6 +54,14 @@ function failed(id: string, error: unknown): GalleryError {
   );
 }
 
+/** The identifiers an extension's own manifest declares it depends on. */
+function dependenciesOf(manifest: Record<string, unknown>): string[] {
+  const declared = manifest.extensionDependencies;
+  return Array.isArray(declared)
+    ? declared.filter((entry): entry is string => typeof entry === "string")
+    : [];
+}
+
 export async function planInstall({
   registry,
   root,
@@ -87,7 +93,7 @@ export async function planInstall({
         "gallery_manifest_unavailable",
         `${id}: the registry did not answer this extension's manifest`,
       );
-    const dependencies = factsFromManifest(manifest, null).dependencies;
+    const dependencies = dependenciesOf(manifest);
     nodes.set(id, { id, namespace, name, version: detail.version, detail, dependencies });
     for (const dependency of dependencies) {
       if (installed.has(dependency) || wanted.has(dependency)) continue;

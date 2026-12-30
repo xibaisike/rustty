@@ -35,12 +35,6 @@ export interface GalleryEntry {
   readonly license: string | null;
   readonly categories: readonly string[];
   readonly tags: readonly string[];
-  /** Whether ttyx's host would run it; null when the manifest was unreadable. */
-  readonly runnable: boolean | null;
-  /** Whether its engine range covers the runtime; null when unknown. */
-  readonly compatible: boolean | null;
-  readonly engineRange: string | null;
-  readonly dependencies: readonly string[];
 }
 
 export interface GalleryPage {
@@ -95,11 +89,6 @@ function boolean(value: unknown, label: string): boolean {
   return value;
 }
 
-function nullableBoolean(value: unknown, label: string): boolean | null {
-  if (value === null || value === undefined) return null;
-  return boolean(value, label);
-}
-
 function number(value: unknown, label: string): number {
   if (typeof value !== "number" || !Number.isFinite(value)) {
     throw new Error(`${label} response is malformed.`);
@@ -142,10 +131,6 @@ export function parseGalleryEntry(value: unknown): GalleryEntry {
     license: nullableString(entry.license, "Gallery entry"),
     categories: strings(entry.categories, "Gallery entry"),
     tags: strings(entry.tags, "Gallery entry"),
-    runnable: nullableBoolean(entry.runnable, "Gallery entry"),
-    compatible: nullableBoolean(entry.compatible, "Gallery entry"),
-    engineRange: nullableString(entry.engineRange, "Gallery entry"),
-    dependencies: strings(entry.dependencies, "Gallery entry"),
   };
 }
 

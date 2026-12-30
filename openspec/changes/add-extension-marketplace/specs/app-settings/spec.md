@@ -18,12 +18,12 @@ The Extensions section SHALL present the installed extensions and the marketplac
 
 ### Requirement: A marketplace row offers one action
 
-A marketplace row SHALL show the listed extension's name, publisher, version and whether ttyx can run it, and SHALL offer exactly one action: install for an extension that is not installed, and remove for one that is. An update SHALL be offered through that same install action.
+A marketplace row SHALL show the listed extension's name, publisher and version, and SHALL offer exactly one action: install for an extension that is not installed, and remove for one that is. An update SHALL be offered through that same install action.
 
 #### Scenario: A row offers install
 
 - **WHEN** the marketplace lists an extension that is not installed
-- **THEN** its row shows its name, publisher, version and whether ttyx can run it, and offers install as its only action
+- **THEN** its row shows its name, publisher and version, and offers install as its only action
 
 #### Scenario: A row offers remove
 

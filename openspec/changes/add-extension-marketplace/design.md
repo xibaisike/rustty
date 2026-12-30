@@ -10,7 +10,7 @@ See proposal.md - Why. The state this design builds on:
 - **The launcher already owns an HTTP front and a management connection.** It intercepts `/healthz` and `/scan-extensions` before delegating to the runtime (`server.ts:411-483`), and opens the runtime's management connection for a scan (`packages/vscode/server/pipe/scan.ts:65-119`) over `ChannelClient` (`packages/vscode-protocol/src/channel.ts`).
 - **The runtime already exposes extension management over that connection.** The `extensions` channel answers `install`, `uninstall`, `getInstalled`, `getManifest` and `download`, and emits `onDidInstallExtensions` and `onDidUninstallExtension` (worker bundle `out/server-main.js:40757-40820`). `install` takes any URI and downloads the non-`file:` ones through the server's download service (`:28763-28780`), enforces `engines.vscode` against the runtime version (`:28673`), and a removal whose target another installed extension depends on is refused (`:26429`). The scanner subscribes to install and uninstall events (`:28340`), and the running server also watches the extensions directory for additions made by another process (`:28914`).
 - **The runtime's own gallery is a dead end.** `product.json` declares no `extensionsGallery` — every gallery call throws "No extension gallery service configured." — it is hash-pinned (`packages/vscode/server/tests/runtime.test.mjs`), no channel exposes a gallery query, and Open VSX answers the marketplace query protocol with 403. Signature verification is unavailable because `@vscode/vsce-sign` is absent from the runtime's dependency closure.
-- **Open VSX answers over plain REST.** `GET /api/-/search` returns rows carrying `files.download`, `files.icon`, `files.sha256` and `verified`; `GET /api/{namespace}/{name}/{version}` adds `files.manifest`, `engines` and `allVersions`; manifest and archive requests redirect to a CDN, so a client must follow redirects. A search row carries no manifest, so runnability needs a second read.
+- **Open VSX answers over plain REST.** `GET /api/-/search` returns rows carrying `files.download`, `files.icon`, `files.sha256` and `verified`; `GET /api/{namespace}/{name}/{version}` adds `files.manifest`, `engines` and `allVersions`; manifest and archive requests redirect to a CDN, so a client must follow redirects. A search row carries no manifest, and the curated catalog is read from the app, not the registry.
 - **The app hosts the browser kind only** (`packages/app/src/extensionHost/appHosts.ts:105-108`, `:242`), and the Extensions section reads the bootstrap's state without re-scanning on its own (`packages/app/src/components/settings/sections/extensions/ExtensionsSection.tsx:83-88`). A server restart is noticed by a 5 s status poll (`appHosts.ts:300-340`); nothing else triggers a re-bootstrap.
 
 ## Goals / Non-Goals
@@ -18,7 +18,7 @@ See proposal.md - Why. The state this design builds on:
 **Goals:**
 
 - One user action from a gallery row to an installed or removed extension, with no VS Code server restart.
-- A row that says whether ttyx can run the extension before anything is downloaded.
+- A tab that lists the extensions ttyx is known to run, each installable and removable by identifier.
 - No new dependency in the Rust server, and no change to the operator's `.vsix` path.
 - Downloads confined to the configured registry, bounded in size, and checked against the hash the registry publishes.
 
@@ -26,7 +26,7 @@ See proposal.md - Why. The state this design builds on:
 
 - The runtime's own gallery client, the VS Code Marketplace, and signature verification.
 - Extension packs, pre-release channels, target-platform builds, and per-extension enable or disable.
-- Hosting node-kind extensions, and a curated catalog.
+- Hosting node-kind extensions.
 - Restating the dialog's section enumeration, which `add-general-settings-section` modifies concurrently.
 
 ## Decisions
@@ -65,15 +65,15 @@ The cache directory is not `vsix_dir`: startup installs every archive it finds t
 
 ### 4. Dependencies are resolved by the launcher from registry manifests
 
-With no gallery configured the runtime resolves no dependencies and does not validate them (`out/server-main.js:26152-26155`), so an extension with unmet `extensionDependencies` installs and then fails at activation. The launcher walks the declared dependencies breadth-first over the manifests it already reads for runnability, installs each once in dependency order, and reports every outcome. A dependency that cannot be installed stops the install and is reported by identifier.
+With no gallery configured the runtime resolves no dependencies and does not validate them (`out/server-main.js:26152-26155`), so an extension with unmet `extensionDependencies` installs and then fails at activation. The launcher walks the declared dependencies breadth-first over the manifests it already reads, installs each once in dependency order, and reports every outcome. A dependency that cannot be installed stops the install and is reported by identifier.
 
 ### 5. Downloads are confined to the configured registry
 
 The install route takes an identifier and an optional version, never a URL. The launcher resolves the download location from the registry's own answer and refuses any location whose host is not the configured registry's host. Without this an authenticated caller could use the server as a fetch proxy.
 
-### 6. Runnability is read from the manifest
+### 6. The compatible tab is a catalog, not a verdict
 
-A row is runnable when its manifest declares a `browser` entry point — the rule the app's own host applies — and its `engines.vscode` range covers the runtime version the status reports. Manifest reads are cached per identifier and version, because a search row carries none. A manifest that cannot be read leaves the row unknown, which the default filter keeps visible.
+A second sub-tab lists the extensions ttyx is known to run. Its source is `packages/vscode/extension.json`, a mapping from host kind (`browser`) to entries keyed by `publisher.name`, each carrying a declared version range. The app imports that file as JSON through the package's exports map, so the list needs no registry round-trip. Each row resolves install and removal by identifier alone: install goes to the registry and takes its latest version, and the declared range is shown as text and never parsed — the registry's versions, not the catalog's ranges, decide what installs. Whether an installed extension is listed as installed comes from the hosts' own scan, the same state the marketplace's installed view reads.
 
 ### 7. Mutations are serialized and reported per extension
 
@@ -103,14 +103,13 @@ POST {base}/api/vscode/extensions/install      { "id": "...", "version"?: "..." 
 POST {base}/api/vscode/extensions/uninstall    { "id": "..." }
 ```
 
-Gallery reads are GETs under the existing authenticated nest; the two mutations are POSTs, so they inherit the same-origin check that already covers non-GET `/api/vscode/` paths. Failures reuse the `{ error, message }` envelope, and every route refuses with a reported reason when the integration is not configured or the server is not running. The icon route refuses a path that is absolute or leaves the registry base. The app gains a typed client beside `packages/app/src/utils/vscodeApi.ts` and a marketplace view beside the existing Extensions section, which keeps its installed tabs and gains an installed/marketplace split.
+Gallery reads are GETs under the existing authenticated nest; the two mutations are POSTs, so they inherit the same-origin check that already covers non-GET `/api/vscode/` paths. Failures reuse the `{ error, message }` envelope, and every route refuses with a reported reason when the integration is not configured or the server is not running. The icon route refuses a path that is absolute or leaves the registry base. The app gains a typed client beside `packages/app/src/utils/vscodeApi.ts` and a marketplace view beside the existing Extensions section, which keeps its installed tabs and gains a registry tab and a compatible tab — the second listing the curated catalog instead of the registry.
 
 ## Risks / Trade-offs
 
 - **Installing into a running server is new for ttyx** — today's spec stops the server before installing, to avoid racing its data directories. → The runtime's own extension management installs this way, and the spike that opens the task list exercises it against a live server before anything else is built; the CLI path stays as the fallback.
 - **The server downloads and installs third-party code** — a browser-kind extension runs in the page origin with ttyx's session. → Confinement to the registry host, a size cap, the registry's published hash, and hosting still gated by the opt-in. There is no signature verification; the marketplace says so rather than implying otherwise.
 - **A large archive can outlast a request** — the channel call carries a timeout, and the supervisor serializes requests. → The spike measures a large install; if it is too slow, a mutation becomes a job the app polls, without changing the shape of the routes.
-- **Search rows carry no manifest** — a page of results costs one manifest read per row. → Reads are cached per identifier and version, and an unreadable manifest leaves the row unknown instead of failing the page.
 - **Open VSX is a third-party service whose API can drift** → Parsing is tolerant, the base URL is configuration, and an unexpected answer is reported as unavailable rather than as an empty gallery.
 - **A removal can be refused by a dependent** → The refusal is reported verbatim; this change offers no cascade.
 - **The dialog's section enumeration still omits Extensions** — `add-general-settings-section` modifies that requirement concurrently. → This change does not restate it; whoever syncs the specs next folds Extensions in.

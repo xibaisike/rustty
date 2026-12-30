@@ -392,18 +392,22 @@ fn app_router(config: Arc<Config>, state: AppState) -> Router {
         .route(&format!("{}/", base), get(index_handler))
         .route(&format!("{}/*path", base), get(static_handler));
 
-    // The node extension-host pipe. Mounted only with --browser-extension-host;
-    // the extension resources themselves are served under the API namespace
-    // whether or not the host is enabled.
-    if config.browser_extension_host {
-        app = app.route(
-            &format!("{}/ws/ext-host", base),
-            get(ext_host_ws_handler).layer(middleware::from_fn_with_state(
+    // The node extension-host pipe. Mounted whether or not the opt-in is on,
+    // so a toggle in Settings can turn the host on without a restart; the
+    // route answers 404 while the opt-in is off. The extension resources
+    // themselves are served under the API namespace either way.
+    app = app.route(
+        &format!("{}/ws/ext-host", base),
+        get(ext_host_ws_handler)
+            .layer(middleware::from_fn_with_state(
+                state.clone(),
+                ext_host_opt_in_gate,
+            ))
+            .layer(middleware::from_fn_with_state(
                 config.clone(),
                 auth_middleware,
             )),
-        );
-    }
+    );
 
     if state.projects.is_some() {
         app = app
@@ -880,6 +884,21 @@ async fn ext_host_ws_handler(
     }
     let vscode = state.vscode.clone();
     upgrade.on_upgrade(move |socket| vscode::pipe::handle(socket, vscode))
+}
+
+/// The opt-in can be turned off while the server runs, so `/ws/ext-host`
+/// answers as absent — not as an upgrade that closes — while it is off. The
+/// gate sits outside the handler because the upgrade extractor refuses a
+/// request that is not an upgrade before the handler ever runs.
+async fn ext_host_opt_in_gate(
+    State(state): State<AppState>,
+    request: Request<axum::body::Body>,
+    next: Next,
+) -> Response {
+    if !state.vscode.status().browser_extension_host {
+        return StatusCode::NOT_FOUND.into_response();
+    }
+    next.run(request).await
 }
 
 /// The `--check-origin` verdict shared by the WS upgrade handlers.
